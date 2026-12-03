@@ -1,0 +1,42 @@
+{
+  "name": "hotel-management-backend",
+  "version": "1.0.0",
+  "description": "Multi-tenant Hotel Management SaaS Backend with JWT Authentication and RBAC",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed:permissions": "node src/scripts/seedPermissions.js",
+    "seed:roles": "node src/scripts/seedRoles.js",
+    "seed:superadmin": "node src/scripts/seedSuperAdmin.js",
+    "seed": "node src/scripts/seedAll.js",
+    "test:rbac": "node src/scripts/testRbac.js"
+  },
+  "keywords": [
+    "hotel-management",
+    "saas",
+    "multi-tenant",
+    "rbac",
+    "express",
+    "mongodb",
+    "mongoose"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-validator": "^7.3.2",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.2"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

@@ -1,0 +1,242 @@
+import { ROLE_SCOPES, SYSTEM_ROLE_CODES } from '../utils/constants.js';
+
+export const DEFAULT_PERMISSIONS = [
+  // Tenant
+  { name: 'View Tenant', code: 'tenant.view', module: 'tenant', description: 'View tenant profile and details' },
+  { name: 'Update Tenant', code: 'tenant.update', module: 'tenant', description: 'Update own tenant settings' },
+  { name: 'Manage Tenant', code: 'tenant.manage', module: 'tenant', description: 'Full tenant administration' },
+
+  // Branch
+  { name: 'View Branches', code: 'branch.view', module: 'branch', description: 'View hotel branches' },
+  { name: 'Create Branch', code: 'branch.create', module: 'branch', description: 'Create new hotel branches' },
+  { name: 'Update Branch', code: 'branch.update', module: 'branch', description: 'Update hotel branch details' },
+  { name: 'Delete Branch', code: 'branch.delete', module: 'branch', description: 'Delete or deactivate hotel branches' },
+
+  // Staff
+  { name: 'View Staff', code: 'staff.view', module: 'staff', description: 'View staff members and branch assignments' },
+  { name: 'Create Staff', code: 'staff.create', module: 'staff', description: 'Create staff accounts within tenant' },
+  { name: 'Update Staff', code: 'staff.update', module: 'staff', description: 'Update staff roles, status, and branch assignments' },
+  { name: 'Delete Staff', code: 'staff.delete', module: 'staff', description: 'Remove staff members or branch assignments' },
+
+  // Roles & Permissions
+  { name: 'View Roles', code: 'role.view', module: 'role', description: 'View system and tenant roles' },
+  { name: 'Create Role', code: 'role.create', module: 'role', description: 'Create custom tenant roles' },
+  { name: 'Update Role', code: 'role.update', module: 'role', description: 'Update custom tenant roles and permissions' },
+  { name: 'Delete Role', code: 'role.delete', module: 'role', description: 'Delete custom tenant roles' },
+  { name: 'View Permissions', code: 'permission.view', module: 'permission', description: 'View available system permissions' },
+
+  // Rooms
+  { name: 'View Rooms', code: 'room.view', module: 'room', description: 'View room inventory and status' },
+  { name: 'Create Room', code: 'room.create', module: 'room', description: 'Create rooms and room types' },
+  { name: 'Update Room', code: 'room.update', module: 'room', description: 'Update room details and status' },
+  { name: 'Delete Room', code: 'room.delete', module: 'room', description: 'Delete rooms' },
+
+  // Bookings
+  { name: 'View Bookings', code: 'booking.view', module: 'booking', description: 'View reservations and bookings' },
+  { name: 'Create Booking', code: 'booking.create', module: 'booking', description: 'Create new bookings' },
+  { name: 'Update Booking', code: 'booking.update', module: 'booking', description: 'Modify existing bookings' },
+  { name: 'Cancel Booking', code: 'booking.cancel', module: 'booking', description: 'Cancel bookings' },
+
+  // Front Desk
+  { name: 'Front Desk Check-In', code: 'frontdesk.checkin', module: 'frontdesk', description: 'Check guests in at front desk' },
+  { name: 'Front Desk Check-Out', code: 'frontdesk.checkout', module: 'frontdesk', description: 'Check guests out at front desk' },
+
+  // Payments
+  { name: 'View Payments', code: 'payment.view', module: 'payment', description: 'View payment records and invoices' },
+  { name: 'Create Payment', code: 'payment.create', module: 'payment', description: 'Record customer payments' },
+  { name: 'Refund Payment', code: 'payment.refund', module: 'payment', description: 'Issue payment refunds' },
+
+  // Housekeeping
+  { name: 'View Housekeeping', code: 'housekeeping.view', module: 'housekeeping', description: 'View housekeeping tasks' },
+  { name: 'Manage Housekeeping', code: 'housekeeping.manage', module: 'housekeeping', description: 'Assign and update housekeeping tasks' },
+
+  // Maintenance
+  { name: 'View Maintenance', code: 'maintenance.view', module: 'maintenance', description: 'View maintenance tickets' },
+  { name: 'Manage Maintenance', code: 'maintenance.manage', module: 'maintenance', description: 'Manage and resolve maintenance requests' },
+
+  // Reports
+  { name: 'View Reports', code: 'reports.view', module: 'reports', description: 'View operational and financial reports' },
+  { name: 'Export Reports', code: 'reports.export', module: 'reports', description: 'Export reports' },
+
+  // Super Admin
+  { name: 'View Super Admin Dashboard', code: 'superadmin.dashboard.view', module: 'superadmin', description: 'View platform dashboard metrics' },
+  { name: 'Manage Platform Tenants', code: 'superadmin.tenant.manage', module: 'superadmin', description: 'Onboard and manage tenants on platform' },
+  { name: 'Manage Subscription Plans', code: 'superadmin.plan.manage', module: 'superadmin', description: 'Manage SaaS subscription plans' },
+  { name: 'Manage Tenant Subscriptions', code: 'superadmin.subscription.manage', module: 'superadmin', description: 'Manage tenant subscriptions' },
+
+  // Customer
+  { name: 'View Customer Profile', code: 'customer.profile.view', module: 'customer', description: 'View own customer profile' },
+  { name: 'Update Customer Profile', code: 'customer.profile.update', module: 'customer', description: 'Update own customer profile' },
+  { name: 'View Customer Bookings', code: 'customer.booking.view', module: 'customer', description: 'View own customer bookings' },
+  { name: 'Create Customer Booking', code: 'customer.booking.create', module: 'customer', description: 'Create booking as a customer' },
+  { name: 'Cancel Customer Booking', code: 'customer.booking.cancel', module: 'customer', description: 'Cancel own eligible customer booking' },
+];
+
+export const DEFAULT_ROLES = [
+  {
+    name: 'Super Admin',
+    code: SYSTEM_ROLE_CODES.SUPER_ADMIN,
+    description: 'Complete platform-level access across tenants, plans, and system settings',
+    scope: ROLE_SCOPES.PLATFORM,
+    isSystemRole: true,
+    permissions: DEFAULT_PERMISSIONS.map((p) => p.code),
+  },
+  {
+    name: 'Tenant Owner',
+    code: SYSTEM_ROLE_CODES.TENANT_OWNER,
+    description: 'Manage own tenant, branches, staff, roles, rooms, bookings, and operations',
+    scope: ROLE_SCOPES.TENANT,
+    isSystemRole: true,
+    permissions: [
+      'tenant.view',
+      'tenant.update',
+      'tenant.manage',
+      'branch.view',
+      'branch.create',
+      'branch.update',
+      'branch.delete',
+      'staff.view',
+      'staff.create',
+      'staff.update',
+      'staff.delete',
+      'role.view',
+      'role.create',
+      'role.update',
+      'role.delete',
+      'permission.view',
+      'room.view',
+      'room.create',
+      'room.update',
+      'room.delete',
+      'booking.view',
+      'booking.create',
+      'booking.update',
+      'booking.cancel',
+      'frontdesk.checkin',
+      'frontdesk.checkout',
+      'payment.view',
+      'payment.create',
+      'payment.refund',
+      'housekeeping.view',
+      'housekeeping.manage',
+      'maintenance.view',
+      'maintenance.manage',
+      'reports.view',
+      'reports.export',
+    ],
+  },
+  {
+    name: 'Branch Manager',
+    code: SYSTEM_ROLE_CODES.BRANCH_MANAGER,
+    description: 'Manage operations within assigned hotel branches',
+    scope: ROLE_SCOPES.BRANCH,
+    isSystemRole: true,
+    permissions: [
+      'tenant.view',
+      'branch.view',
+      'branch.update',
+      'staff.view',
+      'staff.create',
+      'staff.update',
+      'role.view',
+      'permission.view',
+      'room.view',
+      'room.create',
+      'room.update',
+      'room.delete',
+      'booking.view',
+      'booking.create',
+      'booking.update',
+      'booking.cancel',
+      'frontdesk.checkin',
+      'frontdesk.checkout',
+      'payment.view',
+      'payment.create',
+      'payment.refund',
+      'housekeeping.view',
+      'housekeeping.manage',
+      'maintenance.view',
+      'maintenance.manage',
+      'reports.view',
+      'reports.export',
+    ],
+  },
+  {
+    name: 'Receptionist',
+    code: SYSTEM_ROLE_CODES.RECEPTIONIST,
+    description: 'Manage reservations, room allocation, check-in, and check-out',
+    scope: ROLE_SCOPES.BRANCH,
+    isSystemRole: true,
+    permissions: [
+      'branch.view',
+      'room.view',
+      'booking.view',
+      'booking.create',
+      'booking.update',
+      'booking.cancel',
+      'frontdesk.checkin',
+      'frontdesk.checkout',
+      'payment.view',
+      'payment.create',
+      'housekeeping.view',
+      'maintenance.view',
+    ],
+  },
+  {
+    name: 'Housekeeping',
+    code: SYSTEM_ROLE_CODES.HOUSEKEEPING,
+    description: 'Manage assigned housekeeping tasks and room cleanliness statuses',
+    scope: ROLE_SCOPES.BRANCH,
+    isSystemRole: true,
+    permissions: [
+      'branch.view',
+      'room.view',
+      'housekeeping.view',
+      'housekeeping.manage',
+      'maintenance.view',
+    ],
+  },
+  {
+    name: 'Maintenance',
+    code: SYSTEM_ROLE_CODES.MAINTENANCE,
+    description: 'Manage maintenance requests and facility repairs',
+    scope: ROLE_SCOPES.BRANCH,
+    isSystemRole: true,
+    permissions: [
+      'branch.view',
+      'room.view',
+      'maintenance.view',
+      'maintenance.manage',
+    ],
+  },
+  {
+    name: 'Accounts',
+    code: SYSTEM_ROLE_CODES.ACCOUNTS,
+    description: 'Manage authorized payments, invoices, refunds, and financial reports',
+    scope: ROLE_SCOPES.BRANCH,
+    isSystemRole: true,
+    permissions: [
+      'branch.view',
+      'booking.view',
+      'payment.view',
+      'payment.create',
+      'payment.refund',
+      'reports.view',
+      'reports.export',
+    ],
+  },
+  {
+    name: 'Customer',
+    code: SYSTEM_ROLE_CODES.CUSTOMER,
+    description: 'Manage own profile, bookings, and eligible cancellations',
+    scope: ROLE_SCOPES.PLATFORM,
+    isSystemRole: true,
+    permissions: [
+      'customer.profile.view',
+      'customer.profile.update',
+      'customer.booking.view',
+      'customer.booking.create',
+      'customer.booking.cancel',
+    ],
+  },
+];

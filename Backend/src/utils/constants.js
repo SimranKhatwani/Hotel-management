@@ -1,0 +1,41 @@
+export const ACCOUNT_TYPES = Object.freeze({
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  TENANT_USER: 'TENANT_USER',
+  CUSTOMER: 'CUSTOMER',
+});
+
+export const USER_STATUS = Object.freeze({
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+  BLOCKED: 'BLOCKED',
+});
+
+export const MEMBERSHIP_STATUS = Object.freeze({
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+  SUSPENDED: 'SUSPENDED',
+});
+
+export const ROLE_SCOPES = Object.freeze({
+  PLATFORM: 'PLATFORM',
+  TENANT: 'TENANT',
+  BRANCH: 'BRANCH',
+});
+
+export const ENTITY_STATUS = Object.freeze({
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+});
+
+export const SYSTEM_ROLE_CODES = Object.freeze({
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  TENANT_OWNER: 'TENANT_OWNER',
+  BRANCH_MANAGER: 'BRANCH_MANAGER',
+  RECEPTIONIST: 'RECEPTIONIST',
+  HOUSEKEEPING: 'HOUSEKEEPING',
+  MAINTENANCE: 'MAINTENANCE',
+  ACCOUNTS: 'ACCOUNTS',
+  CUSTOMER: 'CUSTOMER',
+});
+
+export const PROTECTED_SYSTEM_ROLE_SET = new Set(Object.values(SYSTEM_ROLE_CODES));
