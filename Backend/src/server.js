@@ -1,6 +1,8 @@
 import { connectDatabase, disconnectDatabase } from './config/database.js';
-import { env } from './config/env.js';
+import { env, validateServerEnv } from './config/env.js';
 import { createApp } from './app.js';
+
+validateServerEnv();
 
 let server;
 

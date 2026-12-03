@@ -1,5 +1,9 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import mongoose from 'mongoose';
 import { env } from './env.js';
+
+const execFileAsync = promisify(execFile);
 
 let listenersRegistered = false;
 
@@ -25,18 +29,116 @@ function registerConnectionListeners() {
   });
 }
 
+function getDbNameFromUri(uri) {
+  try {
+    const parsed = new URL(uri);
+    const dbPath = parsed.pathname.replace(/^\/+/, '').trim();
+    return dbPath || env.MONGODB_DB_NAME;
+  } catch {
+    return env.MONGODB_DB_NAME;
+  }
+}
+
+function isSrvDnsError(err) {
+  const msg = err?.message || '';
+  return (
+    env.MONGODB_URI.startsWith('mongodb+srv://') &&
+    (msg.includes('querySrv ECONNREFUSED') ||
+      msg.includes('querySrv ETIMEOUT') ||
+      msg.includes('queryTxt ECONNREFUSED') ||
+      msg.includes('queryTxt ETIMEOUT'))
+  );
+}
+
+/**
+ * Resolves mongodb+srv:// SRV/TXT records via the Windows OS DNS resolver when Node's
+ * c-ares resolver encounters ECONNREFUSED/ETIMEOUT on Windows.
+ */
+async function buildStandardUriViaOsDns(srvUri) {
+  if (process.platform !== 'win32') {
+    throw new Error('OS DNS SRV fallback is only implemented on Windows.');
+  }
+
+  const parsed = new URL(srvUri);
+  const host = parsed.hostname;
+  if (!/^[a-zA-Z0-9.-]+$/.test(host)) {
+    throw new Error('Invalid MongoDB SRV hostname.');
+  }
+
+  const psScript = `
+    $srv = Resolve-DnsName -Name "_mongodb._tcp.${host}" -Type SRV -ErrorAction Stop |
+      Where-Object { $_.Type -eq 'SRV' } |
+      Select-Object NameTarget, Port;
+    $txt = Resolve-DnsName -Name "${host}" -Type TXT -ErrorAction SilentlyContinue |
+      Where-Object { $_.Type -eq 'TXT' } |
+      Select-Object -ExpandProperty Strings;
+    @{ srv = @($srv); txt = @($txt) } | ConvertTo-Json -Compress
+  `;
+
+  const { stdout } = await execFileAsync(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', psScript],
+    { timeout: 15000 }
+  );
+
+  const dnsResult = JSON.parse(stdout.trim());
+  const srvRecords = Array.isArray(dnsResult.srv) ? dnsResult.srv : [];
+  if (srvRecords.length === 0) {
+    throw new Error('No SRV records resolved for MongoDB Atlas cluster.');
+  }
+
+  const hosts = srvRecords.map((r) => `${r.NameTarget}:${r.Port || 27017}`).join(',');
+  const authPart = parsed.username
+    ? `${parsed.username}${parsed.password ? `:${parsed.password}` : ''}@`
+    : '';
+  const dbPath = parsed.pathname && parsed.pathname !== '/' ? parsed.pathname : `/${env.MONGODB_DB_NAME}`;
+
+  const params = new URLSearchParams();
+  for (const txtEntry of dnsResult.txt || []) {
+    const txtParams = new URLSearchParams(txtEntry);
+    for (const [k, v] of txtParams.entries()) {
+      params.set(k, v);
+    }
+  }
+  for (const [k, v] of parsed.searchParams.entries()) {
+    params.set(k, v);
+  }
+  if (!params.has('tls') && !params.has('ssl')) {
+    params.set('tls', 'true');
+  }
+
+  return `mongodb://${authPart}${hosts}${dbPath}?${params.toString()}`;
+}
+
 /**
  * Establishes a Mongoose connection using the validated MONGODB_URI.
  */
 export async function connectDatabase() {
   registerConnectionListeners();
 
+  const dbName = getDbNameFromUri(env.MONGODB_URI);
+  const connectOptions = {
+    dbName,
+    serverSelectionTimeoutMS: 10000,
+    family: 4,
+  };
+
   try {
-    await mongoose.connect(env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 10000,
-    });
+    await mongoose.connect(env.MONGODB_URI, connectOptions);
     return mongoose.connection;
   } catch (err) {
+    if (isSrvDnsError(err)) {
+      console.warn('[DB] Node SRV DNS lookup failed; falling back to Windows OS DNS resolver...');
+      try {
+        const standardUri = await buildStandardUriViaOsDns(env.MONGODB_URI);
+        await mongoose.connect(standardUri, connectOptions);
+        return mongoose.connection;
+      } catch (fallbackErr) {
+        console.error(`[DB ERROR] Failed to connect to MongoDB via OS DNS fallback: ${fallbackErr.message}`);
+        throw fallbackErr;
+      }
+    }
+
     console.error(`[DB ERROR] Failed to connect to MongoDB: ${err.message}`);
     throw err;
   }

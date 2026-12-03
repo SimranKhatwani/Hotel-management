@@ -5,15 +5,12 @@ import dotenv from 'dotenv';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const REQUIRED_ENV_VARS = [
-  'PORT',
-  'NODE_ENV',
-  'MONGODB_URI',
+const BASE_REQUIRED_VARS = ['PORT', 'NODE_ENV', 'MONGODB_URI', 'CLIENT_URL'];
+const JWT_REQUIRED_VARS = [
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
   'JWT_ACCESS_EXPIRES_IN',
   'JWT_REFRESH_EXPIRES_IN',
-  'CLIENT_URL',
 ];
 
 const PLACEHOLDER_VALUES = new Set([
@@ -22,14 +19,11 @@ const PLACEHOLDER_VALUES = new Set([
   'your_refresh_token_secret',
 ]);
 
-/**
- * Validates required environment variables at startup without exposing secret values.
- */
-function validateEnv() {
+function checkEnvVars(keys) {
   const missing = [];
   const unconfiguredPlaceholders = [];
 
-  for (const key of REQUIRED_ENV_VARS) {
+  for (const key of keys) {
     const rawValue = process.env[key];
     if (!rawValue || rawValue.trim() === '') {
       missing.push(key);
@@ -52,10 +46,14 @@ function validateEnv() {
   if (unconfiguredPlaceholders.length > 0) {
     console.error(
       `[ENV ERROR] Placeholder values detected for: ${unconfiguredPlaceholders.join(', ')}. ` +
-        'Update .env with valid configuration values before starting the server.'
+        'Update .env with valid configuration values before continuing.'
     );
     process.exit(1);
   }
+}
+
+function validateBaseEnv() {
+  checkEnvVars(BASE_REQUIRED_VARS);
 
   const port = Number(process.env.PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -70,17 +68,26 @@ function validateEnv() {
   }
 }
 
-validateEnv();
+/**
+ * Validates JWT environment variables required when starting the API server.
+ */
+export function validateServerEnv() {
+  validateBaseEnv();
+  checkEnvVars(JWT_REQUIRED_VARS);
+}
+
+validateBaseEnv();
 
 export const env = Object.freeze({
   PORT: Number(process.env.PORT),
   NODE_ENV: process.env.NODE_ENV,
   IS_PRODUCTION: process.env.NODE_ENV === 'production',
   MONGODB_URI: process.env.MONGODB_URI.trim(),
+  MONGODB_DB_NAME: process.env.MONGODB_DB_NAME?.trim() || 'hotel_management_saas',
   JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
-  JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN.trim(),
-  JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN.trim(),
+  JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',
+  JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
   CLIENT_URL: process.env.CLIENT_URL.trim(),
   SUPER_ADMIN_NAME: process.env.SUPER_ADMIN_NAME?.trim() || 'Platform Super Admin',
   SUPER_ADMIN_EMAIL: process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase() || 'superadmin@hotelmanagement.local',
