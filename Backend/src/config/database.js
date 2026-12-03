@@ -117,6 +117,7 @@ export async function connectDatabase() {
   registerConnectionListeners();
 
   const dbName = getDbNameFromUri(env.MONGODB_URI);
+  // Connect outbound to Atlas/MongoDB via MONGODB_URI (Atlas 0.0.0.0/0 IP Access List permits client connections)
   const connectOptions = {
     dbName,
     serverSelectionTimeoutMS: 10000,

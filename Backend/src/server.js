@@ -10,8 +10,8 @@ async function startServer() {
   await connectDatabase();
 
   const app = createApp();
-  server = app.listen(env.PORT, () => {
-    console.log(`[SERVER] Running in ${env.NODE_ENV} mode on port ${env.PORT}`);
+  server = app.listen(env.PORT, env.HOST, () => {
+    console.log(`[SERVER] Running in ${env.NODE_ENV} mode on http://${env.HOST}:${env.PORT}`);
   });
 }
 

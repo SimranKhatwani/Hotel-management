@@ -79,6 +79,7 @@ export function validateServerEnv() {
 validateBaseEnv();
 
 export const env = Object.freeze({
+  HOST: process.env.HOST?.trim() || '0.0.0.0',
   PORT: Number(process.env.PORT),
   NODE_ENV: process.env.NODE_ENV,
   IS_PRODUCTION: process.env.NODE_ENV === 'production',
