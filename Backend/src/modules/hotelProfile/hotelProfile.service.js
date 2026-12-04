@@ -1,0 +1,75 @@
+import { Property } from '../../models/index.js';
+import { ApiError } from '../../utils/apiError.js';
+import { getAccessibleBranchFilter, parsePagination } from '../../utils/rbacHelpers.js';
+
+const PROFILE_FIELDS = [
+  'hotelName',
+  'slug',
+  'description',
+  'email',
+  'phone',
+  'address',
+  'city',
+  'state',
+  'country',
+  'pincode',
+  'GSTIN',
+  'checkInTime',
+  'checkOutTime',
+  'amenities',
+  'policies',
+  'images',
+  'isPublished',
+  'status',
+];
+
+export async function listHotelProfiles({ tenantId, callerUser, callerRole, membership, query }) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = { tenantId };
+
+  const branchFilter = await getAccessibleBranchFilter({
+    tenantId,
+    callerUser,
+    callerRole,
+    membership,
+    requestedPropertyId: query.propertyId || null,
+  });
+
+  if (branchFilter !== null) {
+    filter._id = branchFilter;
+  }
+
+  const [profiles, total] = await Promise.all([
+    Property.find(filter).sort({ createdAt: 1 }).skip(skip).limit(limit).lean(),
+    Property.countDocuments(filter),
+  ]);
+
+  return {
+    profiles,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
+    },
+  };
+}
+
+export async function upsertHotelProfile(branch, payload) {
+  if (!branch) {
+    throw new ApiError(404, 'Property not found.');
+  }
+
+  for (const field of PROFILE_FIELDS) {
+    if (payload[field] !== undefined) {
+      if (typeof payload[field] === 'string') {
+        branch[field] = payload[field].trim();
+      } else {
+        branch[field] = payload[field];
+      }
+    }
+  }
+
+  await branch.save();
+  return { profile: branch.toJSON() };
+}

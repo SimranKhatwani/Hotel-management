@@ -1,0 +1,55 @@
+import { Router } from 'express';
+import { body } from 'express-validator';
+import { authenticateUser } from '../../middleware/authenticate.js';
+import { authorizePermission } from '../../middleware/authorize.js';
+import { resolveBranch, validateBranchAccess } from '../../middleware/resolveBranch.js';
+import { resolveTenant, validateTenantOwnership } from '../../middleware/resolveTenant.js';
+import { validateRequest } from '../../middleware/validateRequest.js';
+import { ENTITY_STATUS } from '../../utils/constants.js';
+import * as hotelProfileController from './hotelProfile.controller.js';
+
+const router = Router();
+
+const profileValidation = [
+  body('hotelName').optional().trim().isLength({ min: 2, max: 150 }),
+  body('slug').optional().trim().matches(/^[a-z0-9-]+$/).withMessage('slug must contain lowercase letters, numbers, and hyphens only'),
+  body('email').optional({ nullable: true, checkFalsy: true }).isEmail().normalizeEmail(),
+  body('phone').optional({ nullable: true, checkFalsy: true }).trim(),
+  body('GSTIN').optional({ nullable: true, checkFalsy: true }).trim().isLength({ min: 15, max: 15 }),
+  body('amenities').optional().isArray(),
+  body('policies').optional().isArray(),
+  body('images').optional().isArray(),
+  body('isPublished').optional().isBoolean(),
+  body('status').optional().isIn(Object.values(ENTITY_STATUS)),
+];
+
+router.use(authenticateUser, resolveTenant, validateTenantOwnership);
+
+router.get('/', authorizePermission('hotel.view'), hotelProfileController.getHotelProfiles);
+router.get(
+  '/:propertyId',
+  resolveBranch,
+  validateBranchAccess,
+  authorizePermission('hotel.view'),
+  hotelProfileController.getHotelProfileByProperty
+);
+router.post(
+  '/',
+  resolveBranch,
+  validateBranchAccess,
+  authorizePermission('hotel.manage'),
+  profileValidation,
+  validateRequest,
+  hotelProfileController.saveHotelProfile
+);
+router.put(
+  '/',
+  resolveBranch,
+  validateBranchAccess,
+  authorizePermission('hotel.manage'),
+  profileValidation,
+  validateRequest,
+  hotelProfileController.saveHotelProfile
+);
+
+export default router;
