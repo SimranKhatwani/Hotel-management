@@ -13,9 +13,9 @@ import {
   Role,
   User,
 } from '../models/index.js';
-import { calculateNightlyRate, calculateRoomStayPricing } from '../modules/rates/rate.service.js';
-import { escapeCsvCell } from '../modules/reports/report.service.js';
-import { paymentAdapter } from '../modules/payments/paymentAdapter.js';
+import { calculateNightlyRate, calculateRoomStayPricing } from '../services/rate.service.js';
+import { escapeCsvCell } from '../services/report.service.js';
+import { paymentAdapter } from '../services/paymentAdapter.js';
 import { markShuttingDown } from '../routes/index.js';
 import { seedPermissions } from './seedPermissions.js';
 import { seedPlans } from './seedPlans.js';

@@ -15,9 +15,9 @@ import {
   Role,
   User,
 } from '../models/index.js';
-import { emailAdapter } from '../modules/notifications/adapters/email.adapter.js';
-import { smsAdapter } from '../modules/notifications/adapters/sms.adapter.js';
-import { createNotification } from '../modules/notifications/notification.service.js';
+import { emailAdapter } from '../services/adapters/email.adapter.js';
+import { smsAdapter } from '../services/adapters/sms.adapter.js';
+import { createNotification } from '../services/notification.service.js';
 import { seedPermissions } from './seedPermissions.js';
 import { seedPlans } from './seedPlans.js';
 import { seedRoles } from './seedRoles.js';

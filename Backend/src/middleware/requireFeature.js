@@ -1,4 +1,4 @@
-import { assertFeatureEnabled } from '../modules/subscriptions/subscriptionQuota.service.js';
+import { assertFeatureEnabled } from '../services/subscriptionQuota.service.js';
 import { ApiError } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ACCOUNT_TYPES } from '../utils/constants.js';

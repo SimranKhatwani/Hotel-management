@@ -1,0 +1,63 @@
+import { Router } from 'express';
+import { param, query } from 'express-validator';
+import { validateRequest } from '../middleware/validateRequest.js';
+import * as publicController from '../controllers/public.controller.js';
+
+const router = Router();
+
+const listHotelsValidation = [
+  query('page').optional().isInt({ min: 1 }).withMessage('page must be a positive integer'),
+  query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('limit must be between 1 and 100'),
+  query('city').optional().isString().trim().isLength({ max: 100 }),
+  query('search').optional().isString().trim().isLength({ max: 100 }),
+];
+
+const propertyIdValidation = [
+  param('propertyId').isMongoId().withMessage('Invalid propertyId format'),
+];
+
+const availabilityValidation = [
+  ...propertyIdValidation,
+  query('checkIn')
+    .notEmpty()
+    .withMessage('checkIn is required')
+    .isISO8601()
+    .withMessage('checkIn must be a valid ISO date'),
+  query('checkOut')
+    .notEmpty()
+    .withMessage('checkOut is required')
+    .isISO8601()
+    .withMessage('checkOut must be a valid ISO date')
+    .custom((value, { req }) => {
+      if (req.query.checkIn && new Date(value) <= new Date(req.query.checkIn)) {
+        throw new Error('checkOut must be strictly after checkIn');
+      }
+      return true;
+    }),
+  query('categoryId').optional().isMongoId().withMessage('Invalid categoryId format'),
+  query('adults').optional().isInt({ min: 1, max: 50 }).withMessage('adults must be between 1 and 50'),
+  query('numberOfRooms').optional().isInt({ min: 1, max: 20 }).withMessage('numberOfRooms must be between 1 and 20'),
+];
+
+router.get('/hotels', listHotelsValidation, validateRequest, publicController.getHotels);
+router.get('/hotels/:slug', publicController.getHotelBySlug);
+router.get(
+  '/hotels/:propertyId/room-categories',
+  propertyIdValidation,
+  validateRequest,
+  publicController.getHotelRoomCategories
+);
+router.get(
+  '/hotels/:propertyId/availability',
+  availabilityValidation,
+  validateRequest,
+  publicController.getHotelAvailability
+);
+router.get(
+  '/hotels/:propertyId/services',
+  propertyIdValidation,
+  validateRequest,
+  publicController.getHotelServices
+);
+
+export default router;
