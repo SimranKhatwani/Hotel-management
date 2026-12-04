@@ -14,7 +14,8 @@
     "seed": "node src/scripts/seedAll.js",
     "test:rbac": "node src/scripts/testRbac.js",
     "test:phase2": "node src/scripts/testPhase2.js",
-    "test:security": "node src/scripts/testPhaseGSecurity.js"
+    "test:security": "node src/scripts/testPhaseGSecurity.js",
+    "test:integrity": "node src/scripts/testPhaseHIntegrity.js"
   },
   "keywords": [
     "hotel-management",

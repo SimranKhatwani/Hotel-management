@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Booking, Folio, FolioCharge, Payment } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import {
@@ -5,6 +6,7 @@ import {
   BOOKING_PAYMENT_STATUS,
   FOLIO_CHARGE_TYPES,
   FOLIO_STATUS,
+  INVOICE_STATUS,
   PAYMENT_STATUS,
   PAYMENT_TYPES,
 } from '../../utils/constants.js';
@@ -16,8 +18,15 @@ import {
 } from '../../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
 
+export function round2(value) {
+  return Number((Math.round((Number(value) + Number.EPSILON) * 100) / 100).toFixed(2));
+}
+
+export const SERVICE_GST_RATE = 0.18;
+
 /**
- * Ensures a Folio exists for the given booking and recalculates charges, payments, and balance.
+ * Ensures a Folio exists for the given booking, recalculates charges, payments, and balances,
+ * and keeps Booking.paymentStatus + finalized Invoice paidAmount/balanceDue/status in sync.
  */
 export async function ensureAndRecalculateFolio(bookingId, session = null) {
   const booking = await Booking.findById(bookingId).session(session);
@@ -25,9 +34,10 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
 
   let folio = await Folio.findOne({ bookingId: booking._id }).session(session);
   if (!folio) {
-    const initialRoomCharge = Number(
-      Math.max(0, booking.subtotal - booking.discountAmount + booking.taxAmount).toFixed(2)
-    );
+    const roomBaseAfterDiscount = round2(Math.max(0, booking.subtotal - (booking.discountAmount || 0)));
+    const roomTax = round2(booking.taxAmount || 0);
+    const initialRoomCharge = round2(roomBaseAfterDiscount + roomTax);
+
     const [created] = await Folio.create(
       [
         {
@@ -37,6 +47,7 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
           totalCharges: initialRoomCharge,
           totalPaid: 0,
           balance: initialRoomCharge,
+          balanceDue: initialRoomCharge,
           status: FOLIO_STATUS.OPEN,
         },
       ],
@@ -49,6 +60,8 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
         {
           folioId: folio._id,
           chargeType: FOLIO_CHARGE_TYPES.ROOM,
+          baseAmount: roomBaseAfterDiscount,
+          taxAmount: roomTax,
           amount: initialRoomCharge,
           description: `Room stay (${booking.numberOfRooms} room(s), net after discount & tax)`,
           referenceId: booking._id,
@@ -75,21 +88,23 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
       .lean(),
   ]);
 
-  const totalCharges = Number(charges.reduce((sum, c) => sum + c.amount, 0).toFixed(2));
-  const netPaid = Number(
-    payments.reduce((sum, p) => sum + Math.max(0, p.amount - (p.refundedAmount || 0)), 0).toFixed(2)
+  const totalCharges = round2(charges.reduce((sum, c) => sum + c.amount, 0));
+  const netPaid = round2(
+    payments.reduce((sum, p) => sum + Math.max(0, p.amount - (p.refundedAmount || 0)), 0)
   );
-  const grossPaid = Number(payments.reduce((sum, p) => sum + p.amount, 0).toFixed(2));
-  const totalRefunded = Number(
-    payments.reduce((sum, p) => sum + (p.refundedAmount || 0), 0).toFixed(2)
+  const grossPaid = round2(payments.reduce((sum, p) => sum + p.amount, 0));
+  const totalRefunded = round2(
+    payments.reduce((sum, p) => sum + (p.refundedAmount || 0), 0)
   );
-  const balance = Number((totalCharges - netPaid).toFixed(2));
+  const balance = round2(totalCharges - netPaid);
+  const balanceDue = round2(Math.max(0, balance));
 
   folio.totalCharges = totalCharges;
   folio.totalPaid = netPaid;
   folio.balance = balance;
+  folio.balanceDue = balanceDue;
   if (folio.status !== FOLIO_STATUS.CLOSED) {
-    folio.status = balance <= 0 ? FOLIO_STATUS.SETTLED : FOLIO_STATUS.OPEN;
+    folio.status = balanceDue <= 0 ? FOLIO_STATUS.SETTLED : FOLIO_STATUS.OPEN;
   }
   await folio.save(sessionOpts(session));
 
@@ -100,12 +115,25 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
     booking.paymentStatus = BOOKING_PAYMENT_STATUS.PARTIALLY_REFUNDED;
   } else if (netPaid <= 0) {
     booking.paymentStatus = BOOKING_PAYMENT_STATUS.UNPAID;
-  } else if (balance <= 0) {
+  } else if (balanceDue <= 0) {
     booking.paymentStatus = BOOKING_PAYMENT_STATUS.PAID;
   } else {
     booking.paymentStatus = BOOKING_PAYMENT_STATUS.PARTIALLY_PAID;
   }
   await booking.save(sessionOpts(session));
+
+  // Sync existing finalized/paid invoice balances when payments/refunds occur
+  const InvoiceModel = mongoose.models.Invoice;
+  if (InvoiceModel) {
+    const invoice = await InvoiceModel.findOne({ bookingId: booking._id }).session(session);
+    if (invoice && [INVOICE_STATUS.FINALIZED, INVOICE_STATUS.PAID].includes(invoice.status)) {
+      const invoiceBalanceDue = round2(Math.max(0, invoice.grandTotal - netPaid));
+      invoice.paidAmount = netPaid;
+      invoice.balanceDue = invoiceBalanceDue;
+      invoice.status = invoiceBalanceDue <= 0 ? INVOICE_STATUS.PAID : INVOICE_STATUS.FINALIZED;
+      await invoice.save(sessionOpts(session));
+    }
+  }
 
   return { folio, charges };
 }
@@ -135,13 +163,35 @@ export async function addChargeToFolio({
     throw new ApiError(400, 'Cannot add charges to a closed folio.');
   }
 
+  const baseAmount = round2(Number(payload.amount));
+  if (!Number.isFinite(baseAmount) || baseAmount <= 0) {
+    throw new ApiError(400, 'Charge amount must be greater than zero.');
+  }
+
+  const taxRate = payload.taxRate !== undefined ? Number(payload.taxRate) : SERVICE_GST_RATE;
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 1) {
+    throw new ApiError(400, 'taxRate must be between 0 and 1.');
+  }
+
+  const taxAmount =
+    payload.taxAmount !== undefined
+      ? round2(Number(payload.taxAmount))
+      : round2(baseAmount * taxRate);
+  if (!Number.isFinite(taxAmount) || taxAmount < 0) {
+    throw new ApiError(400, 'taxAmount cannot be negative.');
+  }
+
+  const totalChargeAmount = round2(baseAmount + taxAmount);
+
   return withTransaction(async (session) => {
     await FolioCharge.create(
       [
         {
           folioId: existingFolio._id,
           chargeType: payload.chargeType.toUpperCase(),
-          amount: Number(payload.amount),
+          baseAmount,
+          taxAmount,
+          amount: totalChargeAmount,
           description: payload.description.trim(),
           referenceId: payload.referenceId || null,
         },

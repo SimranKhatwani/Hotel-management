@@ -63,22 +63,59 @@ async function assertGuestBranchAccess({
 }
 
 /**
- * Finds an existing guest profile within the tenant by userId, email, or phone
- * to prevent unnecessary duplicate guest records, or creates one.
+ * Finds an existing guest profile within the tenant safely without cross-linking
+ * unrelated walk-in profiles or exposing another customer's personal information.
  */
 export async function findOrCreateGuest({ tenantId, propertyId = null, userId = null, payload }, session = null) {
   const normalizedPhone = payload.phone?.trim();
   const normalizedEmail = payload.email?.trim().toLowerCase() || null;
 
   let existing = null;
+
   if (userId) {
+    // 1. Always prefer an exact (tenantId, userId) match for returning authenticated customers
     existing = await Guest.findOne({ tenantId, userId }).session(session);
-  }
-  if (!existing && normalizedEmail) {
-    existing = await Guest.findOne({ tenantId, email: normalizedEmail }).session(session);
-  }
-  if (!existing && normalizedPhone) {
-    existing = await Guest.findOne({ tenantId, phone: normalizedPhone }).session(session);
+
+    // 2. If not linked yet, only link an unowned walk-in record with matching email AND non-conflicting phone
+    if (!existing && normalizedEmail) {
+      const emailCandidate = await Guest.findOne({
+        tenantId,
+        email: normalizedEmail,
+        userId: null,
+      }).session(session);
+
+      if (
+        emailCandidate &&
+        (!emailCandidate.phone || !normalizedPhone || emailCandidate.phone === normalizedPhone)
+      ) {
+        existing = emailCandidate;
+      }
+    }
+    // Never link a customer userId solely by phone number
+  } else {
+    // Walk-in / staff-created booking matching
+    if (normalizedEmail) {
+      const emailCandidate = await Guest.findOne({
+        tenantId,
+        email: normalizedEmail,
+      }).session(session);
+
+      if (
+        emailCandidate &&
+        !emailCandidate.userId &&
+        (!emailCandidate.phone || !normalizedPhone || emailCandidate.phone === normalizedPhone)
+      ) {
+        existing = emailCandidate;
+      }
+    } else if (normalizedPhone) {
+      // Phone-only walk-in matches only unlinked, email-less walk-in profiles
+      existing = await Guest.findOne({
+        tenantId,
+        phone: normalizedPhone,
+        userId: null,
+        email: null,
+      }).session(session);
+    }
   }
 
   if (existing) {
@@ -164,6 +201,14 @@ export async function createGuest({
       callerRole,
       membership,
     });
+  }
+
+  if (payload.email) {
+    const normalizedEmail = payload.email.trim().toLowerCase();
+    const existingByEmail = await Guest.findOne({ tenantId, email: normalizedEmail }).lean();
+    if (existingByEmail) {
+      throw new ApiError(409, 'A guest profile with this email already exists in this tenant.');
+    }
   }
 
   const { guest, created } = await findOrCreateGuest({

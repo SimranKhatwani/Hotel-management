@@ -13,6 +13,8 @@ const addChargeValidation = [
   body('chargeType').isIn(Object.values(FOLIO_CHARGE_TYPES)),
   body('amount').isFloat({ gt: 0 }).withMessage('amount must be greater than 0'),
   body('description').trim().notEmpty().withMessage('description is required'),
+  body('taxRate').optional().isFloat({ min: 0, max: 1 }).withMessage('taxRate must be between 0 and 1'),
+  body('taxAmount').optional().isFloat({ min: 0 }).withMessage('taxAmount must be >= 0'),
 ];
 
 router.use(authenticateUser, resolveTenant, validateTenantOwnership);

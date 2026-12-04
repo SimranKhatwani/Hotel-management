@@ -4,7 +4,7 @@ import * as reportService from './report.service.js';
 
 export const getDashboard = asyncHandler(async (req, res) => {
   const result = await reportService.getDashboardReport({
-    tenantId: req.tenant._id,
+    tenantId: req.tenant?._id || null,
     callerUser: req.user,
     callerRole: req.role,
     membership: req.membership,
@@ -15,7 +15,7 @@ export const getDashboard = asyncHandler(async (req, res) => {
 
 export const getRevenue = asyncHandler(async (req, res) => {
   const result = await reportService.getRevenueReport({
-    tenantId: req.tenant._id,
+    tenantId: req.tenant?._id || null,
     callerUser: req.user,
     callerRole: req.role,
     membership: req.membership,
@@ -26,7 +26,7 @@ export const getRevenue = asyncHandler(async (req, res) => {
 
 export const getOccupancy = asyncHandler(async (req, res) => {
   const result = await reportService.getOccupancyReport({
-    tenantId: req.tenant._id,
+    tenantId: req.tenant?._id || null,
     callerUser: req.user,
     callerRole: req.role,
     membership: req.membership,
@@ -37,7 +37,7 @@ export const getOccupancy = asyncHandler(async (req, res) => {
 
 export const getBookings = asyncHandler(async (req, res) => {
   const result = await reportService.getBookingsReport({
-    tenantId: req.tenant._id,
+    tenantId: req.tenant?._id || null,
     callerUser: req.user,
     callerRole: req.role,
     membership: req.membership,
@@ -48,7 +48,7 @@ export const getBookings = asyncHandler(async (req, res) => {
 
 export const getPayments = asyncHandler(async (req, res) => {
   const result = await reportService.getPaymentsReport({
-    tenantId: req.tenant._id,
+    tenantId: req.tenant?._id || null,
     callerUser: req.user,
     callerRole: req.role,
     membership: req.membership,
@@ -59,7 +59,7 @@ export const getPayments = asyncHandler(async (req, res) => {
 
 export const getGst = asyncHandler(async (req, res) => {
   const result = await reportService.getGstReport({
-    tenantId: req.tenant._id,
+    tenantId: req.tenant?._id || null,
     callerUser: req.user,
     callerRole: req.role,
     membership: req.membership,

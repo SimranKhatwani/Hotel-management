@@ -17,7 +17,7 @@ import {
   parsePagination,
 } from '../../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
-import { ensureAndRecalculateFolio } from '../folios/folio.service.js';
+import { ensureAndRecalculateFolio, round2, SERVICE_GST_RATE } from '../folios/folio.service.js';
 
 export async function createHotelService({ tenantId, propertyId, payload }) {
   const existing = await HotelService.findOne({ propertyId, name: payload.name.trim() });
@@ -159,8 +159,14 @@ export async function createServiceOrder({
     }
 
     const quantity = Number(payload.quantity || 1);
-    const unitPrice = service.price;
-    const totalAmount = Number((unitPrice * quantity).toFixed(2));
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new ApiError(400, 'Service quantity must be a positive integer.');
+    }
+    const unitPrice = round2(service.price);
+    const baseAmount = round2(unitPrice * quantity);
+    const taxRate = SERVICE_GST_RATE;
+    const taxAmount = round2(baseAmount * taxRate);
+    const totalAmount = round2(baseAmount + taxAmount);
     const addToFolio = payload.addToFolio !== false;
 
     const [order] = await ServiceOrder.create(
@@ -172,6 +178,8 @@ export async function createServiceOrder({
           serviceId: service._id,
           quantity,
           unitPrice,
+          taxRate,
+          taxAmount,
           totalAmount,
           status: SERVICE_ORDER_STATUS.PENDING,
           addedToFolio: addToFolio,
@@ -189,6 +197,8 @@ export async function createServiceOrder({
           {
             folioId: folio._id,
             chargeType: service.chargeType || 'SERVICE',
+            baseAmount,
+            taxAmount,
             amount: totalAmount,
             description: `${service.name} x${quantity}`,
             referenceId: order._id,

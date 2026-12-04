@@ -14,6 +14,16 @@ const folioChargeSchema = new mongoose.Schema(
       enum: Object.values(FOLIO_CHARGE_TYPES),
       required: true,
     },
+    baseAmount: {
+      type: Number,
+      min: [0, 'Base amount cannot be negative'],
+      default: 0,
+    },
+    taxAmount: {
+      type: Number,
+      min: [0, 'Tax amount cannot be negative'],
+      default: 0,
+    },
     amount: {
       type: Number,
       required: true,

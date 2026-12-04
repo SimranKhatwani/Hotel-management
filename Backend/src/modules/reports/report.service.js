@@ -7,14 +7,36 @@ import {
   Payment,
   Room,
 } from '../../models/index.js';
+import { ApiError } from '../../utils/apiError.js';
 import {
+  ACCOUNT_TYPES,
   BOOKING_STATUS,
   PAYMENT_STATUS,
+  PAYMENT_TYPES,
   ROOM_STATUS,
 } from '../../utils/constants.js';
 import { getAccessibleBranchFilter } from '../../utils/rbacHelpers.js';
+import { round2 } from '../folios/folio.service.js';
+
+const SUCCESSFUL_COLLECTION_MATCH = {
+  paymentType: { $ne: PAYMENT_TYPES.REFUND },
+  status: {
+    $in: [
+      PAYMENT_STATUS.SUCCESS,
+      PAYMENT_STATUS.PARTIALLY_REFUNDED,
+      PAYMENT_STATUS.REFUNDED,
+    ],
+  },
+};
 
 async function buildScopeMatch({ tenantId, callerUser, callerRole, membership, query }) {
+  if (!tenantId) {
+    if (callerUser?.accountType === ACCOUNT_TYPES.SUPER_ADMIN) {
+      return {};
+    }
+    throw new ApiError(403, 'Tenant context is required.');
+  }
+
   const match = { tenantId };
   const branchFilter = await getAccessibleBranchFilter({
     tenantId,
@@ -30,11 +52,52 @@ async function buildScopeMatch({ tenantId, callerUser, callerRole, membership, q
 }
 
 function addDateRangeFilter(match, field, fromDate, toDate) {
-  if (fromDate || toDate) {
-    match[field] = {};
-    if (fromDate) match[field].$gte = new Date(fromDate);
-    if (toDate) match[field].$lte = new Date(toDate);
+  if (!fromDate && !toDate) return;
+
+  const range = {};
+  if (fromDate) {
+    const start = new Date(fromDate);
+    if (Number.isNaN(start.getTime())) {
+      throw new ApiError(400, 'Invalid fromDate filter.');
+    }
+    range.$gte = start;
   }
+  if (toDate) {
+    const end = new Date(toDate);
+    if (Number.isNaN(end.getTime())) {
+      throw new ApiError(400, 'Invalid toDate filter.');
+    }
+    // Include full end day when a date-only string (YYYY-MM-DD) is passed
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(toDate).trim())) {
+      end.setUTCHours(23, 59, 59, 999);
+    }
+    range.$lte = end;
+  }
+  if (range.$gte && range.$lte && range.$gte > range.$lte) {
+    throw new ApiError(400, 'fromDate cannot be after toDate.');
+  }
+
+  match[field] = range;
+}
+
+async function countScopedGuests({ scope }) {
+  if (!scope.tenantId) {
+    return Guest.countDocuments({});
+  }
+  if (!scope.propertyId) {
+    return Guest.countDocuments({ tenantId: scope.tenantId });
+  }
+
+  const [directGuestIds, bookingGuestIds] = await Promise.all([
+    Guest.distinct('_id', { tenantId: scope.tenantId, propertyId: scope.propertyId }),
+    Booking.distinct('guestId', { tenantId: scope.tenantId, propertyId: scope.propertyId }),
+  ]);
+
+  const uniqueIds = new Set([
+    ...directGuestIds.map((id) => id.toString()),
+    ...bookingGuestIds.map((id) => id.toString()),
+  ]);
+  return uniqueIds.size;
 }
 
 export async function getDashboardReport({ tenantId, callerUser, callerRole, membership, query }) {
@@ -56,7 +119,7 @@ export async function getDashboardReport({ tenantId, callerUser, callerRole, mem
       {
         $match: {
           ...scope,
-          status: { $in: [PAYMENT_STATUS.SUCCESS, PAYMENT_STATUS.PARTIALLY_REFUNDED] },
+          ...SUCCESSFUL_COLLECTION_MATCH,
         },
       },
       {
@@ -80,7 +143,7 @@ export async function getDashboardReport({ tenantId, callerUser, callerRole, mem
       { $match: scope },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
-    Guest.countDocuments({ tenantId }),
+    countScopedGuests({ scope }),
   ]);
 
   const paidRow = paymentStats[0] || { grossCollected: 0, totalRefunded: 0, count: 0 };
@@ -89,14 +152,14 @@ export async function getDashboardReport({ tenantId, callerUser, callerRole, mem
   return {
     bookingsByStatus: bookingStats,
     revenue: {
-      grossCollected: Number(paidRow.grossCollected.toFixed(2)),
-      totalRefunded: Number(paidRow.totalRefunded.toFixed(2)),
-      netRevenue: Number((paidRow.grossCollected - paidRow.totalRefunded).toFixed(2)),
+      grossCollected: round2(paidRow.grossCollected),
+      totalRefunded: round2(paidRow.totalRefunded),
+      netRevenue: round2(paidRow.grossCollected - paidRow.totalRefunded),
       paymentCount: paidRow.count,
     },
     roomsByStatus: roomStatusStats,
     outstandingDues: {
-      totalOutstanding: Number(duesRow.totalOutstanding.toFixed(2)),
+      totalOutstanding: round2(duesRow.totalOutstanding),
       openFolios: duesRow.openFolios,
     },
     housekeepingByStatus: housekeepingStats,
@@ -108,7 +171,7 @@ export async function getRevenueReport({ tenantId, callerUser, callerRole, membe
   const scope = await buildScopeMatch({ tenantId, callerUser, callerRole, membership, query });
   const match = {
     ...scope,
-    status: { $in: [PAYMENT_STATUS.SUCCESS, PAYMENT_STATUS.PARTIALLY_REFUNDED] },
+    ...SUCCESSFUL_COLLECTION_MATCH,
   };
   addDateRangeFilter(match, 'paidAt', query.fromDate, query.toDate);
 
@@ -126,9 +189,9 @@ export async function getRevenueReport({ tenantId, callerUser, callerRole, membe
       {
         $project: {
           propertyId: '$_id',
-          grossAmount: 1,
-          refundedAmount: 1,
-          netRevenue: { $subtract: ['$grossAmount', '$refundedAmount'] },
+          grossAmount: { $round: ['$grossAmount', 2] },
+          refundedAmount: { $round: ['$refundedAmount', 2] },
+          netRevenue: { $round: [{ $subtract: ['$grossAmount', '$refundedAmount'] }, 2] },
           transactions: 1,
         },
       },
@@ -141,6 +204,8 @@ export async function getRevenueReport({ tenantId, callerUser, callerRole, membe
             year: { $year: '$paidAt' },
             month: { $month: '$paidAt' },
           },
+          grossAmount: { $sum: '$amount' },
+          refundedAmount: { $sum: '$refundedAmount' },
           netRevenue: { $sum: { $subtract: ['$amount', '$refundedAmount'] } },
           transactions: { $sum: 1 },
         },
@@ -223,18 +288,95 @@ export async function getPaymentsReport({ tenantId, callerUser, callerRole, memb
   const match = await buildScopeMatch({ tenantId, callerUser, callerRole, membership, query });
   addDateRangeFilter(match, 'createdAt', query.fromDate, query.toDate);
 
-  const [byMethod, byStatus] = await Promise.all([
+  const [byMethod, byStatus, summaryAgg] = await Promise.all([
+    // Count only successful collections (excluding FAILED and REFUND ledger rows)
     Payment.aggregate([
-      { $match: match },
-      { $group: { _id: '$method', count: { $sum: 1 }, totalAmount: { $sum: '$amount' } } },
+      { $match: { ...match, ...SUCCESSFUL_COLLECTION_MATCH } },
+      {
+        $group: {
+          _id: '$method',
+          count: { $sum: 1 },
+          totalAmount: { $sum: '$amount' },
+          refundedAmount: { $sum: '$refundedAmount' },
+          netAmount: { $sum: { $subtract: ['$amount', '$refundedAmount'] } },
+        },
+      },
+    ]),
+    Payment.aggregate([
+      { $match: { ...match, paymentType: { $ne: PAYMENT_TYPES.REFUND } } },
+      { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$amount' } } },
     ]),
     Payment.aggregate([
       { $match: match },
-      { $group: { _id: '$status', count: { $sum: 1 }, totalAmount: { $sum: '$amount' } } },
+      {
+        $group: {
+          _id: null,
+          successfulGross: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $ne: ['$paymentType', PAYMENT_TYPES.REFUND] },
+                    {
+                      $in: [
+                        '$status',
+                        [
+                          PAYMENT_STATUS.SUCCESS,
+                          PAYMENT_STATUS.PARTIALLY_REFUNDED,
+                          PAYMENT_STATUS.REFUNDED,
+                        ],
+                      ],
+                    },
+                  ],
+                },
+                '$amount',
+                0,
+              ],
+            },
+          },
+          totalRefunds: {
+            $sum: {
+              $cond: [
+                { $ne: ['$paymentType', PAYMENT_TYPES.REFUND] },
+                '$refundedAmount',
+                0,
+              ],
+            },
+          },
+          failedAmount: {
+            $sum: { $cond: [{ $eq: ['$status', PAYMENT_STATUS.FAILED] }, '$amount', 0] },
+          },
+          failedCount: {
+            $sum: { $cond: [{ $eq: ['$status', PAYMENT_STATUS.FAILED] }, 1, 0] },
+          },
+          refundCount: {
+            $sum: { $cond: [{ $eq: ['$paymentType', PAYMENT_TYPES.REFUND] }, 1, 0] },
+          },
+        },
+      },
     ]),
   ]);
 
-  return { byMethod, byStatus };
+  const s = summaryAgg[0] || {
+    successfulGross: 0,
+    totalRefunds: 0,
+    failedAmount: 0,
+    failedCount: 0,
+    refundCount: 0,
+  };
+
+  return {
+    byMethod,
+    byStatus,
+    summary: {
+      successfulGross: round2(s.successfulGross),
+      totalRefunds: round2(s.totalRefunds),
+      netCollected: round2(s.successfulGross - s.totalRefunds),
+      failedAmount: round2(s.failedAmount),
+      failedCount: s.failedCount,
+      refundCount: s.refundCount,
+    },
+  };
 }
 
 export async function getGstReport({ tenantId, callerUser, callerRole, membership, query }) {

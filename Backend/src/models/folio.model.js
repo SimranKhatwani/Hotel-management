@@ -36,6 +36,11 @@ const folioSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    balanceDue: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     status: {
       type: String,
       enum: Object.values(FOLIO_STATUS),
