@@ -94,22 +94,20 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
     }
   }
 
-  const [charges, payments] = await Promise.all([
-    FolioCharge.find({ folioId: folio._id }).session(session).lean(),
-    Payment.find({
-      bookingId: booking._id,
-      paymentType: { $ne: PAYMENT_TYPES.REFUND },
-      status: {
-        $in: [
-          PAYMENT_STATUS.SUCCESS,
-          PAYMENT_STATUS.PARTIALLY_REFUNDED,
-          PAYMENT_STATUS.REFUNDED,
-        ],
-      },
-    })
-      .session(session)
-      .lean(),
-  ]);
+  const charges = await FolioCharge.find({ folioId: folio._id }).session(session).lean();
+  const payments = await Payment.find({
+    bookingId: booking._id,
+    paymentType: { $ne: PAYMENT_TYPES.REFUND },
+    status: {
+      $in: [
+        PAYMENT_STATUS.SUCCESS,
+        PAYMENT_STATUS.PARTIALLY_REFUNDED,
+        PAYMENT_STATUS.REFUNDED,
+      ],
+    },
+  })
+    .session(session)
+    .lean();
 
   const totalCharges = round2(charges.reduce((sum, c) => sum + c.amount, 0));
   const netPaid = round2(

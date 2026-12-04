@@ -20,7 +20,6 @@ const folioSchema = new mongoose.Schema(
       ref: 'Booking',
       required: true,
       unique: true,
-      index: true,
     },
     totalCharges: {
       type: Number,

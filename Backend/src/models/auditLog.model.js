@@ -66,4 +66,7 @@ auditLogSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 
   throw new Error('Audit logs are append-only and cannot be modified or deleted.');
 });
 
+auditLogSchema.index({ tenantId: 1, createdAt: -1 });
+auditLogSchema.index({ entityType: 1, entityId: 1 });
+
 export const AuditLog = mongoose.model('AuditLog', auditLogSchema);

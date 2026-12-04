@@ -75,5 +75,6 @@ roomSchema.index(
   { propertyId: 1, roomNumber: 1 },
   { unique: true, partialFilterExpression: { isDeleted: false } }
 );
+roomSchema.index({ propertyId: 1, isDeleted: 1, status: 1, roomNumber: 1 });
 
 export const Room = mongoose.model('Room', roomSchema);

@@ -85,4 +85,6 @@ const serviceOrderSchema = new mongoose.Schema(
   }
 );
 
+serviceOrderSchema.index({ tenantId: 1, propertyId: 1, createdAt: -1 });
+
 export const ServiceOrder = mongoose.model('ServiceOrder', serviceOrderSchema);

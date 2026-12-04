@@ -130,14 +130,12 @@ export async function createServiceOrder({
   }
 
   return withTransaction(async (session) => {
-    const [booking, service] = await Promise.all([
-      Booking.findOne({ _id: payload.bookingId, tenantId }).session(session),
-      HotelService.findOne({
-        _id: payload.serviceId,
-        tenantId,
-        status: ENTITY_STATUS.ACTIVE,
-      }).session(session),
-    ]);
+    const booking = await Booking.findOne({ _id: payload.bookingId, tenantId }).session(session);
+    const service = await HotelService.findOne({
+      _id: payload.serviceId,
+      tenantId,
+      status: ENTITY_STATUS.ACTIVE,
+    }).session(session);
 
     if (!booking) throw new ApiError(404, 'Booking not found.');
     if (!service) throw new ApiError(404, 'Active hotel service not found.');

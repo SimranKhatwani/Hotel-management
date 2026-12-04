@@ -129,6 +129,7 @@ const propertySchema = new mongoose.Schema(
 );
 
 propertySchema.index({ tenantId: 1, code: 1 }, { unique: true });
+propertySchema.index({ status: 1, isPublished: 1, createdAt: -1 });
 
 propertySchema.pre('save', function ensureHotelDefaults() {
   if (!this.hotelName) {

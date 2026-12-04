@@ -1,0 +1,749 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Hotel Management SaaS API",
+    "version": "1.0.0",
+    "description": "Multi-tenant Hotel Management SaaS REST API supporting RBAC, branch-level isolation, booking/frontdesk workflows, folios/invoices/GST, payment webhooks, notifications, reports CSV export, and public hotel discovery."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "API base prefix"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "webhookSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "x-webhook-signature"
+      }
+    },
+    "parameters": {
+      "BranchHeader": {
+        "name": "x-branch-id",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Branch/Property ObjectId required for branch-scoped creation/profile actions"
+      },
+      "TenantHeader": {
+        "name": "x-tenant-id",
+        "in": "header",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Optional Tenant ObjectId override for Super Admin calls"
+      },
+      "PageQuery": {
+        "name": "page",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "default": 1 }
+      },
+      "LimitQuery": {
+        "name": "limit",
+        "in": "query",
+        "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+      }
+    },
+    "schemas": {
+      "SuccessEnvelope": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string" },
+          "data": { "type": "object" }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "message": { "type": "string", "example": "Validation failed" },
+          "errors": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": { "type": "string" },
+                "message": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "ValidationError": {
+        "description": "Request validation failed",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": {
+              "success": false,
+              "message": "Validation failed",
+              "errors": [{ "field": "checkOut", "message": "checkOut must be after checkIn" }]
+            }
+          }
+        }
+      },
+      "UnauthorizedError": {
+        "description": "Missing, expired, or invalid JWT / webhook signature",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": { "success": false, "message": "Authentication token is missing or invalid", "errors": null }
+          }
+        }
+      },
+      "ForbiddenError": {
+        "description": "Insufficient permission, subscription restriction, or tenant/branch boundary violation",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": { "success": false, "message": "Access denied", "errors": null }
+          }
+        }
+      },
+      "RateLimitError": {
+        "description": "Too many requests",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/ErrorEnvelope" },
+            "example": { "success": false, "message": "API rate limit exceeded. Please try again shortly." }
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    { "name": "System" },
+    { "name": "Auth" },
+    { "name": "Users" },
+    { "name": "Roles" },
+    { "name": "Permissions" },
+    { "name": "Staff" },
+    { "name": "Tenants" },
+    { "name": "Branches" },
+    { "name": "Plans" },
+    { "name": "Subscriptions" },
+    { "name": "Hotel Profile" },
+    { "name": "Room Categories" },
+    { "name": "Rooms" },
+    { "name": "Rates" },
+    { "name": "Guests" },
+    { "name": "Coupons" },
+    { "name": "Bookings" },
+    { "name": "Payments" },
+    { "name": "Invoices" },
+    { "name": "Folios" },
+    { "name": "Services" },
+    { "name": "Service Orders" },
+    { "name": "Front Desk" },
+    { "name": "Housekeeping" },
+    { "name": "Maintenance" },
+    { "name": "Notifications" },
+    { "name": "Audit Logs" },
+    { "name": "Reports" },
+    { "name": "Public" },
+    { "name": "Customer" }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Liveness health check",
+        "responses": {
+          "200": {
+            "description": "API alive",
+            "content": {
+              "application/json": {
+                "example": { "success": true, "message": "API is healthy", "data": { "status": "UP", "database": "connected", "timestamp": "2026-12-04T10:00:00.000Z" } }
+              }
+            }
+          },
+          "503": { "description": "Database disconnected" }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": ["System"],
+        "summary": "Readiness probe verifying MongoDB ping, shutdown state, and replica-set transaction support",
+        "responses": {
+          "200": { "description": "Service ready to accept traffic" },
+          "503": { "description": "Service shutting down or MongoDB ping failed" }
+        }
+      }
+    },
+    "/docs/openapi.json": {
+      "get": {
+        "tags": ["System"],
+        "summary": "OpenAPI 3.0 specification JSON",
+        "responses": { "200": { "description": "OpenAPI JSON document" } }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Register public customer account (triggers email verification)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["name", "email", "password"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string", "minLength": 8, "maxLength": 128 },
+                  "phone": { "type": "string", "minLength": 7, "maxLength": 20 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Customer registered" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "403": { "$ref": "#/components/responses/ForbiddenError" },
+          "409": { "description": "Duplicate email" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Authenticate user, return JWT access token and set HTTP-only refresh cookie",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "format": "email" },
+                  "password": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Login successful" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "401": { "$ref": "#/components/responses/UnauthorizedError" },
+          "403": { "$ref": "#/components/responses/ForbiddenError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Revoke active refresh token and clear refresh cookie",
+        "responses": { "200": { "description": "Logged out" } }
+      }
+    },
+    "/auth/refresh-token": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Rotate HTTP-only refresh token and issue fresh access token (with reuse detection)",
+        "responses": {
+          "200": { "description": "Token refreshed" },
+          "401": { "$ref": "#/components/responses/UnauthorizedError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/verify-email": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Verify email address using single-use email verification token",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["token"],
+                "properties": { "token": { "type": "string" } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Email verified" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/resend-verification": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Resend verification email for unverified active accounts",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } } }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Request processed" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/forgot-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Initiate password reset email delivery",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["email"], "properties": { "email": { "type": "string", "format": "email" } } }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Reset instructions queued" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/reset-password": {
+      "post": {
+        "tags": ["Auth"],
+        "summary": "Complete password reset and invalidate active refresh token sessions",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["token", "password"],
+                "properties": {
+                  "token": { "type": "string" },
+                  "password": { "type": "string", "minLength": 8, "maxLength": 128 }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Password reset" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "429": { "$ref": "#/components/responses/RateLimitError" }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Auth"],
+        "summary": "Fetch authenticated user profile and active memberships",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Authenticated profile" }, "401": { "$ref": "#/components/responses/UnauthorizedError" } }
+      }
+    },
+    "/users/profile": {
+      "get": { "tags": ["Users"], "summary": "Get own user profile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "User profile" } } },
+      "put": { "tags": ["Users"], "summary": "Update own user profile", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Profile updated" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/users": {
+      "get": { "tags": ["Users"], "summary": "List all platform users (Super Admin, permission: superadmin.tenant.manage)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Users list" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/users/{id}/status": {
+      "patch": {
+        "tags": ["Users"],
+        "summary": "Update platform user status (Super Admin, permission: superadmin.tenant.manage)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "User status updated" }, "403": { "$ref": "#/components/responses/ForbiddenError" } }
+      }
+    },
+    "/permissions": {
+      "get": { "tags": ["Permissions"], "summary": "List system permission codes (permission: permission.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Permissions list" } } }
+    },
+    "/roles": {
+      "get": { "tags": ["Roles"], "summary": "List tenant and system roles (permission: role.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Roles list" } } },
+      "post": { "tags": ["Roles"], "summary": "Create custom tenant role (permission: role.create)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Role created" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/roles/{id}": {
+      "get": { "tags": ["Roles"], "summary": "Get role details (permission: role.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Role fetched" } } },
+      "put": { "tags": ["Roles"], "summary": "Update custom tenant role (permission: role.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Role updated" } } },
+      "delete": { "tags": ["Roles"], "summary": "Deactivate custom tenant role (permission: role.delete)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Role deleted" } } }
+    },
+    "/roles/{id}/permissions": {
+      "get": { "tags": ["Roles"], "summary": "Get role permissions (permission: role.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Permissions list" } } },
+      "put": { "tags": ["Roles"], "summary": "Replace role permissions (permission: role.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Role permissions updated" } } }
+    },
+    "/staff": {
+      "get": { "tags": ["Staff"], "summary": "List tenant/branch staff memberships (permission: staff.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Staff list" } } },
+      "post": { "tags": ["Staff"], "summary": "Create staff membership within subscription staff quota (permission: staff.create)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Staff created" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/staff/{id}": {
+      "get": { "tags": ["Staff"], "summary": "Get branch-scoped staff membership (permission: staff.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Staff details" } } },
+      "put": { "tags": ["Staff"], "summary": "Update branch-scoped staff membership (permission: staff.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Staff updated" } } }
+    },
+    "/staff/{id}/status": {
+      "patch": { "tags": ["Staff"], "summary": "Update staff membership status (permission: staff.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Status updated" } } }
+    },
+    "/staff/{id}/branch-assignments": {
+      "get": { "tags": ["Staff"], "summary": "List branch assignments for staff member (permission: staff.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Assignments list" } } },
+      "post": { "tags": ["Staff"], "summary": "Assign branches to staff member (permission: staff.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Assigned" } } }
+    },
+    "/staff/{id}/branch-assignments/{assignmentId}": {
+      "delete": { "tags": ["Staff"], "summary": "Revoke branch assignment (permission: staff.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }, { "name": "assignmentId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Assignment revoked" } } }
+    },
+    "/tenants/onboard": {
+      "post": { "tags": ["Tenants"], "summary": "Onboard tenant with owner and subscription (Super Admin, permission: superadmin.tenant.manage)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Tenant onboarded" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/tenants": {
+      "get": { "tags": ["Tenants"], "summary": "List tenants (permission: tenant.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Tenants list" } } }
+    },
+    "/tenants/{tenantId}": {
+      "get": { "tags": ["Tenants"], "summary": "Get tenant details (permission: tenant.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Tenant details" } } },
+      "put": { "tags": ["Tenants"], "summary": "Update tenant (permission: tenant.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "tenantId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Tenant updated" } } }
+    },
+    "/branches": {
+      "get": { "tags": ["Branches"], "summary": "List accessible branches (permission: branch.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Branches list" } } },
+      "post": { "tags": ["Branches"], "summary": "Create hotel branch within subscription branch quota (permission: branch.create)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Branch created" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/branches/{branchId}": {
+      "get": { "tags": ["Branches"], "summary": "Get branch details (permission: branch.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "branchId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Branch details" } } },
+      "put": { "tags": ["Branches"], "summary": "Update branch name/city/status (status requires permission: branch.delete; profile fields: branch.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "branchId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Branch updated" } } }
+    },
+    "/branches/{branchId}/status": {
+      "patch": { "tags": ["Branches"], "summary": "Activate or deactivate branch (permission: branch.delete)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "branchId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Branch status updated" } } }
+    },
+    "/plans": {
+      "get": { "tags": ["Plans"], "summary": "List subscription plans", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Plans list" } } },
+      "post": { "tags": ["Plans"], "summary": "Create subscription plan (Super Admin, permission: superadmin.plan.manage)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Plan created" } } }
+    },
+    "/plans/{id}": {
+      "get": { "tags": ["Plans"], "summary": "Get plan details", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Plan details" } } },
+      "put": { "tags": ["Plans"], "summary": "Update subscription plan (Super Admin, permission: superadmin.plan.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Plan updated" } } },
+      "delete": { "tags": ["Plans"], "summary": "Deactivate plan (Super Admin, permission: superadmin.plan.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Plan deactivated" } } }
+    },
+    "/subscriptions": {
+      "get": { "tags": ["Subscriptions"], "summary": "List tenant subscriptions (Super Admin or Tenant Owner)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Subscriptions list" } } },
+      "post": { "tags": ["Subscriptions"], "summary": "Create or assign subscription (Super Admin only, permission: superadmin.subscription.manage)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Subscription created" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/subscriptions/{id}": {
+      "get": { "tags": ["Subscriptions"], "summary": "Get subscription details (Super Admin or Tenant Owner)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Subscription details" } } },
+      "put": { "tags": ["Subscriptions"], "summary": "Upgrade or modify subscription (Super Admin only, permission: superadmin.subscription.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Subscription updated" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/hotel-profile": {
+      "get": { "tags": ["Hotel Profile"], "summary": "List branch hotel profiles (permission: hotel.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Profiles list" } } },
+      "post": { "tags": ["Hotel Profile"], "summary": "Update/publish branch hotel profile (permission: hotel.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "200": { "description": "Profile saved" }, "400": { "$ref": "#/components/responses/ValidationError" } } },
+      "put": { "tags": ["Hotel Profile"], "summary": "Update/publish branch hotel profile (permission: hotel.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "200": { "description": "Profile saved" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/hotel-profile/{propertyId}": {
+      "get": { "tags": ["Hotel Profile"], "summary": "Get branch hotel profile (permission: hotel.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "propertyId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Profile fetched" } } }
+    },
+    "/room-categories": {
+      "get": { "tags": ["Room Categories"], "summary": "List room categories (permission: room.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Categories list" } } },
+      "post": { "tags": ["Room Categories"], "summary": "Create room category (permission: room.create)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Category created" } } }
+    },
+    "/room-categories/{id}": {
+      "get": { "tags": ["Room Categories"], "summary": "Get room category (permission: room.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Category details" } } },
+      "put": { "tags": ["Room Categories"], "summary": "Update room category (permission: room.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Category updated" } } },
+      "delete": { "tags": ["Room Categories"], "summary": "Deactivate room category (permission: room.delete)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Category deactivated" } } }
+    },
+    "/rooms": {
+      "get": { "tags": ["Rooms"], "summary": "List rooms (permission: room.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Rooms list" } } },
+      "post": { "tags": ["Rooms"], "summary": "Create room within subscription room quota (permission: room.create)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Room created" } } }
+    },
+    "/rooms/{id}": {
+      "get": { "tags": ["Rooms"], "summary": "Get room details (permission: room.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Room details" } } },
+      "put": { "tags": ["Rooms"], "summary": "Update room metadata/priceOverride (permission: room.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Room updated" } } },
+      "delete": { "tags": ["Rooms"], "summary": "Soft-delete room (permission: room.delete)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Room deleted" } } }
+    },
+    "/rooms/{id}/status": {
+      "patch": { "tags": ["Rooms"], "summary": "Update manual room lifecycle status with transition checks (permission: room.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Status updated" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/rates": {
+      "get": { "tags": ["Rates"], "summary": "List seasonal/weekend rate rules (permission: rate.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Rate rules list" } } },
+      "post": { "tags": ["Rates"], "summary": "Create rate rule with overlap detection (permission: rate.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Rate rule created" }, "409": { "description": "Overlapping rule conflict" } } }
+    },
+    "/rates/{id}": {
+      "get": { "tags": ["Rates"], "summary": "Get rate rule (permission: rate.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Rate rule details" } } },
+      "put": { "tags": ["Rates"], "summary": "Update rate rule (permission: rate.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Rate rule updated" } } },
+      "delete": { "tags": ["Rates"], "summary": "Deactivate rate rule (permission: rate.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Rate rule deactivated" } } }
+    },
+    "/guests": {
+      "get": { "tags": ["Guests"], "summary": "List branch-scoped guests (permission: guest.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Guests list" } } },
+      "post": { "tags": ["Guests"], "summary": "Create guest profile (permission: guest.manage)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Guest created" } } }
+    },
+    "/guests/{id}": {
+      "get": { "tags": ["Guests"], "summary": "Get guest details (permission: guest.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Guest details" } } },
+      "put": { "tags": ["Guests"], "summary": "Update guest profile (permission: guest.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Guest updated" } } }
+    },
+    "/guests/{id}/status": {
+      "patch": { "tags": ["Guests"], "summary": "Update guest status (permission: guest.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Status updated" } } }
+    },
+    "/guests/{id}/bookings": {
+      "get": { "tags": ["Guests"], "summary": "Get branch-scoped booking history for guest (permission: guest.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Guest bookings" } } }
+    },
+    "/coupons/validate": {
+      "post": { "tags": ["Coupons"], "summary": "Validate coupon code for staff or customer booking preview", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Discount calculated" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/coupons": {
+      "get": { "tags": ["Coupons"], "summary": "List coupons (feature: coupons, permission: coupon.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Coupons list" } } },
+      "post": { "tags": ["Coupons"], "summary": "Create coupon (feature: coupons, permission: coupon.manage)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Coupon created" } } }
+    },
+    "/coupons/{id}": {
+      "get": { "tags": ["Coupons"], "summary": "Get coupon details (permission: coupon.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Coupon details" } } },
+      "put": { "tags": ["Coupons"], "summary": "Update coupon (permission: coupon.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Coupon updated" } } },
+      "delete": { "tags": ["Coupons"], "summary": "Deactivate coupon (permission: coupon.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Coupon deactivated" } } }
+    },
+    "/bookings/availability": {
+      "get": {
+        "tags": ["Bookings"],
+        "summary": "Check staff availability and server pricing (permission: booking.view)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/BranchHeader" },
+          { "name": "checkIn", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } },
+          { "name": "checkOut", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": { "200": { "description": "Availability & room pricing" } }
+      }
+    },
+    "/bookings/calendar": {
+      "get": {
+        "tags": ["Bookings"],
+        "summary": "Get booking calendar across accessible branches (permission: booking.view)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "startDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "endDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "propertyId", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Calendar bookings" }, "400": { "$ref": "#/components/responses/ValidationError" } }
+      }
+    },
+    "/bookings": {
+      "get": { "tags": ["Bookings"], "summary": "List bookings (permission: booking.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Bookings list" } } },
+      "post": { "tags": ["Bookings"], "summary": "Create transactional staff booking with overlap locks and GST (permission: booking.create)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Booking created" }, "409": { "description": "Room conflict" } } }
+    },
+    "/bookings/{id}": {
+      "get": { "tags": ["Bookings"], "summary": "Get booking details (permission: booking.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Booking details" } } },
+      "put": { "tags": ["Bookings"], "summary": "Modify PENDING/CONFIRMED booking dates, guests, or room allocation transactionally (permission: booking.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Booking modified" }, "400": { "$ref": "#/components/responses/ValidationError" }, "409": { "description": "Availability conflict" } } }
+    },
+    "/bookings/{id}/status": {
+      "patch": { "tags": ["Bookings"], "summary": "Confirm PENDING booking or mark NO_SHOW (permission: booking.update)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Status updated" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/bookings/{id}/cancel": {
+      "post": { "tags": ["Bookings"], "summary": "Cancel booking and sync reserved room status (permission: booking.cancel)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Booking cancelled" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/bookings/{id}/rooms": {
+      "get": { "tags": ["Bookings"], "summary": "Get booking allocated rooms (permission: booking.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Rooms fetched" } } }
+    },
+    "/bookings/{bookingId}/payments": {
+      "get": { "tags": ["Bookings"], "summary": "List payments for booking (permission: payment.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Payments fetched" } } }
+    },
+    "/bookings/{bookingId}/invoice": {
+      "get": { "tags": ["Bookings"], "summary": "Get booking invoice (permission: invoice.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Invoice fetched" } } }
+    },
+    "/bookings/{bookingId}/folio": {
+      "get": { "tags": ["Bookings"], "summary": "Get booking folio (permission: folio.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Folio fetched" } } }
+    },
+    "/payments/webhook": {
+      "post": {
+        "tags": ["Payments"],
+        "summary": "Verified idempotent payment gateway webhook for succeeded, failed, and refunded events",
+        "security": [{ "webhookSignature": [] }],
+        "responses": {
+          "200": { "description": "Webhook processed or duplicate safely ignored" },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "401": { "$ref": "#/components/responses/UnauthorizedError" },
+          "404": { "description": "Booking or payment not found" },
+          "503": { "description": "Webhook secret not configured" }
+        }
+      }
+    },
+    "/payments": {
+      "get": { "tags": ["Payments"], "summary": "List payments (permission: payment.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Payments list" } } },
+      "post": { "tags": ["Payments"], "summary": "Process or record payment (permission: payment.create or owning CUSTOMER)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Payment succeeded or pending" }, "402": { "description": "Gateway declined payment" } } }
+    },
+    "/payments/{id}": {
+      "get": { "tags": ["Payments"], "summary": "Get payment details (permission: payment.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Payment fetched" } } }
+    },
+    "/payments/{id}/refund": {
+      "post": { "tags": ["Payments"], "summary": "Issue full or partial refund and create immutable refund record (permission: payment.refund)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Refund recorded" } } }
+    },
+    "/invoices": {
+      "get": { "tags": ["Invoices"], "summary": "List invoices (permission: invoice.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Invoices list" } } },
+      "post": { "tags": ["Invoices"], "summary": "Generate/finalize GST invoice (permission: invoice.create)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Invoice generated" } } }
+    },
+    "/invoices/{id}": {
+      "get": { "tags": ["Invoices"], "summary": "Get invoice details (permission: invoice.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Invoice details" } } }
+    },
+    "/folios": {
+      "get": { "tags": ["Folios"], "summary": "List booking folios (permission: folio.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Folios list" } } }
+    },
+    "/folios/{id}": {
+      "get": { "tags": ["Folios"], "summary": "Get folio details and line charges (permission: folio.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Folio fetched" } } }
+    },
+    "/folios/{id}/charges": {
+      "post": { "tags": ["Folios"], "summary": "Add extra charge with GST calculation to open folio (permission: folio.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "201": { "description": "Charge added" } } }
+    },
+    "/services": {
+      "get": { "tags": ["Services"], "summary": "List branch hotel services (permission: service.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Services list" } } },
+      "post": { "tags": ["Services"], "summary": "Create hotel service (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Service created" } } }
+    },
+    "/services/{id}": {
+      "put": { "tags": ["Services"], "summary": "Update hotel service (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Service updated" } } },
+      "delete": { "tags": ["Services"], "summary": "Deactivate hotel service (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Service deactivated" } } }
+    },
+    "/service-orders": {
+      "get": { "tags": ["Service Orders"], "summary": "List booking service orders (permission: service.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Orders list" } } },
+      "post": { "tags": ["Service Orders"], "summary": "Place service order and post 18% GST charge to folio (permission: service.manage)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Order created" } } }
+    },
+    "/service-orders/{id}/status": {
+      "patch": { "tags": ["Service Orders"], "summary": "Update service order status (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Order status updated" } } }
+    },
+    "/frontdesk/arrivals": {
+      "get": { "tags": ["Front Desk"], "summary": "List arrivals for date (permission: booking.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Arrivals list" } } }
+    },
+    "/frontdesk/departures": {
+      "get": { "tags": ["Front Desk"], "summary": "List departures for date (permission: booking.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Departures list" } } }
+    },
+    "/frontdesk/{bookingId}/check-in": {
+      "post": { "tags": ["Front Desk"], "summary": "Check in CONFIRMED booking with optional room reallocation (permission: frontdesk.checkin)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Guest checked in" }, "409": { "description": "Room not ready or conflict" } } }
+    },
+    "/frontdesk/{bookingId}/check-out": {
+      "post": { "tags": ["Front Desk"], "summary": "Settle folio, finalize invoice, mark rooms CLEANING, create housekeeping tasks (permission: frontdesk.checkout)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Guest checked out" } } }
+    },
+    "/housekeeping/tasks": {
+      "get": { "tags": ["Housekeeping"], "summary": "List housekeeping tasks (feature: housekeeping, permission: housekeeping.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Tasks list" } } },
+      "post": { "tags": ["Housekeeping"], "summary": "Create housekeeping task (feature: housekeeping, permission: housekeeping.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Task created" } } }
+    },
+    "/housekeeping/tasks/{id}": {
+      "get": { "tags": ["Housekeeping"], "summary": "Get task details (permission: housekeeping.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task details" } } },
+      "put": { "tags": ["Housekeeping"], "summary": "Assign staff or update task fields (permission: housekeeping.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task updated" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/housekeeping/tasks/{id}/status": {
+      "patch": { "tags": ["Housekeeping"], "summary": "Update task status with inspection gate (permission: housekeeping.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Task status updated" } } }
+    },
+    "/maintenance": {
+      "get": { "tags": ["Maintenance"], "summary": "List maintenance requests (permission: maintenance.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Requests list" } } },
+      "post": { "tags": ["Maintenance"], "summary": "Create maintenance request (permission: maintenance.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Request created" } } }
+    },
+    "/maintenance/{id}": {
+      "get": { "tags": ["Maintenance"], "summary": "Get maintenance request (permission: maintenance.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Request details" } } },
+      "put": { "tags": ["Maintenance"], "summary": "Update maintenance assignment/priority/issue (permission: maintenance.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Request updated" }, "400": { "$ref": "#/components/responses/ValidationError" } } }
+    },
+    "/maintenance/{id}/status": {
+      "patch": { "tags": ["Maintenance"], "summary": "Update maintenance status and restore room state when resolved (permission: maintenance.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Status updated" } } }
+    },
+    "/notifications": {
+      "get": { "tags": ["Notifications"], "summary": "List branch/tenant notifications (permission: notification.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Notifications list" } } }
+    },
+    "/notifications/read-all": {
+      "patch": { "tags": ["Notifications"], "summary": "Mark accessible notifications as read (permission: notification.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Marked read" } } }
+    },
+    "/notifications/{id}/read": {
+      "patch": { "tags": ["Notifications"], "summary": "Mark single notification as read (permission: notification.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Marked read" } } }
+    },
+    "/audit-logs": {
+      "get": { "tags": ["Audit Logs"], "summary": "Query append-only audit logs (permission: audit.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Audit logs list" } } }
+    },
+    "/reports/export": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Stream branch/tenant-scoped CSV report with formula injection protection (permissions: reports.view, reports.export)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "type", "in": "query", "required": true, "schema": { "type": "string", "enum": ["revenue", "payments", "bookings", "guests", "occupancy"] } },
+          { "name": "format", "in": "query", "schema": { "type": "string", "enum": ["csv"], "default": "csv" } },
+          { "name": "propertyId", "in": "query", "schema": { "type": "string" } },
+          { "name": "fromDate", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "toDate", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": { "description": "CSV attachment stream", "content": { "text/csv": {} } },
+          "400": { "$ref": "#/components/responses/ValidationError" },
+          "403": { "$ref": "#/components/responses/ForbiddenError" }
+        }
+      }
+    },
+    "/reports/dashboard": { "get": { "tags": ["Reports"], "summary": "Dashboard summary (permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Summary" } } } },
+    "/reports/bookings": { "get": { "tags": ["Reports"], "summary": "Bookings aggregation report (permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Bookings report" } } } },
+    "/reports/payments": { "get": { "tags": ["Reports"], "summary": "Payments aggregation report (permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Payments report" } } } },
+    "/reports/revenue": { "get": { "tags": ["Reports"], "summary": "Revenue report (feature: advancedReports, permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Revenue report" } } } },
+    "/reports/occupancy": { "get": { "tags": ["Reports"], "summary": "Occupancy report (feature: advancedReports, permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Occupancy report" } } } },
+    "/reports/gst": { "get": { "tags": ["Reports"], "summary": "GST invoice report (feature: advancedReports, permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "GST report" } } } },
+    "/public/hotels": {
+      "get": {
+        "tags": ["Public"],
+        "summary": "Discover active published hotels (tenantId excluded, public rate-limited)",
+        "parameters": [
+          { "$ref": "#/components/parameters/PageQuery" },
+          { "$ref": "#/components/parameters/LimitQuery" },
+          { "name": "city", "in": "query", "schema": { "type": "string" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Published hotels list" }, "429": { "$ref": "#/components/responses/RateLimitError" } }
+      }
+    },
+    "/public/hotels/{slug}": {
+      "get": { "tags": ["Public"], "summary": "Get published hotel details by slug", "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Hotel details" }, "404": { "description": "Not found or unpublished" } } }
+    },
+    "/public/hotels/{propertyId}/room-categories": {
+      "get": { "tags": ["Public"], "summary": "List active room categories for a published property", "parameters": [{ "name": "propertyId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Categories" } } }
+    },
+    "/public/hotels/{propertyId}/availability": {
+      "get": {
+        "tags": ["Public"],
+        "summary": "Check published hotel room availability and pricing (respects priceOverride & rate rules)",
+        "parameters": [
+          { "name": "propertyId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "checkIn", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } },
+          { "name": "checkOut", "in": "query", "required": true, "schema": { "type": "string", "format": "date" } },
+          { "name": "categoryId", "in": "query", "schema": { "type": "string" } },
+          { "name": "adults", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 50 } },
+          { "name": "numberOfRooms", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 20 } }
+        ],
+        "responses": { "200": { "description": "Availability & rates" }, "400": { "$ref": "#/components/responses/ValidationError" } }
+      }
+    },
+    "/public/hotels/{propertyId}/services": {
+      "get": { "tags": ["Public"], "summary": "List active hotel services for a published property", "parameters": [{ "name": "propertyId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Services" } } }
+    },
+    "/customer/bookings": {
+      "get": { "tags": ["Customer"], "summary": "List own bookings (CUSTOMER, permission: customer.booking.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Own bookings" } } },
+      "post": { "tags": ["Customer"], "summary": "Create booking on a published hotel property (CUSTOMER, permission: customer.booking.create)", "security": [{ "bearerAuth": [] }], "responses": { "201": { "description": "Booking created" }, "403": { "$ref": "#/components/responses/ForbiddenError" } } }
+    },
+    "/customer/bookings/{id}": {
+      "get": { "tags": ["Customer"], "summary": "Get own booking details (permission: customer.booking.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Booking details" } } }
+    },
+    "/customer/bookings/{id}/cancel": {
+      "post": { "tags": ["Customer"], "summary": "Cancel own booking (permission: customer.booking.cancel)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Cancelled" } } }
+    },
+    "/customer/bookings/{bookingId}/payments": {
+      "get": { "tags": ["Customer"], "summary": "List payments for own booking (permission: customer.booking.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Payments" } } }
+    },
+    "/customer/bookings/{bookingId}/invoice": {
+      "get": { "tags": ["Customer"], "summary": "Get invoice for own booking (permission: customer.booking.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Invoice" } } }
+    },
+    "/customer/bookings/{bookingId}/folio": {
+      "get": { "tags": ["Customer"], "summary": "Get folio for own booking (permission: customer.booking.view)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Folio" } } }
+    }
+  }
+}

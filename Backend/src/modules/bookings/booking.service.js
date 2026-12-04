@@ -62,25 +62,24 @@ export async function buildRoomPricingAndTotals({
   session = null,
 }) {
   const categoryIds = [...new Set(allocatedEntries.map((e) => e.room.categoryId.toString()))];
-  const [categories, activeRules] = await Promise.all([
-    RoomCategory.find({
-      _id: { $in: categoryIds },
-      tenantId,
-      propertyId,
-      status: ENTITY_STATUS.ACTIVE,
-    })
-      .session(session)
-      .lean(),
-    RateRule.find({
-      propertyId,
-      categoryId: { $in: categoryIds },
-      status: ENTITY_STATUS.ACTIVE,
-      startDate: { $lte: checkOutDate },
-      endDate: { $gte: checkInDate },
-    })
-      .session(session)
-      .lean(),
-  ]);
+  const categories = await RoomCategory.find({
+    _id: { $in: categoryIds },
+    tenantId,
+    propertyId,
+    status: ENTITY_STATUS.ACTIVE,
+  })
+    .session(session)
+    .lean();
+
+  const activeRules = await RateRule.find({
+    propertyId,
+    categoryId: { $in: categoryIds },
+    status: ENTITY_STATUS.ACTIVE,
+    startDate: { $lte: checkOutDate },
+    endDate: { $gte: checkInDate },
+  })
+    .session(session)
+    .lean();
 
   const categoryMap = new Map(categories.map((c) => [c._id.toString(), c]));
 

@@ -153,3 +153,32 @@ export async function disconnectDatabase() {
     await mongoose.connection.close();
   }
 }
+
+/**
+ * Verifies MongoDB connection readiness via ping and checks whether the connected
+ * MongoDB topology supports multi-document ACID transactions (replica set / mongos).
+ */
+export async function checkDatabaseReadiness() {
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+    return { ready: false, database: 'disconnected', transactionsSupported: false };
+  }
+
+  try {
+    const admin = mongoose.connection.db.admin();
+    await admin.ping();
+    const hello = await admin.command({ hello: 1 }).catch(() => ({}));
+    const transactionsSupported = Boolean(hello.setName || hello.msg === 'isdbgrid');
+    return {
+      ready: true,
+      database: 'connected',
+      transactionsSupported,
+    };
+  } catch (err) {
+    return {
+      ready: false,
+      database: 'error',
+      transactionsSupported: false,
+      error: err.message,
+    };
+  }
+}

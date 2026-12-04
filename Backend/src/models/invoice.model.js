@@ -20,7 +20,6 @@ const invoiceSchema = new mongoose.Schema(
       ref: 'Booking',
       required: true,
       unique: true,
-      index: true,
     },
     invoiceNumber: {
       type: String,

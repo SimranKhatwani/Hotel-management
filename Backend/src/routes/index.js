@@ -1,5 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import { checkDatabaseReadiness } from '../config/database.js';
 import auditRoutes from '../modules/auditLogs/audit.routes.js';
 import authRoutes from '../modules/auth/auth.routes.js';
 import bookingRoutes from '../modules/bookings/booking.routes.js';
@@ -31,7 +35,21 @@ import tenantRoutes from '../modules/tenants/tenant.routes.js';
 import userRoutes from '../modules/users/user.routes.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const openApiDoc = JSON.parse(
+  fs.readFileSync(path.resolve(__dirname, '../../docs/openapi.json'), 'utf8')
+);
+
 const router = Router();
+let shuttingDown = false;
+
+router.get('/docs/openapi.json', (_req, res) => {
+  res.status(200).json(openApiDoc);
+});
+
+export function markShuttingDown(value = true) {
+  shuttingDown = Boolean(value);
+}
 
 router.get('/health', (_req, res) => {
   const dbReady = mongoose.connection.readyState === 1;
@@ -41,6 +59,34 @@ router.get('/health', (_req, res) => {
     data: {
       status: dbReady ? 'UP' : 'DEGRADED',
       database: dbReady ? 'connected' : 'disconnected',
+      timestamp: new Date().toISOString(),
+    },
+  });
+});
+
+router.get('/ready', async (_req, res) => {
+  if (shuttingDown) {
+    return sendSuccess(res, {
+      statusCode: 503,
+      message: 'Server is shutting down',
+      data: {
+        ready: false,
+        database: 'shutting_down',
+        transactionsSupported: false,
+        timestamp: new Date().toISOString(),
+      },
+    });
+  }
+
+  const dbStatus = await checkDatabaseReadiness();
+  return sendSuccess(res, {
+    statusCode: dbStatus.ready ? 200 : 503,
+    message: dbStatus.ready ? 'Service is ready' : 'Service is not ready',
+    data: {
+      ready: dbStatus.ready,
+      database: dbStatus.database,
+      transactionsSupported: dbStatus.transactionsSupported,
+      uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     },
   });

@@ -61,6 +61,8 @@ export const globalApiLimiter = createApiRateLimiter({
   skip: (req) =>
     req.path === '/health' ||
     req.originalUrl === '/api/health' ||
+    req.path === '/ready' ||
+    req.originalUrl === '/api/ready' ||
     req.path === '/payments/webhook',
   message: 'API rate limit exceeded. Please try again shortly.',
 });
