@@ -16,7 +16,8 @@
     "test:phase2": "node src/scripts/testPhase2.js",
     "test:security": "node src/scripts/testPhaseGSecurity.js",
     "test:integrity": "node src/scripts/testPhaseHIntegrity.js",
-    "test:phaseI": "node src/scripts/testPhaseIImprovements.js"
+    "test:phaseI": "node src/scripts/testPhaseIImprovements.js",
+    "test:phaseJ": "node src/scripts/testPhaseJHardening.js"
   },
   "keywords": [
     "hotel-management",

@@ -5,6 +5,7 @@ import {
   HousekeepingTask,
   Invoice,
   Payment,
+  Property,
   Room,
 } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
@@ -17,6 +18,7 @@ import {
 } from '../../utils/constants.js';
 import { getAccessibleBranchFilter } from '../../utils/rbacHelpers.js';
 import { round2 } from '../folios/folio.service.js';
+import { assertFeatureEnabled } from '../subscriptions/subscriptionQuota.service.js';
 
 const SUCCESSFUL_COLLECTION_MATCH = {
   paymentType: { $ne: PAYMENT_TYPES.REFUND },
@@ -397,4 +399,287 @@ export async function getGstReport({ tenantId, callerUser, callerRole, membershi
   ]);
 
   return { gstByBranch: gstSummary };
+}
+
+export function escapeCsvCell(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? String(value) : '';
+  }
+
+  let str = value instanceof Date ? value.toISOString() : String(value);
+
+  // Guard against spreadsheet formula injection (=, +, -, @, tab, CR)
+  if (/^[\s]*[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatCsvRow(values) {
+  return `${values.map((v) => escapeCsvCell(v)).join(',')}\n`;
+}
+
+/**
+ * Streams requested report type to HTTP response in CSV format using scoped queries and cursors.
+ */
+export async function streamReportCsv({
+  res,
+  tenantId,
+  callerUser,
+  callerRole,
+  membership,
+  query,
+}) {
+  const reportType = String(query.type || '').trim().toLowerCase();
+  const format = String(query.format || 'csv').trim().toLowerCase();
+  if (format !== 'csv') {
+    throw new ApiError(400, "Only 'csv' export format is currently supported.");
+  }
+
+  if (!['revenue', 'payments', 'bookings', 'guests', 'occupancy'].includes(reportType)) {
+    throw new ApiError(
+      400,
+      'type must be one of: revenue, payments, bookings, guests, occupancy.'
+    );
+  }
+
+  if (['revenue', 'occupancy'].includes(reportType) && tenantId) {
+    await assertFeatureEnabled(tenantId, 'advancedReports');
+  }
+
+  const scope = await buildScopeMatch({ tenantId, callerUser, callerRole, membership, query });
+
+  const setCsvHeaders = () => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${reportType}-report.csv"`
+    );
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+  };
+
+  if (reportType === 'revenue') {
+    const { byBranch } = await getRevenueReport({
+      tenantId,
+      callerUser,
+      callerRole,
+      membership,
+      query,
+    });
+    const branches = await Property.find({
+      _id: { $in: byBranch.map((b) => b.propertyId) },
+    })
+      .select('name code')
+      .lean();
+    const branchMap = new Map(branches.map((b) => [b._id.toString(), b]));
+
+    setCsvHeaders();
+    res.write(
+      formatCsvRow([
+        'Property ID',
+        'Property Name',
+        'Property Code',
+        'Gross Amount',
+        'Refunded Amount',
+        'Net Revenue',
+        'Transactions',
+      ])
+    );
+    for (const row of byBranch) {
+      const prop = branchMap.get(String(row.propertyId));
+      res.write(
+        formatCsvRow([
+          row.propertyId?.toString(),
+          prop?.name || '',
+          prop?.code || '',
+          round2(row.grossAmount || 0),
+          round2(row.refundedAmount || 0),
+          round2(row.netRevenue || 0),
+          row.transactions || 0,
+        ])
+      );
+    }
+    res.end();
+    return;
+  }
+
+  if (reportType === 'occupancy') {
+    const { occupancyByBranch } = await getOccupancyReport({
+      tenantId,
+      callerUser,
+      callerRole,
+      membership,
+      query,
+    });
+    const branches = await Property.find({
+      _id: { $in: occupancyByBranch.map((b) => b.propertyId) },
+    })
+      .select('name code')
+      .lean();
+    const branchMap = new Map(branches.map((b) => [b._id.toString(), b]));
+
+    setCsvHeaders();
+    res.write(
+      formatCsvRow([
+        'Property ID',
+        'Property Name',
+        'Total Rooms',
+        'Occupied Rooms',
+        'Reserved Rooms',
+        'Available Rooms',
+        'Maintenance Rooms',
+        'Occupancy Rate (%)',
+      ])
+    );
+    for (const row of occupancyByBranch) {
+      const prop = branchMap.get(String(row.propertyId));
+      res.write(
+        formatCsvRow([
+          row.propertyId?.toString(),
+          prop?.name || '',
+          row.totalRooms || 0,
+          row.occupiedRooms || 0,
+          row.reservedRooms || 0,
+          row.availableRooms || 0,
+          row.maintenanceRooms || 0,
+          row.occupancyRatePercent || 0,
+        ])
+      );
+    }
+    res.end();
+    return;
+  }
+
+  if (reportType === 'bookings') {
+    const match = { ...scope };
+    addDateRangeFilter(match, 'checkIn', query.fromDate, query.toDate);
+
+    setCsvHeaders();
+    res.write(
+      formatCsvRow([
+        'Booking Number',
+        'Property ID',
+        'Status',
+        'Source',
+        'Check In',
+        'Check Out',
+        'Rooms',
+        'Subtotal',
+        'Discount',
+        'Tax',
+        'Total Amount',
+        'Payment Status',
+      ])
+    );
+
+    const cursor = Booking.find(match).sort({ checkIn: -1 }).lean().cursor({ batchSize: 200 });
+    for await (const b of cursor) {
+      res.write(
+        formatCsvRow([
+          b.bookingNumber,
+          b.propertyId?.toString(),
+          b.bookingStatus,
+          b.source,
+          b.checkIn,
+          b.checkOut,
+          b.numberOfRooms,
+          b.subtotal,
+          b.discountAmount || 0,
+          b.taxAmount || 0,
+          b.totalAmount,
+          b.paymentStatus,
+        ])
+      );
+    }
+    res.end();
+    return;
+  }
+
+  if (reportType === 'payments') {
+    const match = { ...scope };
+    addDateRangeFilter(match, 'createdAt', query.fromDate, query.toDate);
+
+    setCsvHeaders();
+    res.write(
+      formatCsvRow([
+        'Transaction ID',
+        'Property ID',
+        'Booking ID',
+        'Payment Type',
+        'Method',
+        'Status',
+        'Currency',
+        'Amount',
+        'Refunded Amount',
+        'Paid At',
+        'Created At',
+      ])
+    );
+
+    const cursor = Payment.find(match).sort({ createdAt: -1 }).lean().cursor({ batchSize: 200 });
+    for await (const p of cursor) {
+      res.write(
+        formatCsvRow([
+          p.transactionId,
+          p.propertyId?.toString(),
+          p.bookingId?.toString(),
+          p.paymentType,
+          p.method,
+          p.status,
+          p.currency || 'INR',
+          p.amount,
+          p.refundedAmount || 0,
+          p.paidAt || '',
+          p.createdAt,
+        ])
+      );
+    }
+    res.end();
+    return;
+  }
+
+  // Guests export (preserves strict H5 branch scoping)
+  const guestFilter = {};
+  if (scope.tenantId) guestFilter.tenantId = scope.tenantId;
+  if (scope.propertyId) {
+    const [directGuestIds, bookingGuestIds] = await Promise.all([
+      Guest.distinct('_id', { tenantId: scope.tenantId, propertyId: scope.propertyId }),
+      Booking.distinct('guestId', { tenantId: scope.tenantId, propertyId: scope.propertyId }),
+    ]);
+    const uniqueGuestIds = [...new Set([...directGuestIds, ...bookingGuestIds].map(String))];
+    guestFilter._id = { $in: uniqueGuestIds };
+  }
+  addDateRangeFilter(guestFilter, 'createdAt', query.fromDate, query.toDate);
+
+  setCsvHeaders();
+  res.write(
+    formatCsvRow([
+      'Guest ID',
+      'Name',
+      'Email',
+      'Phone',
+      'VIP',
+      'Created At',
+    ])
+  );
+
+  const cursor = Guest.find(guestFilter).sort({ createdAt: -1 }).lean().cursor({ batchSize: 200 });
+  for await (const g of cursor) {
+    res.write(
+      formatCsvRow([
+        g._id?.toString(),
+        g.name,
+        g.email || '',
+        g.phone || '',
+        g.isVIP ? 'YES' : 'NO',
+        g.createdAt,
+      ])
+    );
+  }
+  res.end();
 }

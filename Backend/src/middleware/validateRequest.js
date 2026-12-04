@@ -17,3 +17,29 @@ export function validateRequest(req, _res, next) {
 
   return next(new ApiError(400, 'Validation failed', formattedErrors));
 }
+
+/**
+ * Rejects request bodies containing unexpected keys outside `allowedFields`.
+ */
+export function rejectUnknownFields(allowedFields = []) {
+  const allowedSet = new Set(allowedFields);
+  return function validateAllowedFields(req, _res, next) {
+    if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
+      return next();
+    }
+    const unexpected = Object.keys(req.body).filter((key) => !allowedSet.has(key));
+    if (unexpected.length > 0) {
+      return next(
+        new ApiError(
+          400,
+          'Validation failed',
+          unexpected.map((field) => ({
+            field,
+            message: `Unexpected field '${field}' is not allowed`,
+          }))
+        )
+      );
+    }
+    return next();
+  };
+}

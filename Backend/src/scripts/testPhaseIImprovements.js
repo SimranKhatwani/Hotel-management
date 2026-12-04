@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { createApp } from '../app.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
+import { env } from '../config/env.js';
 import { AuditLog, Booking, Property, Role, Room } from '../models/index.js';
 import { seedPermissions } from './seedPermissions.js';
 import { seedPlans } from './seedPlans.js';
@@ -71,21 +72,24 @@ async function runPhaseITests() {
       const saLogin = await api(baseUrl, '/api/auth/login', {
         method: 'POST',
         body: {
-          email: process.env.SUPER_ADMIN_EMAIL || 'superadmin@hotelplatform.com',
-          password: process.env.SUPER_ADMIN_PASSWORD || 'SuperAdmin@123',
+          email: env.SUPER_ADMIN_EMAIL,
+          password: env.SUPER_ADMIN_PASSWORD,
         },
       });
       assert.equal(saLogin.status, 200);
       superAdminToken = saLogin.json.data.accessToken;
 
-      const s1 = await api(baseUrl, '/api/auth/signup', {
+      const plansRes = await api(baseUrl, '/api/plans', { token: superAdminToken });
+      const enterprisePlan = plansRes.json.data.plans.find((p) => p.planName === 'Enterprise');
+
+      const s1 = await api(baseUrl, '/api/tenants/onboard', {
         method: 'POST',
+        token: superAdminToken,
         body: {
-          tenantName: 'Phase I Resorts',
-          name: 'Phase I Owner',
-          email: 'owner1@phasei.test',
-          password: 'Password@123',
-          phone: '9876501111',
+          name: 'Phase I Resorts',
+          code: 'PHI_T1',
+          planId: enterprisePlan._id,
+          owner: { name: 'Phase I Owner', email: 'owner1@phasei.test', password: 'Password@123' },
         },
       });
       assert.equal(s1.status, 201);
@@ -97,36 +101,23 @@ async function runPhaseITests() {
         })
       ).json.data.accessToken;
 
-      const s2 = await api(baseUrl, '/api/auth/signup', {
+      const s2 = await api(baseUrl, '/api/tenants/onboard', {
         method: 'POST',
+        token: superAdminToken,
         body: {
-          tenantName: 'Other Tenant Hotels',
-          name: 'Owner Two',
-          email: 'owner2@phasei.test',
-          password: 'Password@123',
-          phone: '9876502222',
+          name: 'Other Tenant Hotels',
+          code: 'PHI_T2',
+          planId: enterprisePlan._id,
+          owner: { name: 'Owner Two', email: 'owner2@phasei.test', password: 'Password@123' },
         },
       });
       assert.equal(s2.status, 201);
-      const tenant2Id = s2.json.data.tenant._id;
       owner2Token = (
         await api(baseUrl, '/api/auth/login', {
           method: 'POST',
           body: { email: 'owner2@phasei.test', password: 'Password@123' },
         })
       ).json.data.accessToken;
-
-      const plansRes = await api(baseUrl, '/api/plans', { token: owner1Token });
-      const enterprisePlan = plansRes.json.data.plans.find((p) => p.code === 'ENTERPRISE');
-
-      for (const tid of [tenant1Id, tenant2Id]) {
-        const sub = await api(baseUrl, '/api/subscriptions', {
-          method: 'POST',
-          token: superAdminToken,
-          body: { tenantId: tid, planId: enterprisePlan._id, billingCycle: 'MONTHLY' },
-        });
-        assert.equal(sub.status, 201);
-      }
 
       // New branches MUST default to isPublished: false (I5)
       const brA = await api(baseUrl, '/api/branches', {
@@ -241,7 +232,7 @@ async function runPhaseITests() {
       ).json.data.room._id;
 
       // Seasonal +20% RateRule for Deluxe Double during 2027-06-01..2027-06-30
-      const rr = await api(baseUrl, '/api/rates/rules', {
+      const rr = await api(baseUrl, '/api/rates', {
         method: 'POST',
         token: owner1Token,
         headers: { 'x-branch-id': branchAId },
@@ -273,7 +264,7 @@ async function runPhaseITests() {
       assert.equal(cp.status, 201);
 
       // Register & login customer
-      await api(baseUrl, '/api/customer/register', {
+      const custReg = await api(baseUrl, '/api/auth/register', {
         method: 'POST',
         body: {
           name: 'Customer Priya',
@@ -282,6 +273,7 @@ async function runPhaseITests() {
           phone: '9888888888',
         },
       });
+      assert.equal(custReg.status, 201);
       customerToken = (
         await api(baseUrl, '/api/auth/login', {
           method: 'POST',
@@ -351,12 +343,12 @@ async function runPhaseITests() {
       assert.ok(foundInList);
       assert.equal(foundInList.tenantId, undefined);
 
-      const pubSlug = await api(baseUrl, '/api/public/hotels/slug/phase-i-palace-jaipur');
+      const pubSlug = await api(baseUrl, '/api/public/hotels/phase-i-palace-jaipur');
       assert.equal(pubSlug.status, 200);
       assert.equal(pubSlug.json.data.hotel._id, branchAId);
       assert.equal(pubSlug.json.data.hotel.tenantId, undefined);
 
-      const pubCats = await api(baseUrl, `/api/public/hotels/${branchAId}/categories`);
+      const pubCats = await api(baseUrl, `/api/public/hotels/${branchAId}/room-categories`);
       assert.equal(pubCats.status, 200);
       assert.equal(pubCats.json.data.categories[0].tenantId, undefined);
 
@@ -370,7 +362,7 @@ async function runPhaseITests() {
         headers: { 'x-branch-id': branchAId },
         body: { isPublished: false },
       });
-      const slugHidden = await api(baseUrl, '/api/public/hotels/slug/phase-i-palace-jaipur');
+      const slugHidden = await api(baseUrl, '/api/public/hotels/phase-i-palace-jaipur');
       assert.equal(slugHidden.status, 404);
 
       await api(baseUrl, '/api/hotel-profile', {
@@ -724,13 +716,13 @@ async function runPhaseITests() {
       assert.equal(cleanToAvail.status, 400);
 
       // Maintenance block: open maintenance request blocks manual -> AVAILABLE until resolved
-      const maintReq = await api(baseUrl, '/api/maintenance/requests', {
+      const maintReq = await api(baseUrl, '/api/maintenance', {
         method: 'POST',
         token: owner1Token,
         headers: { 'x-branch-id': branchAId },
         body: {
           roomId: room103Id,
-          title: 'AC Leak',
+          issue: 'AC Leak',
           priority: 'HIGH',
           markRoomUnderMaintenance: true,
         },
@@ -747,7 +739,7 @@ async function runPhaseITests() {
       assert.equal(maintManualAvail.status, 400);
 
       // Complete maintenance -> Room 103 restored to AVAILABLE automatically
-      const maintComplete = await api(baseUrl, `/api/maintenance/requests/${maintId}/status`, {
+      const maintComplete = await api(baseUrl, `/api/maintenance/${maintId}/status`, {
         method: 'PATCH',
         token: owner1Token,
         body: { status: 'COMPLETED' },

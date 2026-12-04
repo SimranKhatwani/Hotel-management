@@ -67,3 +67,19 @@ export const refundPayment = asyncHandler(async (req, res) => {
   });
   return sendSuccess(res, { statusCode: 200, message: 'Payment refunded successfully', data: result });
 });
+
+export const handleWebhook = asyncHandler(async (req, res) => {
+  const result = await paymentService.processPaymentWebhook({
+    rawBody: req.rawBody || JSON.stringify(req.body || {}),
+    headers: req.headers,
+    body: req.body,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: result.duplicate
+      ? 'Duplicate webhook event ignored cleanly'
+      : 'Payment webhook processed successfully',
+    data: result,
+  });
+});

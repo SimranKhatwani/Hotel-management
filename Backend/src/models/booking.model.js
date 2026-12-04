@@ -85,6 +85,12 @@ const bookingSchema = new mongoose.Schema(
       required: true,
       min: 0,
     },
+    currency: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: 'INR',
+    },
     couponId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Coupon',

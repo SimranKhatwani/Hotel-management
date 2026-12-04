@@ -517,10 +517,22 @@ export async function createBooking({
         tenantId: effectiveTenantId,
         propertyId: property._id,
         eventType: 'NEW_BOOKING',
+        template:
+          booking.bookingStatus === BOOKING_STATUS.CONFIRMED ? 'BOOKING_CONFIRMED' : null,
         title: `New Booking ${booking.bookingNumber}`,
         message: `New reservation for ${booking.numberOfRooms} room(s) from ${checkInDate.toISOString().slice(0, 10)} to ${checkOutDate.toISOString().slice(0, 10)}.`,
         entityType: 'Booking',
         entityId: booking._id,
+        idempotencyKey: `booking:${booking._id}:created`,
+        recipientEmail: guest?.email || null,
+        recipientPhone: guest?.phone || null,
+        templateData: {
+          bookingNumber: booking.bookingNumber,
+          hotelName: property.hotelName || property.name,
+          checkIn: checkInDate.toISOString().slice(0, 10),
+          checkOut: checkOutDate.toISOString().slice(0, 10),
+          totalAmount: booking.totalAmount,
+        },
       },
       session
     );
@@ -991,6 +1003,10 @@ export async function cancelBooking({
   const bookingRooms = await BookingRoom.find({ bookingId: booking._id }).select('roomId').lean();
   await syncRoomReservationState(bookingRooms.map((br) => br.roomId));
 
+  const cancelGuest = booking.guestId
+    ? await mongoose.models.Guest.findById(booking.guestId).select('email phone name').lean()
+    : null;
+
   await createNotification({
     tenantId: booking.tenantId,
     propertyId: booking.propertyId,
@@ -999,6 +1015,13 @@ export async function cancelBooking({
     message: `Booking ${booking.bookingNumber} has been cancelled. Reason: ${booking.cancellationReason}`,
     entityType: 'Booking',
     entityId: booking._id,
+    idempotencyKey: `booking:${booking._id}:cancelled`,
+    recipientEmail: cancelGuest?.email || null,
+    recipientPhone: cancelGuest?.phone || null,
+    templateData: {
+      bookingNumber: booking.bookingNumber,
+      reason: booking.cancellationReason,
+    },
   });
 
   await recordAuditLog({

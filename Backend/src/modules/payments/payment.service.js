@@ -1,4 +1,6 @@
-import { Booking, Payment } from '../../models/index.js';
+import { env } from '../../config/env.js';
+import { writeStructuredLog } from '../../middleware/requestLogger.js';
+import { Booking, Guest, Payment, PaymentWebhookEvent } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import {
   ACCOUNT_TYPES,
@@ -15,7 +17,7 @@ import {
 } from '../../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
 import { recordAuditLog } from '../auditLogs/audit.service.js';
-import { ensureAndRecalculateFolio } from '../folios/folio.service.js';
+import { ensureAndRecalculateFolio, round2 } from '../folios/folio.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { paymentAdapter } from './paymentAdapter.js';
 
@@ -122,6 +124,10 @@ export async function recordOrProcessPayment({
     if (payment.status === PAYMENT_STATUS.SUCCESS) {
       await ensureAndRecalculateFolio(booking._id, session);
 
+      const guest = booking.guestId
+        ? await Guest.findById(booking.guestId).select('email phone name').session(session).lean()
+        : null;
+
       await createNotification(
         {
           tenantId: booking.tenantId,
@@ -131,6 +137,14 @@ export async function recordOrProcessPayment({
           message: `Payment of ${amount} via ${method} succeeded (${payment.transactionId}).`,
           entityType: 'Payment',
           entityId: payment._id,
+          idempotencyKey: `payment:${payment._id}:confirmed`,
+          recipientEmail: guest?.email || null,
+          recipientPhone: guest?.phone || null,
+          templateData: {
+            bookingNumber: booking.bookingNumber,
+            amount,
+            transactionId: payment.transactionId,
+          },
         },
         session
       );
@@ -345,4 +359,393 @@ export async function refundPayment({
 
     return { payment: payment.toJSON(), refundRecord: refundEntry.toJSON() };
   });
+}
+
+export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }) {
+  const secret = process.env.PAYMENT_WEBHOOK_SECRET?.trim() || env.PAYMENT_WEBHOOK_SECRET;
+  const signature =
+    headers['x-webhook-signature'] ||
+    headers['x-razorpay-signature'] ||
+    headers['stripe-signature'] ||
+    '';
+
+  const signatureValid = paymentAdapter.verifyWebhookSignature({ rawBody, signature, secret });
+  if (!signatureValid) {
+    writeStructuredLog('warn', {
+      type: 'payment_webhook',
+      processingStatus: 'REJECTED_INVALID_SIGNATURE',
+    });
+    throw new ApiError(401, 'Invalid payment webhook signature.');
+  }
+
+  const parsed = paymentAdapter.parseWebhookEvent(body);
+  if (!parsed.eventId) {
+    throw new ApiError(400, 'Webhook eventId is required.');
+  }
+  if (!['PAYMENT_SUCCEEDED', 'PAYMENT_FAILED', 'PAYMENT_REFUNDED'].includes(parsed.eventType)) {
+    throw new ApiError(400, `Unsupported webhook eventType '${parsed.eventType}'.`);
+  }
+  if (!parsed.transactionId) {
+    throw new ApiError(400, 'Webhook transactionId is required.');
+  }
+  if (!Number.isFinite(parsed.amount) || parsed.amount <= 0) {
+    throw new ApiError(400, 'Webhook amount must be a positive number.');
+  }
+  if (!parsed.currency) {
+    throw new ApiError(400, 'Webhook currency is required.');
+  }
+  if (!parsed.bookingId && !parsed.bookingNumber) {
+    throw new ApiError(400, 'Webhook must reference bookingId or bookingNumber.');
+  }
+
+  // Fast idempotency check for already-processed duplicate deliveries
+  const existingEvent = await PaymentWebhookEvent.findOne({
+    provider: parsed.provider,
+    eventId: parsed.eventId,
+  }).lean();
+
+  if (existingEvent && existingEvent.processingStatus === 'PROCESSED') {
+    writeStructuredLog('info', {
+      type: 'payment_webhook',
+      eventId: parsed.eventId,
+      provider: parsed.provider,
+      processingStatus: 'DUPLICATE_IGNORED',
+    });
+    return {
+      duplicate: true,
+      processed: false,
+      eventId: parsed.eventId,
+      eventType: parsed.eventType,
+    };
+  }
+
+  try {
+    return await withTransaction(async (session) => {
+      let booking = null;
+      if (parsed.bookingId) {
+        if (!isValidObjectId(parsed.bookingId)) {
+          throw new ApiError(400, 'Invalid bookingId in webhook payload.');
+        }
+        booking = await Booking.findById(parsed.bookingId).session(session);
+      } else if (parsed.bookingNumber) {
+        booking = await Booking.findOne({ bookingNumber: parsed.bookingNumber }).session(session);
+      }
+
+      if (!booking) {
+        throw new ApiError(404, 'Referenced booking not found.');
+      }
+
+      const expectedCurrency = (booking.currency || env.PAYMENT_CURRENCY || 'INR').toUpperCase();
+      if (parsed.currency !== expectedCurrency) {
+        throw new ApiError(
+          400,
+          `Currency mismatch: expected '${expectedCurrency}', got '${parsed.currency}'.`
+        );
+      }
+
+      const amount = round2(parsed.amount);
+      let affectedPayment = null;
+
+      if (parsed.eventType === 'PAYMENT_SUCCEEDED') {
+        if (booking.bookingStatus === BOOKING_STATUS.CANCELLED) {
+          throw new ApiError(400, 'Cannot capture payment for a cancelled booking.');
+        }
+        if (!Object.values(PAYMENT_METHODS).includes(parsed.method)) {
+          throw new ApiError(400, `Unsupported payment method '${parsed.method}'.`);
+        }
+
+        const existingByTxn = await Payment.findOne({
+          transactionId: parsed.transactionId,
+        }).session(session);
+
+        if (existingByTxn) {
+          if (existingByTxn.bookingId.toString() !== booking._id.toString()) {
+            throw new ApiError(400, 'Payment transaction does not belong to the specified booking.');
+          }
+          if (round2(existingByTxn.amount) !== amount) {
+            throw new ApiError(400, 'Webhook payment amount does not match recorded payment amount.');
+          }
+          if (existingByTxn.status !== PAYMENT_STATUS.SUCCESS) {
+            existingByTxn.status = PAYMENT_STATUS.SUCCESS;
+            existingByTxn.paidAt = new Date();
+            existingByTxn.webhookEventId = parsed.eventId;
+            existingByTxn.gatewayProvider = parsed.provider;
+            await existingByTxn.save(sessionOpts(session));
+          }
+          affectedPayment = existingByTxn;
+        } else {
+          const { folio } = await ensureAndRecalculateFolio(booking._id, session);
+          const maxPayable = round2(
+            folio.balanceDue > 0 ? folio.balanceDue : booking.totalAmount
+          );
+          if (amount > maxPayable) {
+            throw new ApiError(
+              400,
+              `Webhook payment amount (${amount}) exceeds remaining booking balance (${maxPayable}).`
+            );
+          }
+
+          const [createdPayment] = await Payment.create(
+            [
+              {
+                tenantId: booking.tenantId,
+                propertyId: booking.propertyId,
+                bookingId: booking._id,
+                amount,
+                currency: expectedCurrency,
+                method: parsed.method,
+                status: PAYMENT_STATUS.SUCCESS,
+                transactionId: parsed.transactionId,
+                paymentType: PAYMENT_TYPES.FULL,
+                gatewayProvider: parsed.provider,
+                webhookEventId: parsed.eventId,
+                paidAt: new Date(),
+              },
+            ],
+            sessionOpts(session)
+          );
+          affectedPayment = createdPayment;
+        }
+
+        await ensureAndRecalculateFolio(booking._id, session);
+
+        const guest = booking.guestId
+          ? await Guest.findById(booking.guestId).select('email phone name').session(session).lean()
+          : null;
+
+        await createNotification(
+          {
+            tenantId: booking.tenantId,
+            propertyId: booking.propertyId,
+            eventType: 'PAYMENT_CONFIRMED',
+            title: `Payment Received (${booking.bookingNumber})`,
+            message: `Online payment of ${amount} ${expectedCurrency} confirmed (${parsed.transactionId}).`,
+            entityType: 'Payment',
+            entityId: affectedPayment._id,
+            idempotencyKey: `payment:${affectedPayment._id}:confirmed`,
+            recipientEmail: guest?.email || null,
+            recipientPhone: guest?.phone || null,
+            templateData: {
+              bookingNumber: booking.bookingNumber,
+              amount,
+              transactionId: parsed.transactionId,
+            },
+          },
+          session
+        );
+
+        await recordAuditLog(
+          {
+            tenantId: booking.tenantId,
+            propertyId: booking.propertyId,
+            action: 'PAYMENT_WEBHOOK_SUCCEEDED',
+            entityType: 'Payment',
+            entityId: affectedPayment._id,
+            metadata: {
+              eventId: parsed.eventId,
+              provider: parsed.provider,
+              bookingId: booking._id,
+              amount,
+              currency: expectedCurrency,
+              transactionId: parsed.transactionId,
+            },
+          },
+          session
+        );
+      } else if (parsed.eventType === 'PAYMENT_FAILED') {
+        if (!Object.values(PAYMENT_METHODS).includes(parsed.method)) {
+          throw new ApiError(400, `Unsupported payment method '${parsed.method}'.`);
+        }
+
+        const existingByTxn = await Payment.findOne({
+          transactionId: parsed.transactionId,
+        }).session(session);
+
+        if (existingByTxn) {
+          if (existingByTxn.bookingId.toString() !== booking._id.toString()) {
+            throw new ApiError(400, 'Payment transaction does not belong to the specified booking.');
+          }
+          if (existingByTxn.status === PAYMENT_STATUS.SUCCESS) {
+            throw new ApiError(409, 'Cannot mark an already succeeded payment as FAILED.');
+          }
+          if (round2(existingByTxn.amount) !== amount) {
+            throw new ApiError(400, 'Webhook payment amount does not match pending payment amount.');
+          }
+          existingByTxn.status = PAYMENT_STATUS.FAILED;
+          existingByTxn.failureReason = parsed.reason || 'Payment failed via gateway webhook';
+          existingByTxn.webhookEventId = parsed.eventId;
+          await existingByTxn.save(sessionOpts(session));
+          affectedPayment = existingByTxn;
+        } else {
+          const [failedPayment] = await Payment.create(
+            [
+              {
+                tenantId: booking.tenantId,
+                propertyId: booking.propertyId,
+                bookingId: booking._id,
+                amount,
+                currency: expectedCurrency,
+                method: parsed.method,
+                status: PAYMENT_STATUS.FAILED,
+                transactionId: parsed.transactionId,
+                paymentType: PAYMENT_TYPES.FULL,
+                gatewayProvider: parsed.provider,
+                webhookEventId: parsed.eventId,
+                failureReason: parsed.reason || 'Payment failed via gateway webhook',
+              },
+            ],
+            sessionOpts(session)
+          );
+          affectedPayment = failedPayment;
+        }
+
+        await recordAuditLog(
+          {
+            tenantId: booking.tenantId,
+            propertyId: booking.propertyId,
+            action: 'PAYMENT_WEBHOOK_FAILED',
+            entityType: 'Payment',
+            entityId: affectedPayment._id,
+            metadata: {
+              eventId: parsed.eventId,
+              provider: parsed.provider,
+              bookingId: booking._id,
+              amount,
+              transactionId: parsed.transactionId,
+            },
+          },
+          session
+        );
+      } else if (parsed.eventType === 'PAYMENT_REFUNDED') {
+        const targetPayment = await Payment.findOne({
+          bookingId: booking._id,
+          transactionId: parsed.originalTransactionId,
+          paymentType: { $ne: PAYMENT_TYPES.REFUND },
+        }).session(session);
+
+        if (!targetPayment) {
+          throw new ApiError(404, 'Original succeeded payment transaction not found for this booking.');
+        }
+        if (
+          ![PAYMENT_STATUS.SUCCESS, PAYMENT_STATUS.PARTIALLY_REFUNDED].includes(
+            targetPayment.status
+          )
+        ) {
+          throw new ApiError(
+            400,
+            `Cannot apply refund webhook to payment with status '${targetPayment.status}'.`
+          );
+        }
+
+        const remainingRefundable = round2(
+          targetPayment.amount - (targetPayment.refundedAmount || 0)
+        );
+        if (amount > remainingRefundable) {
+          throw new ApiError(
+            400,
+            `Webhook refund amount (${amount}) exceeds remaining refundable amount (${remainingRefundable}).`
+          );
+        }
+
+        targetPayment.refundedAmount = round2((targetPayment.refundedAmount || 0) + amount);
+        targetPayment.status =
+          targetPayment.refundedAmount >= targetPayment.amount
+            ? PAYMENT_STATUS.REFUNDED
+            : PAYMENT_STATUS.PARTIALLY_REFUNDED;
+        await targetPayment.save(sessionOpts(session));
+
+        const refundTxnId = parsed.refundTransactionId || `WH-REF-${parsed.eventId}`;
+        const [refundRecord] = await Payment.create(
+          [
+            {
+              tenantId: booking.tenantId,
+              propertyId: booking.propertyId,
+              bookingId: booking._id,
+              amount,
+              currency: expectedCurrency,
+              method: targetPayment.method,
+              status: PAYMENT_STATUS.REFUNDED,
+              transactionId: refundTxnId,
+              paymentType: PAYMENT_TYPES.REFUND,
+              parentPaymentId: targetPayment._id,
+              gatewayProvider: parsed.provider,
+              webhookEventId: parsed.eventId,
+              paidAt: new Date(),
+            },
+          ],
+          sessionOpts(session)
+        );
+        affectedPayment = targetPayment;
+
+        await ensureAndRecalculateFolio(booking._id, session);
+
+        await recordAuditLog(
+          {
+            tenantId: booking.tenantId,
+            propertyId: booking.propertyId,
+            action: 'PAYMENT_WEBHOOK_REFUNDED',
+            entityType: 'Payment',
+            entityId: targetPayment._id,
+            metadata: {
+              eventId: parsed.eventId,
+              provider: parsed.provider,
+              bookingId: booking._id,
+              refundAmount: amount,
+              refundTransactionId: refundRecord.transactionId,
+            },
+          },
+          session
+        );
+      }
+
+      await PaymentWebhookEvent.create(
+        [
+          {
+            provider: parsed.provider,
+            eventId: parsed.eventId,
+            eventType: parsed.eventType,
+            transactionId: parsed.transactionId,
+            bookingId: booking._id,
+            paymentId: affectedPayment?._id || null,
+            amount,
+            currency: expectedCurrency,
+            signatureValid: true,
+            processingStatus: 'PROCESSED',
+            processedAt: new Date(),
+          },
+        ],
+        sessionOpts(session)
+      );
+
+      writeStructuredLog('info', {
+        type: 'payment_webhook',
+        eventId: parsed.eventId,
+        eventType: parsed.eventType,
+        provider: parsed.provider,
+        bookingId: booking._id.toString(),
+        paymentId: affectedPayment?._id?.toString() || null,
+        processingStatus: 'PROCESSED',
+      });
+
+      const updatedBooking = await Booking.findById(booking._id).session(session).lean();
+      return {
+        duplicate: false,
+        processed: true,
+        eventId: parsed.eventId,
+        eventType: parsed.eventType,
+        payment: affectedPayment ? affectedPayment.toJSON() : null,
+        booking: updatedBooking,
+      };
+    });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return {
+        duplicate: true,
+        processed: false,
+        eventId: parsed.eventId,
+        eventType: parsed.eventType,
+      };
+    }
+    throw err;
+  }
 }

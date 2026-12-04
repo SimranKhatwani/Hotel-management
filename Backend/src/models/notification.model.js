@@ -54,6 +54,26 @@ const notificationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    deliveries: {
+      type: [
+        {
+          _id: false,
+          channel: { type: String, enum: ['IN_APP', 'EMAIL', 'SMS'], required: true },
+          status: { type: String, enum: ['SENT', 'FAILED', 'SKIPPED'], required: true },
+          provider: { type: String, default: null },
+          messageId: { type: String, default: null },
+          recipient: { type: String, default: null },
+          error: { type: String, default: null },
+          attemptedAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
   },
   {
     timestamps: true,
@@ -67,5 +87,9 @@ const notificationSchema = new mongoose.Schema(
 );
 
 notificationSchema.index({ tenantId: 1, recipientUserId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index(
+  { idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }
+);
 
 export const Notification = mongoose.model('Notification', notificationSchema);

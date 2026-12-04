@@ -19,6 +19,7 @@ export { BookingRoom } from './bookingRoom.model.js';
 export { Notification } from './notification.model.js';
 export { AuditLog } from './auditLog.model.js';
 export { Payment } from './payment.model.js';
+export { PaymentWebhookEvent } from './paymentWebhookEvent.model.js';
 export { Invoice } from './invoice.model.js';
 export { Folio } from './folio.model.js';
 export { FolioCharge } from './folioCharge.model.js';

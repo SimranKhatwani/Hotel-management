@@ -47,6 +47,20 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    emailVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+    emailVerificationTokenHash: {
+      type: String,
+      select: false,
+      default: null,
+    },
+    emailVerificationExpiresAt: {
+      type: Date,
+      select: false,
+      default: null,
+    },
     lastLoginAt: {
       type: Date,
       default: null,
@@ -67,6 +81,8 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform(_doc, ret) {
         delete ret.password;
+        delete ret.emailVerificationTokenHash;
+        delete ret.emailVerificationExpiresAt;
         delete ret.passwordResetTokenHash;
         delete ret.passwordResetExpiresAt;
         delete ret.__v;

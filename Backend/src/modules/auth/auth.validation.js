@@ -55,3 +55,14 @@ export const resetPasswordValidation = [
     .isLength({ min: 8, max: 128 })
     .withMessage('Password must be between 8 and 128 characters'),
 ];
+
+export const verifyEmailValidation = [
+  body('token')
+    .trim()
+    .notEmpty()
+    .withMessage('Verification token is required')
+    .isLength({ min: 16, max: 256 })
+    .withMessage('Verification token format is invalid'),
+];
+
+export const resendVerificationValidation = forgotPasswordValidation;

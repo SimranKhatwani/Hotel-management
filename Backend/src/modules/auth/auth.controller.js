@@ -120,6 +120,26 @@ export const resetPassword = asyncHandler(async (req, res) => {
   });
 });
 
+export const verifyEmail = asyncHandler(async (req, res) => {
+  const result = await authService.verifyUserEmail({ token: req.body.token });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Email address verified successfully.',
+    data: result,
+  });
+});
+
+export const resendVerification = asyncHandler(async (req, res) => {
+  await authService.resendVerificationEmail({ email: req.body.email });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'If an unverified active account exists for that email, a verification message has been sent.',
+    data: {},
+  });
+});
+
 export const getMe = asyncHandler(async (req, res) => {
   const profile = await authService.getCurrentUserProfile(req.user);
 

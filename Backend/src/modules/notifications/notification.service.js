@@ -8,6 +8,8 @@ import {
   parsePagination,
 } from '../../utils/rbacHelpers.js';
 import { sessionOpts } from '../../utils/transactionHelper.js';
+import { emailAdapter } from './adapters/email.adapter.js';
+import { smsAdapter } from './adapters/sms.adapter.js';
 
 export async function createNotification(
   {
@@ -15,18 +17,44 @@ export async function createNotification(
     propertyId = null,
     recipientUserId = null,
     eventType,
+    template = null,
     title,
     message,
     entityType = null,
     entityId = null,
+    idempotencyKey = null,
+    recipientEmail = null,
+    recipientPhone = null,
+    templateData = {},
+    simulateEmailError = false,
+    simulateSmsError = false,
   },
   session = null
 ) {
+  if (idempotencyKey) {
+    const existing = await Notification.findOne({ idempotencyKey }).session(session);
+    if (existing) {
+      return existing;
+    }
+  }
+
   let targetRecipient = recipientUserId;
   if (!targetRecipient && tenantId) {
     const tenant = await Tenant.findById(tenantId).select('ownerUserId').session(session).lean();
     targetRecipient = tenant?.ownerUserId || null;
   }
+
+  const deliveries = [
+    {
+      channel: 'IN_APP',
+      status: 'SENT',
+      provider: 'DATABASE',
+      messageId: null,
+      recipient: targetRecipient ? targetRecipient.toString() : null,
+      error: null,
+      attemptedAt: new Date(),
+    },
+  ];
 
   const [notification] = await Notification.create(
     [
@@ -39,10 +67,81 @@ export async function createNotification(
         message,
         entityType,
         entityId,
+        idempotencyKey,
+        deliveries,
       },
     ],
     sessionOpts(session)
   );
+
+  let deliveriesUpdated = false;
+  const resolvedTemplate = template || eventType;
+  const enrichedTemplateData = { title, message, ...templateData };
+
+  if (recipientEmail) {
+    let emailRes;
+    try {
+      emailRes = await emailAdapter.sendEmail({
+        to: recipientEmail,
+        template: resolvedTemplate,
+        data: enrichedTemplateData,
+        simulateError: simulateEmailError,
+      });
+    } catch (err) {
+      emailRes = {
+        status: 'FAILED',
+        provider: 'EMAIL_ADAPTER',
+        messageId: null,
+        error: err.message || 'Email adapter error',
+      };
+    }
+
+    notification.deliveries.push({
+      channel: 'EMAIL',
+      status: emailRes.status,
+      provider: emailRes.provider,
+      messageId: emailRes.messageId || null,
+      recipient: recipientEmail,
+      error: emailRes.error || null,
+      attemptedAt: new Date(),
+    });
+    deliveriesUpdated = true;
+  }
+
+  if (recipientPhone) {
+    let smsRes;
+    try {
+      smsRes = await smsAdapter.sendSms({
+        to: recipientPhone,
+        template: resolvedTemplate,
+        data: enrichedTemplateData,
+        simulateError: simulateSmsError,
+      });
+    } catch (err) {
+      smsRes = {
+        status: 'FAILED',
+        provider: 'SMS_ADAPTER',
+        messageId: null,
+        error: err.message || 'SMS adapter error',
+      };
+    }
+
+    notification.deliveries.push({
+      channel: 'SMS',
+      status: smsRes.status,
+      provider: smsRes.provider,
+      messageId: smsRes.messageId || null,
+      recipient: recipientPhone,
+      error: smsRes.error || null,
+      attemptedAt: new Date(),
+    });
+    deliveriesUpdated = true;
+  }
+
+  if (deliveriesUpdated) {
+    await notification.save(sessionOpts(session));
+  }
+
   return notification;
 }
 

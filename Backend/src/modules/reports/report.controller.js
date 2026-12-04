@@ -67,3 +67,14 @@ export const getGst = asyncHandler(async (req, res) => {
   });
   return sendSuccess(res, { statusCode: 200, message: 'GST report fetched', data: result });
 });
+
+export const exportReport = asyncHandler(async (req, res) => {
+  await reportService.streamReportCsv({
+    res,
+    tenantId: req.tenant?._id || null,
+    callerUser: req.user,
+    callerRole: req.role,
+    membership: req.membership,
+    query: req.query,
+  });
+});

@@ -26,6 +26,17 @@ const paymentSchema = new mongoose.Schema(
       required: true,
       min: [0.01, 'Payment amount must be greater than zero'],
     },
+    currency: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: 'INR',
+    },
+    webhookEventId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     refundedAmount: {
       type: Number,
       default: 0,

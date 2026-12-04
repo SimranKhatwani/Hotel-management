@@ -1,3 +1,4 @@
+import { env } from '../../config/env.js';
 import {
   BranchAssignment,
   RefreshToken,
@@ -20,6 +21,30 @@ import {
   verifyRefreshToken,
 } from '../../utils/generateTokens.js';
 import { getPermissionCodesForRole, getSystemRoleByCode } from '../../utils/rbacHelpers.js';
+import { emailAdapter } from '../notifications/adapters/email.adapter.js';
+
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function issueAndSendEmailVerification(user) {
+  const rawToken = generateRandomResetToken();
+  user.emailVerificationTokenHash = hashToken(rawToken);
+  user.emailVerificationExpiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+  await user.save();
+
+  try {
+    await emailAdapter.sendEmail({
+      to: user.email,
+      template: 'EMAIL_VERIFICATION',
+      data: {
+        name: user.name,
+        token: rawToken,
+        verificationUrl: `${env.APP_BASE_URL}/verify-email?token=${rawToken}`,
+      },
+    });
+  } catch {
+    // Email adapter failures must not break user registration or trigger token leak
+  }
+}
 
 async function persistRefreshToken({ user, familyId, ip, userAgent }) {
   const { token, familyId: assignedFamilyId, expiresAt } = generateRefreshToken(user, familyId);
@@ -92,6 +117,8 @@ export async function registerCustomer({ name, email, password, phone, requested
     accountType: ACCOUNT_TYPES.CUSTOMER,
     status: USER_STATUS.ACTIVE,
   });
+
+  await issueAndSendEmailVerification(user);
 
   return { user: user.toJSON() };
 }
@@ -228,7 +255,20 @@ export async function initiateForgotPassword({ email }) {
   user.passwordResetExpiresAt = new Date(Date.now() + 15 * 60 * 1000);
   await user.save();
 
-  // Email delivery integration will be connected in the notification phase.
+  try {
+    await emailAdapter.sendEmail({
+      to: user.email,
+      template: 'PASSWORD_RESET',
+      data: {
+        name: user.name,
+        token: rawResetToken,
+        resetUrl: `${env.APP_BASE_URL}/reset-password?token=${rawResetToken}`,
+      },
+    });
+  } catch {
+    // Non-blocking delivery failure protection
+  }
+
   return { processed: true };
 }
 
@@ -239,7 +279,7 @@ export async function resetUserPassword({ token, newPassword }) {
     passwordResetExpiresAt: { $gt: new Date() },
   }).select('+password +passwordResetTokenHash +passwordResetExpiresAt');
 
-  if (!user) {
+  if (!user || user.status !== USER_STATUS.ACTIVE) {
     throw new ApiError(400, 'Password reset token is invalid or has expired.');
   }
 
@@ -252,6 +292,43 @@ export async function resetUserPassword({ token, newPassword }) {
     { userId: user._id, revokedAt: null },
     { $set: { revokedAt: new Date() } }
   );
+}
+
+export async function verifyUserEmail({ token }) {
+  const tokenHash = hashToken(token);
+  const user = await User.findOne({
+    emailVerificationTokenHash: tokenHash,
+    emailVerificationExpiresAt: { $gt: new Date() },
+  }).select('+emailVerificationTokenHash +emailVerificationExpiresAt');
+
+  if (!user) {
+    throw new ApiError(400, 'Email verification token is invalid or has expired.');
+  }
+  if (user.status !== USER_STATUS.ACTIVE) {
+    throw new ApiError(403, 'User account is inactive or blocked.');
+  }
+
+  user.isEmailVerified = true;
+  user.emailVerifiedAt = new Date();
+  user.emailVerificationTokenHash = null;
+  user.emailVerificationExpiresAt = null;
+  await user.save();
+
+  return { user: user.toJSON() };
+}
+
+export async function resendVerificationEmail({ email }) {
+  const user = await User.findOne({
+    email: email.toLowerCase(),
+    status: USER_STATUS.ACTIVE,
+  });
+
+  if (!user || user.isEmailVerified) {
+    return { processed: true };
+  }
+
+  await issueAndSendEmailVerification(user);
+  return { processed: true };
 }
 
 export async function getCurrentUserProfile(user) {

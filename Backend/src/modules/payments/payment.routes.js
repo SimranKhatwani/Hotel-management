@@ -21,6 +21,9 @@ const refundValidation = [
   body('reason').optional().isString(),
 ];
 
+// Signed payment gateway webhook (verified cryptographically before processing; no JWT auth)
+router.post('/webhook', paymentController.handleWebhook);
+
 router.use(authenticateUser, resolveTenant);
 
 // Allow both authorized staff and authenticated customers (owning the booking) to initiate payment

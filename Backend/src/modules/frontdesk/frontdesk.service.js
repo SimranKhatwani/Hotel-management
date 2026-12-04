@@ -389,6 +389,13 @@ export async function checkInGuest({
         message: `${guest.name} checked into ${rooms.map((r) => r.roomNumber).join(', ')}.`,
         entityType: 'Booking',
         entityId: booking._id,
+        idempotencyKey: `booking:${booking._id}:checked_in`,
+        recipientEmail: guest?.email || null,
+        recipientPhone: guest?.phone || null,
+        templateData: {
+          bookingNumber: booking.bookingNumber,
+          rooms: rooms.map((r) => r.roomNumber).join(', '),
+        },
       },
       session
     );
