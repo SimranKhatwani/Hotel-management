@@ -86,6 +86,9 @@ export async function updateBranch(branch, { name, city, status }, callerPermiss
       throw new ApiError(403, 'Access denied: branch.delete permission is required to change branch status.');
     }
     branch.status = status.toUpperCase();
+    if (branch.status !== ENTITY_STATUS.ACTIVE) {
+      branch.isPublished = false;
+    }
   }
   if (name !== undefined) branch.name = name.trim();
   if (city !== undefined) branch.city = city?.trim() || null;

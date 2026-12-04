@@ -5,32 +5,15 @@ import {
   Room,
   RoomCategory,
 } from '../../models/index.js';
-import { ApiError } from '../../utils/apiError.js';
 import {
   ACTIVE_BOOKING_INVENTORY_STATUSES,
   ENTITY_STATUS,
   ROOM_STATUS,
 } from '../../utils/constants.js';
-import { calculateStayPricing } from '../rates/rate.service.js';
+import { normalizeStayDates } from '../../utils/dateHelpers.js';
+import { calculateRoomStayPricing, calculateStayPricing } from '../rates/rate.service.js';
 
-export function normalizeStayDates(checkInInput, checkOutInput) {
-  const rawIn = new Date(checkInInput);
-  const rawOut = new Date(checkOutInput);
-
-  if (Number.isNaN(rawIn.getTime()) || Number.isNaN(rawOut.getTime())) {
-    throw new ApiError(400, 'Invalid checkIn or checkOut date.');
-  }
-
-  const checkInDate = new Date(Date.UTC(rawIn.getUTCFullYear(), rawIn.getUTCMonth(), rawIn.getUTCDate()));
-  const checkOutDate = new Date(Date.UTC(rawOut.getUTCFullYear(), rawOut.getUTCMonth(), rawOut.getUTCDate()));
-
-  if (checkOutDate <= checkInDate) {
-    throw new ApiError(400, 'checkOut date must be strictly after checkIn date.');
-  }
-
-  const numberOfNights = Math.round((checkOutDate - checkInDate) / (1000 * 60 * 60 * 24));
-  return { checkInDate, checkOutDate, numberOfNights };
-}
+export { normalizeStayDates };
 
 /**
  * Computes all room IDs in a property that are unavailable for [checkInDate, checkOutDate)
@@ -130,12 +113,29 @@ export async function checkAvailability({
     if (availableRooms.length === 0) continue;
 
     const categoryRules = rulesByCategory.get(category._id.toString()) || [];
-    const pricing = calculateStayPricing({
+    const baseCategoryPricing = calculateStayPricing({
       basePrice: category.basePrice,
       checkIn: checkInDate,
       checkOut: checkOutDate,
       activeRules: categoryRules,
     });
+
+    const roomPricings = availableRooms.map((r) => ({
+      room: r,
+      pricing: calculateRoomStayPricing({
+        room: r,
+        category,
+        checkIn: checkInDate,
+        checkOut: checkOutDate,
+        activeRules: categoryRules,
+      }),
+    }));
+
+    const byLowestStay = [...roomPricings].sort(
+      (a, b) => a.pricing.totalAmount - b.pricing.totalAmount
+    );
+    const lowestRoomPricing = byLowestStay[0].pricing;
+    const highestRoomPricing = byLowestStay[byLowestStay.length - 1].pricing;
 
     const totalGuestCapacity = category.maxOccupancy * Math.min(numberOfRooms, availableRooms.length);
 
@@ -154,14 +154,24 @@ export async function checkAvailability({
       meetsRoomCountRequest: availableRooms.length >= numberOfRooms,
       meetsOccupancyRequest: totalGuestCapacity >= adults,
       numberOfNights,
-      averageNightlyRate: pricing.averageNightlyRate,
-      stayTotalPerRoom: pricing.totalAmount,
-      nightlyBreakdown: pricing.nightlyBreakdown,
-      availableRooms: availableRooms.map((r) => ({
+      baseCategoryAverageNightlyRate: baseCategoryPricing.averageNightlyRate,
+      baseCategoryStayTotal: baseCategoryPricing.totalAmount,
+      averageNightlyRate: lowestRoomPricing.averageNightlyRate,
+      stayTotalPerRoom: lowestRoomPricing.totalAmount,
+      minAverageNightlyRate: lowestRoomPricing.averageNightlyRate,
+      maxAverageNightlyRate: highestRoomPricing.averageNightlyRate,
+      minStayTotal: lowestRoomPricing.totalAmount,
+      maxStayTotal: highestRoomPricing.totalAmount,
+      nightlyBreakdown: lowestRoomPricing.nightlyBreakdown,
+      availableRooms: roomPricings.map(({ room: r, pricing: rp }) => ({
         _id: r._id,
         roomNumber: r.roomNumber,
         floor: r.floor,
         priceOverride: r.priceOverride,
+        effectiveBasePrice: rp.effectiveBasePrice,
+        averageNightlyRate: rp.averageNightlyRate,
+        stayTotal: rp.totalAmount,
+        nightlyBreakdown: rp.nightlyBreakdown,
       })),
     });
   }

@@ -22,6 +22,14 @@ const createBookingValidation = [
   body('couponCode').optional({ nullable: true, checkFalsy: true }).trim(),
 ];
 
+const updateBookingValidation = [
+  body('checkIn').optional().isISO8601().withMessage('checkIn must be a valid ISO date'),
+  body('checkOut').optional().isISO8601().withMessage('checkOut must be a valid ISO date'),
+  body('adults').optional().isInt({ min: 1 }),
+  body('children').optional().isInt({ min: 0 }),
+  body('roomIds').optional().isArray({ min: 1 }),
+];
+
 const statusValidation = [
   body('status').notEmpty().isIn(Object.values(BOOKING_STATUS)),
 ];
@@ -49,7 +57,13 @@ router.post(
 
 router.get('/', authorizePermission('booking.view'), bookingController.getBookings);
 router.get('/:id', authorizePermission('booking.view'), bookingController.getBooking);
-router.put('/:id', authorizePermission('booking.update'), bookingController.updateBooking);
+router.put(
+  '/:id',
+  authorizePermission('booking.update'),
+  updateBookingValidation,
+  validateRequest,
+  bookingController.updateBooking
+);
 router.patch(
   '/:id/status',
   authorizePermission('booking.update'),

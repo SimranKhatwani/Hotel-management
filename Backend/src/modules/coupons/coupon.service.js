@@ -4,6 +4,44 @@ import { COUPON_DISCOUNT_TYPES, ENTITY_STATUS } from '../../utils/constants.js';
 import { isValidObjectId, parsePagination } from '../../utils/rbacHelpers.js';
 import { assertFeatureEnabled } from '../subscriptions/subscriptionQuota.service.js';
 
+export function computeCouponDiscountAmount({ coupon, bookingAmount, categoryIds = [], strict = true }) {
+  if (!coupon) return { eligible: false, discountAmount: 0 };
+
+  if (bookingAmount < coupon.minimumBookingAmount) {
+    if (strict) {
+      throw new ApiError(
+        400,
+        `Minimum booking amount of ${coupon.minimumBookingAmount} is required to use coupon '${coupon.code}'.`
+      );
+    }
+    return { eligible: false, discountAmount: 0 };
+  }
+
+  if (coupon.applicableCategories?.length > 0 && categoryIds.length > 0) {
+    const allowedSet = new Set(coupon.applicableCategories.map((id) => id.toString()));
+    const hasMatch = categoryIds.some((cid) => allowedSet.has(cid.toString()));
+    if (!hasMatch) {
+      if (strict) {
+        throw new ApiError(400, `Coupon '${coupon.code}' is not applicable to the selected room category.`);
+      }
+      return { eligible: false, discountAmount: 0 };
+    }
+  }
+
+  let discountAmount = 0;
+  if (coupon.discountType === COUPON_DISCOUNT_TYPES.PERCENTAGE) {
+    discountAmount = (bookingAmount * coupon.discountValue) / 100;
+    if (coupon.maximumDiscount !== null && discountAmount > coupon.maximumDiscount) {
+      discountAmount = coupon.maximumDiscount;
+    }
+  } else {
+    discountAmount = coupon.discountValue;
+  }
+
+  discountAmount = Number(Math.min(bookingAmount, Math.max(0, discountAmount)).toFixed(2));
+  return { eligible: true, discountAmount };
+}
+
 export async function validateAndCalculateCoupon(
   { tenantId, code, bookingAmount, categoryIds = [] },
   session = null
@@ -30,32 +68,12 @@ export async function validateAndCalculateCoupon(
     throw new ApiError(400, `Coupon '${normalizedCode}' has reached its maximum usage limit.`);
   }
 
-  if (bookingAmount < coupon.minimumBookingAmount) {
-    throw new ApiError(
-      400,
-      `Minimum booking amount of ${coupon.minimumBookingAmount} is required to use coupon '${normalizedCode}'.`
-    );
-  }
-
-  if (coupon.applicableCategories?.length > 0 && categoryIds.length > 0) {
-    const allowedSet = new Set(coupon.applicableCategories.map((id) => id.toString()));
-    const hasMatch = categoryIds.some((cid) => allowedSet.has(cid.toString()));
-    if (!hasMatch) {
-      throw new ApiError(400, `Coupon '${normalizedCode}' is not applicable to the selected room category.`);
-    }
-  }
-
-  let discountAmount = 0;
-  if (coupon.discountType === COUPON_DISCOUNT_TYPES.PERCENTAGE) {
-    discountAmount = (bookingAmount * coupon.discountValue) / 100;
-    if (coupon.maximumDiscount !== null && discountAmount > coupon.maximumDiscount) {
-      discountAmount = coupon.maximumDiscount;
-    }
-  } else {
-    discountAmount = coupon.discountValue;
-  }
-
-  discountAmount = Number(Math.min(bookingAmount, Math.max(0, discountAmount)).toFixed(2));
+  const { discountAmount } = computeCouponDiscountAmount({
+    coupon,
+    bookingAmount,
+    categoryIds,
+    strict: true,
+  });
 
   return {
     coupon,

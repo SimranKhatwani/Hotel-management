@@ -1,7 +1,13 @@
 import mongoose from 'mongoose';
-import { BranchAssignment, Property, Role, RolePermission } from '../models/index.js';
+import {
+  BranchAssignment,
+  Property,
+  Role,
+  RolePermission,
+  TenantMembership,
+} from '../models/index.js';
 import { ApiError } from './apiError.js';
-import { ACCOUNT_TYPES, ENTITY_STATUS, SYSTEM_ROLE_CODES } from './constants.js';
+import { ACCOUNT_TYPES, ENTITY_STATUS, MEMBERSHIP_STATUS, SYSTEM_ROLE_CODES } from './constants.js';
 
 /**
  * Fetches active permission codes assigned to a given roleId.
@@ -134,4 +140,41 @@ export async function assertPropertyAccess({
   }
 
   return branch;
+}
+
+/**
+ * Validates that a staffId references an active tenant membership assigned to the given branch
+ * (or holding TENANT_OWNER role). Returns null when staffId is omitted.
+ */
+export async function assertValidBranchStaff(staffId, tenantId, propertyId) {
+  if (!staffId) return null;
+  if (!isValidObjectId(staffId)) {
+    throw new ApiError(400, 'Invalid staffId format.');
+  }
+
+  const membership = await TenantMembership.findOne({
+    _id: staffId,
+    tenantId,
+    membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
+  })
+    .populate('roleId')
+    .lean();
+
+  if (!membership) {
+    throw new ApiError(404, 'Active staff membership not found in this tenant.');
+  }
+
+  if (membership.roleId?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER) {
+    const branchAssign = await BranchAssignment.findOne({
+      membershipId: membership._id,
+      propertyId,
+      status: ENTITY_STATUS.ACTIVE,
+    }).lean();
+
+    if (!branchAssign) {
+      throw new ApiError(403, 'Target staff member is not assigned to this branch.');
+    }
+  }
+
+  return membership;
 }

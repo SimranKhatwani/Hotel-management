@@ -69,6 +69,29 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
       ],
       sessionOpts(session)
     );
+  } else {
+    const roomBaseAfterDiscount = round2(Math.max(0, booking.subtotal - (booking.discountAmount || 0)));
+    const roomTax = round2(booking.taxAmount || 0);
+    const updatedRoomCharge = round2(roomBaseAfterDiscount + roomTax);
+
+    const existingRoomCharge = await FolioCharge.findOne({
+      folioId: folio._id,
+      chargeType: FOLIO_CHARGE_TYPES.ROOM,
+      referenceId: booking._id,
+    }).session(session);
+
+    if (
+      existingRoomCharge &&
+      (existingRoomCharge.baseAmount !== roomBaseAfterDiscount ||
+        existingRoomCharge.taxAmount !== roomTax ||
+        existingRoomCharge.amount !== updatedRoomCharge)
+    ) {
+      existingRoomCharge.baseAmount = roomBaseAfterDiscount;
+      existingRoomCharge.taxAmount = roomTax;
+      existingRoomCharge.amount = updatedRoomCharge;
+      existingRoomCharge.description = `Room stay (${booking.numberOfRooms} room(s), net after discount & tax)`;
+      await existingRoomCharge.save(sessionOpts(session));
+    }
   }
 
   const [charges, payments] = await Promise.all([

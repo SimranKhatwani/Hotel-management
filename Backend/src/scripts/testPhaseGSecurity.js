@@ -522,7 +522,14 @@ async function runPhaseGTests() {
         method: 'PUT',
         token: owner1Token,
         headers: { 'x-branch-id': branchBId },
-        body: { isPublished: true },
+        body: {
+          hotelName: 'Sec Branch B Hotel',
+          email: 'branchb@sec.test',
+          phone: '9876500002',
+          address: '456 Sec Road',
+          city: 'Mumbai',
+          isPublished: true,
+        },
       });
 
       const okBooking = await api(baseUrl, '/api/customer/bookings', {

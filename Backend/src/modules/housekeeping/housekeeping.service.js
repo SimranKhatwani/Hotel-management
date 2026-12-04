@@ -1,54 +1,21 @@
 import {
-  BranchAssignment,
   HousekeepingTask,
   Room,
-  TenantMembership,
 } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import {
-  ENTITY_STATUS,
   HOUSEKEEPING_STATUS,
-  MEMBERSHIP_STATUS,
   ROOM_STATUS,
-  SYSTEM_ROLE_CODES,
 } from '../../utils/constants.js';
 import {
   assertPropertyAccess,
+  assertValidBranchStaff,
   getAccessibleBranchFilter,
   isValidObjectId,
   parsePagination,
 } from '../../utils/rbacHelpers.js';
 import { createNotification } from '../notifications/notification.service.js';
-
-async function validateAssignableBranchStaff(staffId, tenantId, propertyId) {
-  if (!staffId) return null;
-  if (!isValidObjectId(staffId)) throw new ApiError(400, 'Invalid staffId format.');
-
-  const membership = await TenantMembership.findOne({
-    _id: staffId,
-    tenantId,
-    membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
-  })
-    .populate('roleId')
-    .lean();
-
-  if (!membership) {
-    throw new ApiError(404, 'Active staff membership not found in this tenant.');
-  }
-
-  if (membership.roleId?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER) {
-    const branchAssign = await BranchAssignment.findOne({
-      membershipId: membership._id,
-      propertyId,
-      status: ENTITY_STATUS.ACTIVE,
-    }).lean();
-    if (!branchAssign) {
-      throw new ApiError(403, 'Target staff member is not assigned to this branch.');
-    }
-  }
-
-  return membership;
-}
+import { syncRoomReservationState } from '../rooms/room.service.js';
 
 export async function createHousekeepingTask({ tenantId, propertyId, payload }) {
   if (!isValidObjectId(payload.roomId)) throw new ApiError(400, 'Invalid roomId format.');
@@ -61,7 +28,7 @@ export async function createHousekeepingTask({ tenantId, propertyId, payload }) 
   }).lean();
   if (!room) throw new ApiError(404, 'Room not found in this branch.');
 
-  await validateAssignableBranchStaff(payload.staffId, tenantId, propertyId);
+  await assertValidBranchStaff(payload.staffId, tenantId, propertyId);
 
   const task = await HousekeepingTask.create({
     tenantId,
@@ -170,7 +137,7 @@ export async function updateHousekeepingTask({
   });
 
   if (payload.staffId !== undefined) {
-    await validateAssignableBranchStaff(payload.staffId, tenantId, task.propertyId);
+    await assertValidBranchStaff(payload.staffId, tenantId, task.propertyId);
     task.staffId = payload.staffId || null;
     if (payload.staffId && task.status === HOUSEKEEPING_STATUS.PENDING) {
       task.status = HOUSEKEEPING_STATUS.ASSIGNED;
@@ -234,6 +201,7 @@ export async function updateHousekeepingTaskStatus({
     if (room && room.status === ROOM_STATUS.CLEANING) {
       room.status = ROOM_STATUS.AVAILABLE;
       await room.save();
+      await syncRoomReservationState([room._id]);
       roomUpdatedToAvailable = true;
     }
   }

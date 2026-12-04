@@ -190,6 +190,10 @@ async function runPhase2Tests() {
         body: {
           hotelName: 'Royal Jaipur Heritage',
           slug: 'royal-jaipur-heritage',
+          email: 'reservations@royaljaipur.test',
+          phone: '9829012345',
+          address: '12 Palace Road, Civil Lines',
+          city: 'Jaipur',
           GSTIN: '08AABCU9603R1ZM',
           amenities: ['WiFi', 'Pool', 'Spa'],
           isPublished: true,

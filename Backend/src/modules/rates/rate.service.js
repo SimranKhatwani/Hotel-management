@@ -1,6 +1,7 @@
 import { RateRule, RoomCategory } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import { ENTITY_STATUS, RATE_TYPES } from '../../utils/constants.js';
+import { normalizeUtcDayStart } from '../../utils/dateHelpers.js';
 import {
   assertPropertyAccess,
   getAccessibleBranchFilter,
@@ -13,11 +14,6 @@ function daysOverlap(daysA = [], daysB = []) {
   if (daysA.length === 0 || daysB.length === 0) return true;
   const setB = new Set(daysB);
   return daysA.some((d) => setB.has(d));
-}
-
-function normalizeUtcDayStart(dateInput) {
-  const d = new Date(dateInput);
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
 /**
@@ -90,6 +86,36 @@ export function calculateStayPricing({ basePrice, checkIn, checkOut, activeRules
     totalAmount,
     averageNightlyRate,
     nightlyBreakdown: nights,
+  };
+}
+
+/**
+ * Resolves the effective base price for a specific room (priceOverride takes precedence over category.basePrice).
+ */
+export function resolveEffectiveRoomBasePrice(room, category) {
+  if (room?.priceOverride !== null && room?.priceOverride !== undefined) {
+    return room.priceOverride;
+  }
+  return category?.basePrice ?? 0;
+}
+
+/**
+ * Computes consistent room stay pricing using room.priceOverride (when set) or category.basePrice,
+ * combined with matching RateRules across [checkIn, checkOut).
+ */
+export function calculateRoomStayPricing({ room, category, checkIn, checkOut, activeRules = [] }) {
+  const effectiveBasePrice = resolveEffectiveRoomBasePrice(room, category);
+  const pricing = calculateStayPricing({
+    basePrice: effectiveBasePrice,
+    checkIn,
+    checkOut,
+    activeRules,
+  });
+
+  return {
+    effectiveBasePrice,
+    hasPriceOverride: room?.priceOverride !== null && room?.priceOverride !== undefined,
+    ...pricing,
   };
 }
 

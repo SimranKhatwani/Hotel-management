@@ -5,7 +5,7 @@ import { isValidObjectId, parsePagination } from '../../utils/rbacHelpers.js';
 import { checkAvailability } from '../bookings/availability.service.js';
 
 const PUBLIC_HOTEL_PROJECTION =
-  'tenantId name hotelName slug description city state country pincode checkInTime checkOutTime amenities policies images';
+  'name hotelName slug description city state country pincode checkInTime checkOutTime amenities policies images';
 
 async function getActivePublishedPropertyOrThrow(propertyId) {
   if (!isValidObjectId(propertyId)) {
@@ -17,7 +17,7 @@ async function getActivePublishedPropertyOrThrow(propertyId) {
     status: ENTITY_STATUS.ACTIVE,
     isPublished: true,
   })
-    .select(PUBLIC_HOTEL_PROJECTION)
+    .select(`${PUBLIC_HOTEL_PROJECTION} tenantId`)
     .lean();
 
   if (!property) {
@@ -29,7 +29,8 @@ async function getActivePublishedPropertyOrThrow(propertyId) {
     throw new ApiError(404, 'Hotel is currently unavailable.');
   }
 
-  return property;
+  const { tenantId: _omittedTenantId, ...publicProperty } = property;
+  return publicProperty;
 }
 
 export async function listPublicHotels(query) {
@@ -68,7 +69,7 @@ export async function getPublicHotelBySlug(slug) {
     status: ENTITY_STATUS.ACTIVE,
     isPublished: true,
   })
-    .select(PUBLIC_HOTEL_PROJECTION)
+    .select(`${PUBLIC_HOTEL_PROJECTION} tenantId`)
     .lean();
 
   if (!hotel) throw new ApiError(404, 'Hotel not found.');
@@ -76,7 +77,8 @@ export async function getPublicHotelBySlug(slug) {
   const tenant = await Tenant.findOne({ _id: hotel.tenantId, status: ENTITY_STATUS.ACTIVE }).lean();
   if (!tenant) throw new ApiError(404, 'Hotel is currently unavailable.');
 
-  return { hotel };
+  const { tenantId: _omittedTenantId, ...publicHotel } = hotel;
+  return { hotel: publicHotel };
 }
 
 export async function getPublicRoomCategories(propertyId) {

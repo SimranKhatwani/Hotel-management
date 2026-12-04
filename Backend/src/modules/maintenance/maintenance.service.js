@@ -1,51 +1,22 @@
 import {
-  BranchAssignment,
   MaintenanceRequest,
   Room,
-  TenantMembership,
 } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import {
-  ENTITY_STATUS,
   MAINTENANCE_PRIORITY,
   MAINTENANCE_STATUS,
-  MEMBERSHIP_STATUS,
   ROOM_STATUS,
-  SYSTEM_ROLE_CODES,
 } from '../../utils/constants.js';
 import {
   assertPropertyAccess,
+  assertValidBranchStaff,
   getAccessibleBranchFilter,
   isValidObjectId,
   parsePagination,
 } from '../../utils/rbacHelpers.js';
 import { createNotification } from '../notifications/notification.service.js';
-
-async function validateBranchStaff(staffId, tenantId, propertyId) {
-  if (!staffId) return null;
-  if (!isValidObjectId(staffId)) throw new ApiError(400, 'Invalid staffId format.');
-
-  const membership = await TenantMembership.findOne({
-    _id: staffId,
-    tenantId,
-    membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
-  })
-    .populate('roleId')
-    .lean();
-
-  if (!membership) throw new ApiError(404, 'Active staff membership not found in this tenant.');
-
-  if (membership.roleId?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER) {
-    const assign = await BranchAssignment.findOne({
-      membershipId: membership._id,
-      propertyId,
-      status: ENTITY_STATUS.ACTIVE,
-    }).lean();
-    if (!assign) throw new ApiError(403, 'Target staff member is not assigned to this branch.');
-  }
-
-  return membership;
-}
+import { syncRoomReservationState } from '../rooms/room.service.js';
 
 export async function createMaintenanceRequest({ tenantId, propertyId, payload }) {
   if (!isValidObjectId(payload.roomId)) throw new ApiError(400, 'Invalid roomId format.');
@@ -58,7 +29,7 @@ export async function createMaintenanceRequest({ tenantId, propertyId, payload }
   });
   if (!room) throw new ApiError(404, 'Room not found in this branch.');
 
-  await validateBranchStaff(payload.staffId, tenantId, propertyId);
+  await assertValidBranchStaff(payload.staffId, tenantId, propertyId);
 
   const markRoomUnderMaintenance = payload.markRoomUnderMaintenance !== false;
   const request = await MaintenanceRequest.create({
@@ -177,7 +148,7 @@ export async function updateMaintenanceRequest({
   });
 
   if (payload.staffId !== undefined) {
-    await validateBranchStaff(payload.staffId, tenantId, request.propertyId);
+    await assertValidBranchStaff(payload.staffId, tenantId, request.propertyId);
     request.staffId = payload.staffId || null;
     if (payload.staffId && request.status === MAINTENANCE_STATUS.OPEN) {
       request.status = MAINTENANCE_STATUS.ASSIGNED;
@@ -229,6 +200,7 @@ export async function updateMaintenanceStatus({
       if (room && room.status === ROOM_STATUS.MAINTENANCE) {
         room.status = ROOM_STATUS.AVAILABLE;
         await room.save();
+        await syncRoomReservationState([room._id]);
         roomRestoredToAvailable = true;
       }
     }

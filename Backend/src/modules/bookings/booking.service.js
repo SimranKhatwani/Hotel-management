@@ -16,6 +16,7 @@ import {
   BOOKING_SOURCES,
   BOOKING_STATUS,
   ENTITY_STATUS,
+  INVOICE_STATUS,
   ROOM_STATUS,
 } from '../../utils/constants.js';
 import {
@@ -26,11 +27,12 @@ import {
 } from '../../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
 import { recordAuditLog } from '../auditLogs/audit.service.js';
-import { validateAndCalculateCoupon } from '../coupons/coupon.service.js';
 import { ensureAndRecalculateFolio } from '../folios/folio.service.js';
+import { computeCouponDiscountAmount, validateAndCalculateCoupon } from '../coupons/coupon.service.js';
 import { findOrCreateGuest } from '../guests/guest.service.js';
 import { createNotification } from '../notifications/notification.service.js';
-import { calculateStayPricing } from '../rates/rate.service.js';
+import { calculateRoomStayPricing } from '../rates/rate.service.js';
+import { syncRoomReservationState } from '../rooms/room.service.js';
 import { getUnavailableRoomIds, normalizeStayDates } from './availability.service.js';
 
 function generateBookingNumber() {
@@ -39,10 +41,110 @@ function generateBookingNumber() {
   return `BK-${datePart}-${randPart}`;
 }
 
-function calculateGstTax(taxableAmount, averageNightlyRatePerRoom) {
+export function calculateGstTax(taxableAmount, averageNightlyRatePerRoom) {
   // Standard Indian hospitality GST slab: 12% up to 7500/night, 18% above 7500/night
   const rate = averageNightlyRatePerRoom > 7500 ? 0.18 : 0.12;
   return Number((taxableAmount * rate).toFixed(2));
+}
+
+/**
+ * Validates categories/occupancy and computes per-room pricing payloads and stay subtotal.
+ */
+export async function buildRoomPricingAndTotals({
+  tenantId,
+  propertyId,
+  checkInDate,
+  checkOutDate,
+  numberOfNights,
+  allocatedEntries,
+  adults,
+  children,
+  session = null,
+}) {
+  const categoryIds = [...new Set(allocatedEntries.map((e) => e.room.categoryId.toString()))];
+  const [categories, activeRules] = await Promise.all([
+    RoomCategory.find({
+      _id: { $in: categoryIds },
+      tenantId,
+      propertyId,
+      status: ENTITY_STATUS.ACTIVE,
+    })
+      .session(session)
+      .lean(),
+    RateRule.find({
+      propertyId,
+      categoryId: { $in: categoryIds },
+      status: ENTITY_STATUS.ACTIVE,
+      startDate: { $lte: checkOutDate },
+      endDate: { $gte: checkInDate },
+    })
+      .session(session)
+      .lean(),
+  ]);
+
+  const categoryMap = new Map(categories.map((c) => [c._id.toString(), c]));
+
+  let totalMaxOccupancy = 0;
+  for (const entry of allocatedEntries) {
+    const cat = categoryMap.get(entry.room.categoryId.toString());
+    if (!cat) {
+      throw new ApiError(400, 'Room category for allocated room is inactive or missing.');
+    }
+    totalMaxOccupancy += cat.maxOccupancy;
+  }
+
+  const totalGuests = adults + children;
+  if (totalGuests > totalMaxOccupancy) {
+    throw new ApiError(
+      400,
+      `Total guests (${totalGuests}) exceed allocated room capacity (${totalMaxOccupancy}).`
+    );
+  }
+
+  const rulesByCategory = new Map();
+  for (const rule of activeRules) {
+    const k = rule.categoryId.toString();
+    if (!rulesByCategory.has(k)) rulesByCategory.set(k, []);
+    rulesByCategory.get(k).push(rule);
+  }
+
+  let subtotal = 0;
+  const bookingRoomPayloads = [];
+
+  for (const entry of allocatedEntries) {
+    const cat = categoryMap.get(entry.room.categoryId.toString());
+    if (!cat) {
+      throw new ApiError(404, 'Room category for allocated room not found.');
+    }
+
+    const pricing = calculateRoomStayPricing({
+      room: entry.room,
+      category: cat,
+      checkIn: checkInDate,
+      checkOut: checkOutDate,
+      activeRules: rulesByCategory.get(cat._id.toString()) || [],
+    });
+
+    subtotal = Number((subtotal + pricing.totalAmount).toFixed(2));
+    bookingRoomPayloads.push({
+      tenantId,
+      propertyId,
+      roomId: entry.room._id,
+      categoryId: cat._id,
+      pricePerNight: pricing.averageNightlyRate,
+      mealPlan: entry.mealPlan || 'ROOM_ONLY',
+      numberOfNights,
+      lineTotal: pricing.totalAmount,
+      nightlyBreakdown: pricing.nightlyBreakdown,
+    });
+  }
+
+  return {
+    subtotal,
+    bookingRoomPayloads,
+    categoryIds,
+    totalMaxOccupancy,
+  };
 }
 
 async function resolveRoomsToAllocate({
@@ -51,12 +153,14 @@ async function resolveRoomsToAllocate({
   checkInDate,
   checkOutDate,
   payload,
+  excludeBookingId = null,
   session,
 }) {
   const unavailableIds = await getUnavailableRoomIds({
     propertyId,
     checkInDate,
     checkOutDate,
+    excludeBookingId,
     session,
   });
 
@@ -274,88 +378,21 @@ export async function createBooking({
       throw new ApiError(409, `Room ${conflict.room.roomNumber} was just booked by another request.`);
     }
 
-    // Load categories & rate rules for server-side pricing
-    const categoryIds = [...new Set(allocatedEntries.map((e) => e.room.categoryId.toString()))];
-    const [categories, activeRules] = await Promise.all([
-      RoomCategory.find({
-        _id: { $in: categoryIds },
-        tenantId: effectiveTenantId,
-        propertyId: property._id,
-        status: ENTITY_STATUS.ACTIVE,
-      })
-        .session(session)
-        .lean(),
-      RateRule.find({
-        propertyId: property._id,
-        categoryId: { $in: categoryIds },
-        status: ENTITY_STATUS.ACTIVE,
-        startDate: { $lte: checkOutDate },
-        endDate: { $gte: checkInDate },
-      })
-        .session(session)
-        .lean(),
-    ]);
-
-    const categoryMap = new Map(categories.map((c) => [c._id.toString(), c]));
-
-    // Enforce combined room occupancy capacity on backend for both admin and customer flows
-    let totalMaxOccupancy = 0;
-    for (const entry of allocatedEntries) {
-      const cat = categoryMap.get(entry.room.categoryId.toString());
-      if (!cat) {
-        throw new ApiError(400, 'Room category for allocated room is inactive or missing.');
-      }
-      totalMaxOccupancy += cat.maxOccupancy;
-    }
-
-    const totalGuests = adults + children;
-    if (totalGuests > totalMaxOccupancy) {
-      throw new ApiError(
-        400,
-        `Total guests (${totalGuests}) exceed allocated room capacity (${totalMaxOccupancy}).`
-      );
-    }
-    const rulesByCategory = new Map();
-    for (const rule of activeRules) {
-      const k = rule.categoryId.toString();
-      if (!rulesByCategory.has(k)) rulesByCategory.set(k, []);
-      rulesByCategory.get(k).push(rule);
-    }
-
-    let subtotal = 0;
-    const bookingRoomPayloads = [];
-
-    for (const entry of allocatedEntries) {
-      const cat = categoryMap.get(entry.room.categoryId.toString());
-      if (!cat) {
-        throw new ApiError(404, 'Room category for allocated room not found.');
-      }
-
-      const effectiveBasePrice =
-        entry.room.priceOverride !== null && entry.room.priceOverride !== undefined
-          ? entry.room.priceOverride
-          : cat.basePrice;
-
-      const pricing = calculateStayPricing({
-        basePrice: effectiveBasePrice,
-        checkIn: checkInDate,
-        checkOut: checkOutDate,
-        activeRules: rulesByCategory.get(cat._id.toString()) || [],
-      });
-
-      subtotal = Number((subtotal + pricing.totalAmount).toFixed(2));
-      bookingRoomPayloads.push({
-        tenantId: effectiveTenantId,
-        propertyId: property._id,
-        roomId: entry.room._id,
-        categoryId: cat._id,
-        pricePerNight: pricing.averageNightlyRate,
-        mealPlan: entry.mealPlan,
-        numberOfNights,
-        lineTotal: pricing.totalAmount,
-        nightlyBreakdown: pricing.nightlyBreakdown,
-      });
-    }
+    const {
+      subtotal,
+      bookingRoomPayloads,
+      categoryIds,
+    } = await buildRoomPricingAndTotals({
+      tenantId: effectiveTenantId,
+      propertyId: property._id,
+      checkInDate,
+      checkOutDate,
+      numberOfNights,
+      allocatedEntries,
+      adults,
+      children,
+      session,
+    });
 
     // Apply coupon if provided
     let discountAmount = 0;
@@ -472,6 +509,7 @@ export async function createBooking({
 
     if (booking.bookingStatus === BOOKING_STATUS.CONFIRMED) {
       await ensureAndRecalculateFolio(booking._id, session);
+      await syncRoomReservationState(allocatedRoomIds, session);
     }
 
     await createNotification(
@@ -604,26 +642,50 @@ export async function updateBooking({
 }) {
   if (!isValidObjectId(bookingId)) throw new ApiError(400, 'Invalid booking ID format.');
 
-  const booking = await Booking.findOne({ _id: bookingId, tenantId });
-  if (!booking) throw new ApiError(404, 'Booking not found.');
+  return withTransaction(async (session) => {
+    const booking = await Booking.findOne({ _id: bookingId, tenantId }).session(session);
+    if (!booking) throw new ApiError(404, 'Booking not found.');
 
-  await assertPropertyAccess({
-    propertyId: booking.propertyId,
-    tenantId,
-    callerUser,
-    callerRole,
-    membership,
-  });
+    await assertPropertyAccess({
+      propertyId: booking.propertyId,
+      tenantId,
+      callerUser,
+      callerRole,
+      membership,
+    });
 
-  if (
-    [BOOKING_STATUS.CANCELLED, BOOKING_STATUS.CHECKED_OUT, BOOKING_STATUS.NO_SHOW].includes(
-      booking.bookingStatus
-    )
-  ) {
-    throw new ApiError(400, `Cannot modify a booking with status ${booking.bookingStatus}.`);
-  }
+    if (![BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED].includes(booking.bookingStatus)) {
+      throw new ApiError(
+        400,
+        `Cannot modify a booking with status ${booking.bookingStatus}. Only PENDING or CONFIRMED bookings can be modified.`
+      );
+    }
 
-  if (payload.adults !== undefined || payload.children !== undefined) {
+    const datesChanged = payload.checkIn !== undefined || payload.checkOut !== undefined;
+    const roomsChanged =
+      (Array.isArray(payload.roomIds) && payload.roomIds.length > 0) ||
+      (Array.isArray(payload.rooms) && payload.rooms.length > 0) ||
+      Boolean(payload.categoryId);
+    const mealPlanChanged = payload.mealPlan !== undefined;
+
+    if (datesChanged || roomsChanged || mealPlanChanged) {
+      const InvoiceModel = mongoose.models.Invoice;
+      if (InvoiceModel) {
+        const finalizedInvoice = await InvoiceModel.findOne({
+          bookingId: booking._id,
+          status: { $in: [INVOICE_STATUS.FINALIZED, INVOICE_STATUS.PAID] },
+        })
+          .session(session)
+          .lean();
+        if (finalizedInvoice) {
+          throw new ApiError(
+            400,
+            'Cannot modify booking dates or rooms after an invoice has been finalized.'
+          );
+        }
+      }
+    }
+
     const nextAdults = payload.adults !== undefined ? Number(payload.adults) : booking.adults;
     const nextChildren = payload.children !== undefined ? Number(payload.children) : booking.children;
     if (!Number.isInteger(nextAdults) || nextAdults < 1) {
@@ -633,38 +695,189 @@ export async function updateBooking({
       throw new ApiError(400, 'children must be a non-negative integer.');
     }
 
-    const allocatedRooms = await BookingRoom.find({ bookingId: booking._id })
-      .populate({ path: 'categoryId', select: 'maxOccupancy' })
-      .lean();
-    const totalCapacity = allocatedRooms.reduce(
-      (sum, br) => sum + (br.categoryId?.maxOccupancy || 0),
-      0
-    );
-    if (nextAdults + nextChildren > totalCapacity) {
-      throw new ApiError(
-        400,
-        `Total guests (${nextAdults + nextChildren}) exceed allocated room capacity (${totalCapacity}).`
+    const { checkInDate: nextCheckInDate, checkOutDate: nextCheckOutDate, numberOfNights } =
+      normalizeStayDates(
+        payload.checkIn !== undefined ? payload.checkIn : booking.checkIn,
+        payload.checkOut !== undefined ? payload.checkOut : booking.checkOut
       );
+
+    const existingBookingRooms = await BookingRoom.find({ bookingId: booking._id })
+      .session(session)
+      .lean();
+    const previousRoomIds = existingBookingRooms.map((br) => br.roomId);
+
+    const previousSnapshot = {
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      roomIds: previousRoomIds.map(String),
+      totalAmount: booking.totalAmount,
+    };
+
+    let allocatedEntries = [];
+    if (roomsChanged) {
+      allocatedEntries = await resolveRoomsToAllocate({
+        tenantId,
+        propertyId: booking.propertyId,
+        checkInDate: nextCheckInDate,
+        checkOutDate: nextCheckOutDate,
+        payload,
+        excludeBookingId: booking._id,
+        session,
+      });
+    } else {
+      const existingRooms = await Room.find({
+        _id: { $in: previousRoomIds },
+        tenantId,
+        propertyId: booking.propertyId,
+        isDeleted: false,
+      })
+        .session(session)
+        .lean();
+
+      if (existingRooms.length !== previousRoomIds.length) {
+        throw new ApiError(409, 'One or more currently assigned rooms are no longer available.');
+      }
+
+      const roomDocMap = new Map(existingRooms.map((r) => [r._id.toString(), r]));
+      allocatedEntries = existingBookingRooms.map((br) => {
+        const roomDoc = roomDocMap.get(br.roomId.toString());
+        if (datesChanged && [ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED].includes(roomDoc.status)) {
+          throw new ApiError(
+            409,
+            `Room ${roomDoc.roomNumber} is currently ${roomDoc.status} and cannot be kept for modified dates.`
+          );
+        }
+        return {
+          room: roomDoc,
+          mealPlan: payload.mealPlan || br.mealPlan || 'ROOM_ONLY',
+        };
+      });
     }
+
+    const newRoomIds = allocatedEntries.map((e) => e.room._id);
+    const lockRoomIds = [...new Set([...previousRoomIds.map(String), ...newRoomIds.map(String)])];
+
+    if (datesChanged || roomsChanged) {
+      await Room.updateMany(
+        { _id: { $in: lockRoomIds } },
+        { $inc: { bookingLockVersion: 1 } },
+        sessionOpts(session)
+      );
+
+      const postLockUnavailable = await getUnavailableRoomIds({
+        propertyId: booking.propertyId,
+        checkInDate: nextCheckInDate,
+        checkOutDate: nextCheckOutDate,
+        excludeBookingId: booking._id,
+        session,
+      });
+      const conflict = allocatedEntries.find((e) =>
+        postLockUnavailable.has(e.room._id.toString())
+      );
+      if (conflict) {
+        throw new ApiError(
+          409,
+          `Room ${conflict.room.roomNumber} is already booked for the requested dates.`
+        );
+      }
+    }
+
+    const { subtotal, bookingRoomPayloads, categoryIds } = await buildRoomPricingAndTotals({
+      tenantId,
+      propertyId: booking.propertyId,
+      checkInDate: nextCheckInDate,
+      checkOutDate: nextCheckOutDate,
+      numberOfNights,
+      allocatedEntries,
+      adults: nextAdults,
+      children: nextChildren,
+      session,
+    });
 
     booking.adults = nextAdults;
     booking.children = nextChildren;
-  }
-  if (payload.specialRequests !== undefined) booking.specialRequests = payload.specialRequests.trim();
+    if (payload.specialRequests !== undefined) {
+      booking.specialRequests = payload.specialRequests.trim();
+    }
 
-  await booking.save();
+    let updatedBookingRooms = existingBookingRooms;
+    if (datesChanged || roomsChanged || mealPlanChanged) {
+      let discountAmount = 0;
+      if (booking.couponId) {
+        const coupon = await Coupon.findOne({
+          _id: booking.couponId,
+          tenantId,
+          status: ENTITY_STATUS.ACTIVE,
+        }).session(session);
+        const couponEval = computeCouponDiscountAmount({
+          coupon,
+          bookingAmount: subtotal,
+          categoryIds,
+          strict: false,
+        });
+        discountAmount = couponEval.discountAmount;
+      }
 
-  await recordAuditLog({
-    tenantId,
-    propertyId: booking.propertyId,
-    userId: callerUser._id,
-    action: 'BOOKING_UPDATED',
-    entityType: 'Booking',
-    entityId: booking._id,
-    metadata: { updatedFields: Object.keys(payload) },
+      const taxableAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+      const avgNightlyPerRoom =
+        bookingRoomPayloads.reduce((s, r) => s + r.pricePerNight, 0) / bookingRoomPayloads.length;
+      const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom);
+      const totalAmount = Number((taxableAmount + taxAmount).toFixed(2));
+
+      booking.checkIn = nextCheckInDate;
+      booking.checkOut = nextCheckOutDate;
+      booking.numberOfRooms = bookingRoomPayloads.length;
+      booking.subtotal = subtotal;
+      booking.discountAmount = discountAmount;
+      booking.taxAmount = taxAmount;
+      booking.totalAmount = totalAmount;
+
+      await BookingRoom.deleteMany({ bookingId: booking._id }, sessionOpts(session));
+      updatedBookingRooms = await BookingRoom.insertMany(
+        bookingRoomPayloads.map((br) => ({
+          ...br,
+          bookingId: booking._id,
+        })),
+        sessionOpts(session)
+      );
+    }
+
+    await booking.save(sessionOpts(session));
+
+    if (datesChanged || roomsChanged || mealPlanChanged) {
+      if (booking.bookingStatus === BOOKING_STATUS.CONFIRMED) {
+        await ensureAndRecalculateFolio(booking._id, session);
+        await syncRoomReservationState(lockRoomIds, session);
+      }
+    }
+
+    await recordAuditLog(
+      {
+        tenantId,
+        propertyId: booking.propertyId,
+        userId: callerUser._id,
+        action: 'BOOKING_UPDATED',
+        entityType: 'Booking',
+        entityId: booking._id,
+        metadata: {
+          updatedFields: Object.keys(payload),
+          previous: previousSnapshot,
+          current: {
+            checkIn: booking.checkIn,
+            checkOut: booking.checkOut,
+            roomIds: newRoomIds.map(String),
+            totalAmount: booking.totalAmount,
+          },
+        },
+      },
+      session
+    );
+
+    return {
+      booking: booking.toJSON(),
+      bookingRooms: updatedBookingRooms,
+    };
   });
-
-  return { booking: booking.toJSON() };
 }
 
 export async function updateBookingStatus({
@@ -715,9 +928,13 @@ export async function updateBookingStatus({
   booking.bookingStatus = nextStatus;
   await booking.save();
 
+  const bookingRooms = await BookingRoom.find({ bookingId: booking._id }).select('roomId').lean();
+  const roomIds = bookingRooms.map((br) => br.roomId);
+
   if (nextStatus === BOOKING_STATUS.CONFIRMED) {
     await ensureAndRecalculateFolio(booking._id);
   }
+  await syncRoomReservationState(roomIds);
 
   await recordAuditLog({
     tenantId,
@@ -770,6 +987,9 @@ export async function cancelBooking({
   booking.cancelledAt = new Date();
   booking.cancellationReason = reason?.trim() || (isCustomer ? 'Cancelled by customer' : 'Cancelled by staff');
   await booking.save();
+
+  const bookingRooms = await BookingRoom.find({ bookingId: booking._id }).select('roomId').lean();
+  await syncRoomReservationState(bookingRooms.map((br) => br.roomId));
 
   await createNotification({
     tenantId: booking.tenantId,

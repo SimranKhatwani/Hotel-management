@@ -129,6 +129,21 @@ async function runPhaseHTests() {
         })
       ).json.data.branch._id;
 
+      const publishAlpha = await api(baseUrl, '/api/hotel-profile', {
+        method: 'PUT',
+        token: owner1Token,
+        headers: { 'x-branch-id': branchAId },
+        body: {
+          hotelName: 'Alpha Heritage Hotel',
+          email: 'alpha@h.test',
+          phone: '9876500010',
+          address: '1 Alpha Street',
+          city: 'Jaipur',
+          isPublished: true,
+        },
+      });
+      assert.equal(publishAlpha.status, 200);
+
       branchBId = (
         await api(baseUrl, '/api/branches', {
           method: 'POST',

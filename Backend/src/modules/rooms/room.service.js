@@ -1,9 +1,17 @@
 import mongoose from 'mongoose';
-import { Room, RoomCategory } from '../../models/index.js';
+import {
+  Booking,
+  BookingRoom,
+  MaintenanceRequest,
+  Room,
+  RoomCategory,
+} from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import {
   ACTIVE_BOOKING_INVENTORY_STATUSES,
+  BOOKING_STATUS,
   ENTITY_STATUS,
+  MAINTENANCE_STATUS,
   ROOM_STATUS,
 } from '../../utils/constants.js';
 import {
@@ -46,6 +54,11 @@ export async function createRoom({ tenantId, propertyId, payload }) {
       throw new ApiError(409, `Room '${normalizedRoomNumber}' already exists in this branch.`);
     }
 
+    const requestedStatus = payload.status ? payload.status.toUpperCase() : ROOM_STATUS.AVAILABLE;
+    if ([ROOM_STATUS.OCCUPIED, ROOM_STATUS.RESERVED].includes(requestedStatus)) {
+      throw new ApiError(400, `Cannot create room with initial status '${requestedStatus}'.`);
+    }
+
     const [created] = await Room.create(
       [
         {
@@ -54,7 +67,7 @@ export async function createRoom({ tenantId, propertyId, payload }) {
           categoryId: category._id,
           roomNumber: normalizedRoomNumber,
           floor: payload.floor?.trim() || '1',
-          status: payload.status ? payload.status.toUpperCase() : ROOM_STATUS.AVAILABLE,
+          status: requestedStatus,
           priceOverride: payload.priceOverride ?? null,
           description: payload.description?.trim() || '',
           isDeleted: false,
@@ -202,6 +215,66 @@ export async function updateRoom({ roomId, tenantId, payload, callerUser, caller
   return { room: room.toJSON() };
 }
 
+const ALLOWED_MANUAL_ROOM_TRANSITIONS = Object.freeze({
+  [ROOM_STATUS.AVAILABLE]: new Set([ROOM_STATUS.CLEANING, ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED]),
+  [ROOM_STATUS.RESERVED]: new Set([ROOM_STATUS.CLEANING, ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED, ROOM_STATUS.AVAILABLE]),
+  [ROOM_STATUS.CLEANING]: new Set([ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED]),
+  [ROOM_STATUS.MAINTENANCE]: new Set([ROOM_STATUS.AVAILABLE, ROOM_STATUS.CLEANING, ROOM_STATUS.BLOCKED]),
+  [ROOM_STATUS.BLOCKED]: new Set([ROOM_STATUS.AVAILABLE, ROOM_STATUS.CLEANING, ROOM_STATUS.MAINTENANCE]),
+});
+
+/**
+ * Synchronizes Room.status between AVAILABLE and RESERVED based on active CONFIRMED bookings.
+ * Leaves OCCUPIED, CLEANING, MAINTENANCE, and BLOCKED rooms untouched.
+ */
+export async function syncRoomReservationState(roomIds = [], session = null) {
+  const uniqueIds = [...new Set((roomIds || []).filter(Boolean).map(String))];
+  if (uniqueIds.length === 0) return;
+
+  const rooms = await Room.find({
+    _id: { $in: uniqueIds },
+    isDeleted: false,
+    status: { $in: [ROOM_STATUS.AVAILABLE, ROOM_STATUS.RESERVED] },
+  }).session(session);
+
+  if (rooms.length === 0) return;
+
+  const links = await BookingRoom.find({ roomId: { $in: uniqueIds } })
+    .select('roomId bookingId')
+    .session(session)
+    .lean();
+
+  const confirmedRoomSet = new Set();
+  if (links.length > 0) {
+    const bookingIds = [...new Set(links.map((l) => l.bookingId.toString()))];
+    const confirmedBookings = await Booking.find({
+      _id: { $in: bookingIds },
+      bookingStatus: BOOKING_STATUS.CONFIRMED,
+    })
+      .select('_id')
+      .session(session)
+      .lean();
+
+    const confirmedBookingSet = new Set(confirmedBookings.map((b) => b._id.toString()));
+    for (const link of links) {
+      if (confirmedBookingSet.has(link.bookingId.toString())) {
+        confirmedRoomSet.add(link.roomId.toString());
+      }
+    }
+  }
+
+  for (const room of rooms) {
+    const hasConfirmed = confirmedRoomSet.has(room._id.toString());
+    if (hasConfirmed && room.status === ROOM_STATUS.AVAILABLE) {
+      room.status = ROOM_STATUS.RESERVED;
+      await room.save(sessionOpts(session));
+    } else if (!hasConfirmed && room.status === ROOM_STATUS.RESERVED) {
+      room.status = ROOM_STATUS.AVAILABLE;
+      await room.save(sessionOpts(session));
+    }
+  }
+}
+
 export async function updateRoomStatus({
   roomId,
   tenantId,
@@ -227,8 +300,84 @@ export async function updateRoomStatus({
     membership,
   });
 
-  room.status = status.toUpperCase();
+  const nextStatus = status.toUpperCase();
+  if (!Object.values(ROOM_STATUS).includes(nextStatus)) {
+    throw new ApiError(400, `Invalid room status '${nextStatus}'.`);
+  }
+
+  if (room.status === nextStatus) {
+    return { room: room.toJSON() };
+  }
+
+  if (nextStatus === ROOM_STATUS.OCCUPIED) {
+    throw new ApiError(400, 'Room status OCCUPIED can only be set through Front Desk check-in.');
+  }
+
+  if (nextStatus === ROOM_STATUS.RESERVED) {
+    throw new ApiError(400, 'Room status RESERVED is managed automatically by confirmed bookings.');
+  }
+
+  if (room.status === ROOM_STATUS.OCCUPIED) {
+    throw new ApiError(400, 'Cannot manually change status of an OCCUPIED room. Complete Front Desk check-out first.');
+  }
+
+  if (room.status === ROOM_STATUS.CLEANING && nextStatus === ROOM_STATUS.AVAILABLE) {
+    throw new ApiError(400, 'Rooms in CLEANING must pass housekeeping inspection before becoming AVAILABLE.');
+  }
+
+  const allowedSet = ALLOWED_MANUAL_ROOM_TRANSITIONS[room.status];
+  if (!allowedSet || !allowedSet.has(nextStatus)) {
+    throw new ApiError(
+      400,
+      `Invalid room status transition from '${room.status}' to '${nextStatus}'.`
+    );
+  }
+
+  if (room.status === ROOM_STATUS.MAINTENANCE && nextStatus === ROOM_STATUS.AVAILABLE) {
+    const openMaintenanceCount = await MaintenanceRequest.countDocuments({
+      roomId: room._id,
+      status: {
+        $in: [
+          MAINTENANCE_STATUS.OPEN,
+          MAINTENANCE_STATUS.ASSIGNED,
+          MAINTENANCE_STATUS.IN_PROGRESS,
+        ],
+      },
+      markRoomUnderMaintenance: true,
+    });
+    if (openMaintenanceCount > 0) {
+      throw new ApiError(
+        400,
+        'Cannot mark room AVAILABLE while an active maintenance request is still open.'
+      );
+    }
+  }
+
+  if (room.status === ROOM_STATUS.RESERVED && nextStatus === ROOM_STATUS.AVAILABLE) {
+    const linked = await BookingRoom.find({ roomId: room._id }).select('bookingId').lean();
+    if (linked.length > 0) {
+      const confirmedCount = await Booking.countDocuments({
+        _id: { $in: linked.map((l) => l.bookingId) },
+        bookingStatus: BOOKING_STATUS.CONFIRMED,
+      });
+      if (confirmedCount > 0) {
+        throw new ApiError(
+          400,
+          'Cannot mark room AVAILABLE manually while an active CONFIRMED booking exists for this room.'
+        );
+      }
+    }
+  }
+
+  room.status = nextStatus;
   await room.save();
+
+  if (nextStatus === ROOM_STATUS.AVAILABLE) {
+    await syncRoomReservationState([room._id]);
+    const refreshed = await Room.findById(room._id);
+    return { room: refreshed.toJSON() };
+  }
+
   return { room: room.toJSON() };
 }
 

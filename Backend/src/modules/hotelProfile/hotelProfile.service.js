@@ -1,6 +1,9 @@
 import { Property } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
+import { ENTITY_STATUS } from '../../utils/constants.js';
 import { getAccessibleBranchFilter, parsePagination } from '../../utils/rbacHelpers.js';
+
+const REQUIRED_PUBLISH_FIELDS = ['hotelName', 'email', 'phone', 'address', 'city'];
 
 const PROFILE_FIELDS = [
   'hotelName',
@@ -73,6 +76,24 @@ export async function upsertHotelProfile(branch, payload) {
       } else {
         branch[field] = payload[field];
       }
+    }
+  }
+
+  if (branch.isPublished) {
+    if (branch.status !== ENTITY_STATUS.ACTIVE) {
+      throw new ApiError(400, 'Inactive hotel branches cannot be published.');
+    }
+
+    const missingFields = REQUIRED_PUBLISH_FIELDS.filter((field) => {
+      const val = branch[field];
+      return !val || String(val).trim().length === 0;
+    });
+
+    if (missingFields.length > 0) {
+      throw new ApiError(
+        400,
+        `Cannot publish hotel profile. Missing required fields: ${missingFields.join(', ')}.`
+      );
     }
   }
 

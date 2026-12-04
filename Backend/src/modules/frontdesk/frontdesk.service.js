@@ -1,6 +1,8 @@
+import mongoose from 'mongoose';
 import {
   Booking,
   BookingRoom,
+  Coupon,
   Guest,
   HousekeepingTask,
   Room,
@@ -8,9 +10,12 @@ import {
 import { ApiError } from '../../utils/apiError.js';
 import {
   BOOKING_STATUS,
+  ENTITY_STATUS,
   HOUSEKEEPING_STATUS,
+  INVOICE_STATUS,
   ROOM_STATUS,
 } from '../../utils/constants.js';
+import { normalizeStayDates, normalizeUtcDayStart } from '../../utils/dateHelpers.js';
 import {
   assertPropertyAccess,
   getAccessibleBranchFilter,
@@ -19,14 +24,17 @@ import {
 } from '../../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
 import { recordAuditLog } from '../auditLogs/audit.service.js';
+import { getUnavailableRoomIds } from '../bookings/availability.service.js';
+import { buildRoomPricingAndTotals, calculateGstTax } from '../bookings/booking.service.js';
+import { computeCouponDiscountAmount } from '../coupons/coupon.service.js';
 import { ensureAndRecalculateFolio } from '../folios/folio.service.js';
 import { generateOrFinalizeInvoice } from '../invoices/invoice.service.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { recordOrProcessPayment } from '../payments/payment.service.js';
+import { syncRoomReservationState } from '../rooms/room.service.js';
 
 function getUtcDayBounds(dateInput) {
-  const raw = dateInput ? new Date(dateInput) : new Date();
-  const start = new Date(Date.UTC(raw.getUTCFullYear(), raw.getUTCMonth(), raw.getUTCDate()));
+  const start = normalizeUtcDayStart(dateInput || new Date());
   const end = new Date(start);
   end.setUTCDate(end.getUTCDate() + 1);
   return { start, end };
@@ -149,15 +157,103 @@ export async function checkInGuest({
       throw new ApiError(400, 'No rooms are allocated to this booking.');
     }
 
-    const roomIds = bookingRooms.map((br) => br.roomId);
-    const rooms = await Room.find({ _id: { $in: roomIds }, isDeleted: false }).session(session);
+    const originalRoomIds = bookingRooms.map((br) => br.roomId.toString());
+    const originalRoomsDocs = await Room.find({ _id: { $in: originalRoomIds } })
+      .select('roomNumber')
+      .session(session)
+      .lean();
+    const originalRoomNumbers = originalRoomsDocs.map((r) => r.roomNumber);
 
-    if (rooms.length !== roomIds.length) {
-      throw new ApiError(404, 'One or more allocated rooms are missing.');
+    let targetRoomIds = [...originalRoomIds];
+    let targetMealPlanByRoomId = new Map(
+      bookingRooms.map((br) => [br.roomId.toString(), br.mealPlan || 'ROOM_ONLY'])
+    );
+    const defaultMealPlan = bookingRooms[0]?.mealPlan || 'ROOM_ONLY';
+
+    if (Array.isArray(payload.roomIds) && payload.roomIds.length > 0) {
+      const requested = payload.roomIds.map(String);
+      for (const id of requested) {
+        if (!isValidObjectId(id)) {
+          throw new ApiError(400, `Invalid roomId in reallocation: ${id}`);
+        }
+      }
+      if (new Set(requested).size !== requested.length) {
+        throw new ApiError(400, 'Duplicate roomIds cannot be allocated at check-in.');
+      }
+      targetRoomIds = requested;
+    } else if (Array.isArray(payload.reallocateRooms) && payload.reallocateRooms.length > 0) {
+      const originalSet = new Set(originalRoomIds);
+      const replacements = new Map();
+      for (const swap of payload.reallocateRooms) {
+        const fromId = String(swap.fromRoomId || swap.oldRoomId || '');
+        const toId = String(swap.toRoomId || swap.newRoomId || '');
+        if (!isValidObjectId(fromId) || !isValidObjectId(toId)) {
+          throw new ApiError(400, 'reallocateRooms entries must have valid fromRoomId and toRoomId.');
+        }
+        if (!originalSet.has(fromId)) {
+          throw new ApiError(400, `Room ${fromId} is not currently allocated to this booking.`);
+        }
+        replacements.set(fromId, toId);
+        if (targetMealPlanByRoomId.has(fromId)) {
+          targetMealPlanByRoomId.set(toId, targetMealPlanByRoomId.get(fromId));
+        }
+      }
+      targetRoomIds = originalRoomIds.map((id) => replacements.get(id) || id);
+      if (new Set(targetRoomIds).size !== targetRoomIds.length) {
+        throw new ApiError(400, 'Reallocated room selection contains duplicate rooms.');
+      }
+    }
+
+    const sameRoomSet =
+      targetRoomIds.length === originalRoomIds.length &&
+      targetRoomIds.every((id) => originalRoomIds.includes(id));
+    const isReallocated = !sameRoomSet;
+
+    if (isReallocated) {
+      const InvoiceModel = mongoose.models.Invoice;
+      if (InvoiceModel) {
+        const finalizedInvoice = await InvoiceModel.findOne({
+          bookingId: booking._id,
+          status: { $in: [INVOICE_STATUS.FINALIZED, INVOICE_STATUS.PAID] },
+        })
+          .session(session)
+          .lean();
+        if (finalizedInvoice) {
+          throw new ApiError(400, 'Cannot reallocate rooms after an invoice has been finalized.');
+        }
+      }
+
+      const lockIds = [...new Set([...originalRoomIds, ...targetRoomIds])];
+      await Room.updateMany(
+        { _id: { $in: lockIds } },
+        { $inc: { bookingLockVersion: 1 } },
+        sessionOpts(session)
+      );
+    }
+
+    const rooms = await Room.find({
+      _id: { $in: targetRoomIds },
+      tenantId: booking.tenantId,
+      propertyId: booking.propertyId,
+      isDeleted: false,
+    }).session(session);
+
+    if (rooms.length !== targetRoomIds.length) {
+      throw new ApiError(
+        404,
+        'One or more target rooms do not exist or do not belong to this hotel branch.'
+      );
     }
 
     for (const room of rooms) {
-      if ([ROOM_STATUS.OCCUPIED, ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED, ROOM_STATUS.CLEANING].includes(room.status)) {
+      if (
+        [
+          ROOM_STATUS.OCCUPIED,
+          ROOM_STATUS.MAINTENANCE,
+          ROOM_STATUS.BLOCKED,
+          ROOM_STATUS.CLEANING,
+        ].includes(room.status)
+      ) {
         throw new ApiError(
           409,
           `Room ${room.roomNumber} is currently '${room.status}' and not ready for check-in.`
@@ -165,8 +261,115 @@ export async function checkInGuest({
       }
     }
 
+    const unresolvedTasks = await HousekeepingTask.find({
+      roomId: { $in: targetRoomIds },
+      status: {
+        $in: [
+          HOUSEKEEPING_STATUS.PENDING,
+          HOUSEKEEPING_STATUS.ASSIGNED,
+          HOUSEKEEPING_STATUS.IN_PROGRESS,
+          HOUSEKEEPING_STATUS.INSPECTION_REQUIRED,
+        ],
+      },
+    })
+      .select('roomId status')
+      .session(session)
+      .lean();
+
+    if (unresolvedTasks.length > 0) {
+      const taskRoomMap = new Map(rooms.map((r) => [r._id.toString(), r.roomNumber]));
+      const blockedNums = unresolvedTasks
+        .map((t) => taskRoomMap.get(t.roomId.toString()) || t.roomId)
+        .join(', ');
+      throw new ApiError(
+        409,
+        `Room(s) ${blockedNums} have pending or uninspected housekeeping and are not ready for check-in.`
+      );
+    }
+
+    if (isReallocated) {
+      const { checkInDate, checkOutDate, numberOfNights } = normalizeStayDates(
+        booking.checkIn,
+        booking.checkOut
+      );
+      const postLockUnavailable = await getUnavailableRoomIds({
+        propertyId: booking.propertyId,
+        checkInDate,
+        checkOutDate,
+        excludeBookingId: booking._id,
+        session,
+      });
+      const conflict = rooms.find((r) => postLockUnavailable.has(r._id.toString()));
+      if (conflict) {
+        throw new ApiError(
+          409,
+          `Room ${conflict.roomNumber} is already booked by another reservation for these dates.`
+        );
+      }
+
+      const allocatedEntries = rooms.map((room) => ({
+        room: room.toObject(),
+        mealPlan: payload.mealPlan || targetMealPlanByRoomId.get(room._id.toString()) || defaultMealPlan,
+      }));
+
+      const { subtotal, bookingRoomPayloads, categoryIds } = await buildRoomPricingAndTotals({
+        tenantId: booking.tenantId,
+        propertyId: booking.propertyId,
+        checkInDate,
+        checkOutDate,
+        numberOfNights,
+        allocatedEntries,
+        adults: booking.adults,
+        children: booking.children,
+        session,
+      });
+
+      let discountAmount = 0;
+      if (booking.couponId) {
+        const coupon = await Coupon.findOne({
+          _id: booking.couponId,
+          tenantId: booking.tenantId,
+          status: ENTITY_STATUS.ACTIVE,
+        }).session(session);
+        const couponEval = computeCouponDiscountAmount({
+          coupon,
+          bookingAmount: subtotal,
+          categoryIds,
+          strict: false,
+        });
+        discountAmount = couponEval.discountAmount;
+      }
+
+      const taxableAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
+      const avgNightlyPerRoom =
+        bookingRoomPayloads.reduce((s, r) => s + r.pricePerNight, 0) / bookingRoomPayloads.length;
+      const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom);
+      const totalAmount = Number((taxableAmount + taxAmount).toFixed(2));
+
+      booking.numberOfRooms = bookingRoomPayloads.length;
+      booking.subtotal = subtotal;
+      booking.discountAmount = discountAmount;
+      booking.taxAmount = taxAmount;
+      booking.totalAmount = totalAmount;
+
+      await BookingRoom.deleteMany({ bookingId: booking._id }, sessionOpts(session));
+      await BookingRoom.insertMany(
+        bookingRoomPayloads.map((br) => ({
+          ...br,
+          bookingId: booking._id,
+        })),
+        sessionOpts(session)
+      );
+
+      const targetSet = new Set(targetRoomIds);
+      const removedRoomIds = originalRoomIds.filter((id) => !targetSet.has(id));
+      if (removedRoomIds.length > 0) {
+        await syncRoomReservationState(removedRoomIds, session);
+      }
+    }
+
     await Room.updateMany(
-      { _id: { $in: roomIds } },
+      { _id: { $in: targetRoomIds } },
       { $set: { status: ROOM_STATUS.OCCUPIED } },
       sessionOpts(session)
     );
@@ -200,6 +403,10 @@ export async function checkInGuest({
         entityId: booking._id,
         metadata: {
           bookingNumber: booking.bookingNumber,
+          reallocated: isReallocated,
+          originalRoomIds,
+          originalRooms: originalRoomNumbers,
+          allocatedRoomIds: rooms.map((r) => r._id.toString()),
           rooms: rooms.map((r) => r.roomNumber),
         },
       },
