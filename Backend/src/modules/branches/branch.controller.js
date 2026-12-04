@@ -42,7 +42,7 @@ export const getBranch = asyncHandler(async (req, res) => {
 });
 
 export const updateBranch = asyncHandler(async (req, res) => {
-  const branch = await branchService.updateBranch(req.branch, req.body);
+  const branch = await branchService.updateBranch(req.branch, req.body, req.permissions);
   return sendSuccess(res, {
     statusCode: 200,
     message: 'Hotel branch updated successfully',

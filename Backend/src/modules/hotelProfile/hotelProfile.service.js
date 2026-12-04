@@ -20,7 +20,6 @@ const PROFILE_FIELDS = [
   'policies',
   'images',
   'isPublished',
-  'status',
 ];
 
 export async function listHotelProfiles({ tenantId, callerUser, callerRole, membership, query }) {
@@ -58,6 +57,13 @@ export async function listHotelProfiles({ tenantId, callerUser, callerRole, memb
 export async function upsertHotelProfile(branch, payload) {
   if (!branch) {
     throw new ApiError(404, 'Property not found.');
+  }
+
+  if (payload.status !== undefined) {
+    throw new ApiError(
+      403,
+      'Branch status cannot be modified via hotel-profile. Use authorized branch management endpoints.'
+    );
   }
 
   for (const field of PROFILE_FIELDS) {

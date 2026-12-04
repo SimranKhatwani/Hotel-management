@@ -6,6 +6,9 @@ export const listStaff = asyncHandler(async (req, res) => {
   const result = await staffService.listStaff({
     tenantId: req.tenant._id,
     query: req.query,
+    callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
   });
 
   return sendSuccess(res, {
@@ -20,6 +23,8 @@ export const createStaff = asyncHandler(async (req, res) => {
     tenantId: req.tenant._id,
     payload: req.body,
     callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
     callerPermissions: req.permissions,
   });
 
@@ -34,6 +39,9 @@ export const getStaff = asyncHandler(async (req, res) => {
   const staffMember = await staffService.getStaffById({
     membershipId: req.params.id,
     tenantId: req.tenant._id,
+    callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
   });
 
   return sendSuccess(res, {
@@ -49,6 +57,8 @@ export const updateStaff = asyncHandler(async (req, res) => {
     tenantId: req.tenant._id,
     payload: req.body,
     callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
     callerPermissions: req.permissions,
   });
 
@@ -64,6 +74,8 @@ export const updateStaffStatus = asyncHandler(async (req, res) => {
     membershipId: req.params.id,
     tenantId: req.tenant._id,
     status: req.body.status,
+    callerUser: req.user,
+    callerRole: req.role,
     callerMembership: req.membership,
   });
 
@@ -80,6 +92,9 @@ export const addBranchAssignments = asyncHandler(async (req, res) => {
     membershipId: req.params.id,
     tenantId: req.tenant._id,
     propertyIds,
+    callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
   });
 
   return sendSuccess(res, {
@@ -93,6 +108,9 @@ export const getBranchAssignments = asyncHandler(async (req, res) => {
   const result = await staffService.getStaffBranchAssignments({
     membershipId: req.params.id,
     tenantId: req.tenant._id,
+    callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
   });
 
   return sendSuccess(res, {
@@ -107,6 +125,9 @@ export const deleteBranchAssignment = asyncHandler(async (req, res) => {
     membershipId: req.params.id,
     assignmentId: req.params.assignmentId,
     tenantId: req.tenant._id,
+    callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
   });
 
   return sendSuccess(res, {

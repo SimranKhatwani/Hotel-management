@@ -171,16 +171,13 @@ export async function updateSubscription({ subscriptionId, payload, callerUser, 
     throw new ApiError(400, 'Invalid subscription ID format.');
   }
 
+  if (callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN) {
+    throw new ApiError(403, 'Only Super Admin can directly modify subscriptions. Paid self-service upgrades require payment verification.');
+  }
+
   const existing = await Subscription.findById(subscriptionId);
   if (!existing) {
     throw new ApiError(404, 'Subscription not found.');
-  }
-
-  if (
-    callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN &&
-    (!resolvedTenant || existing.tenantId.toString() !== resolvedTenant._id.toString())
-  ) {
-    throw new ApiError(403, 'Access denied: subscription belongs to another tenant.');
   }
 
   // Upgrading or downgrading plan creates a new historical record and marks previous SUPERSEDED
@@ -189,14 +186,8 @@ export async function updateSubscription({ subscriptionId, payload, callerUser, 
       targetTenantId: existing.tenantId.toString(),
       planId: payload.planId,
       billingCycle: payload.billingCycle,
-      notes: payload.notes || 'Plan upgrade/downgrade',
+      notes: payload.notes || 'Plan upgrade/downgrade by Super Admin',
     });
-  }
-
-  if (callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN && payload.status) {
-    if (payload.status.toUpperCase() !== SUBSCRIPTION_STATUS.CANCELLED) {
-      throw new ApiError(403, 'Only Super Admin can change subscription status beyond cancellation.');
-    }
   }
 
   if (payload.status) existing.status = payload.status.toUpperCase();

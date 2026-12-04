@@ -18,50 +18,54 @@ function extractRequestedBranchId(req) {
   );
 }
 
+export function resolveBranchWithOptions({ allowInactive = false } = {}) {
+  return asyncHandler(async (req, _res, next) => {
+    if (!req.user) {
+      throw new ApiError(401, 'Authentication required.');
+    }
+
+    const branchId = extractRequestedBranchId(req);
+    if (!branchId) {
+      throw new ApiError(400, 'Branch identifier (branchId or propertyId) is required.');
+    }
+
+    if (!isValidObjectId(branchId)) {
+      throw new ApiError(400, 'Invalid branch identifier format.');
+    }
+
+    const branch = await Property.findById(branchId);
+    if (!branch) {
+      throw new ApiError(404, 'Hotel branch not found.');
+    }
+
+    if (!allowInactive && branch.status !== ENTITY_STATUS.ACTIVE) {
+      throw new ApiError(403, 'Hotel branch is currently inactive.');
+    }
+
+    if (req.tenant) {
+      if (branch.tenantId.toString() !== req.tenant._id.toString()) {
+        throw new ApiError(403, 'Access denied: branch does not belong to your active tenant.');
+      }
+    } else if (req.user.accountType === ACCOUNT_TYPES.SUPER_ADMIN) {
+      const tenant = await Tenant.findById(branch.tenantId);
+      if (!tenant) {
+        throw new ApiError(404, 'Parent tenant for branch not found.');
+      }
+      req.tenant = tenant;
+    } else {
+      throw new ApiError(403, 'Tenant context must be resolved before accessing a branch.');
+    }
+
+    req.branch = branch;
+    req.property = branch;
+    return next();
+  });
+}
+
 /**
  * Resolves the target hotel branch (Property) and enforces tenant ownership of that branch.
  */
-export const resolveBranch = asyncHandler(async (req, _res, next) => {
-  if (!req.user) {
-    throw new ApiError(401, 'Authentication required.');
-  }
-
-  const branchId = extractRequestedBranchId(req);
-  if (!branchId) {
-    throw new ApiError(400, 'Branch identifier (branchId or propertyId) is required.');
-  }
-
-  if (!isValidObjectId(branchId)) {
-    throw new ApiError(400, 'Invalid branch identifier format.');
-  }
-
-  const branch = await Property.findById(branchId);
-  if (!branch) {
-    throw new ApiError(404, 'Hotel branch not found.');
-  }
-
-  if (branch.status !== ENTITY_STATUS.ACTIVE) {
-    throw new ApiError(403, 'Hotel branch is currently inactive.');
-  }
-
-  if (req.tenant) {
-    if (branch.tenantId.toString() !== req.tenant._id.toString()) {
-      throw new ApiError(403, 'Access denied: branch does not belong to your active tenant.');
-    }
-  } else if (req.user.accountType === ACCOUNT_TYPES.SUPER_ADMIN) {
-    const tenant = await Tenant.findById(branch.tenantId);
-    if (!tenant) {
-      throw new ApiError(404, 'Parent tenant for branch not found.');
-    }
-    req.tenant = tenant;
-  } else {
-    throw new ApiError(403, 'Tenant context must be resolved before accessing a branch.');
-  }
-
-  req.branch = branch;
-  req.property = branch;
-  return next();
-});
+export const resolveBranch = resolveBranchWithOptions({ allowInactive: false });
 
 /**
  * Enforces branch-level access control:

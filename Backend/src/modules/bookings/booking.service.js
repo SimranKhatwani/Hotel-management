@@ -212,6 +212,20 @@ export async function createBooking({
     throw new ApiError(404, 'Active hotel branch not found.');
   }
 
+  const isCustomerCaller = callerUser?.accountType === ACCOUNT_TYPES.CUSTOMER;
+  if (isCustomerCaller) {
+    if (!property.isPublished) {
+      throw new ApiError(403, 'This property is not published for customer bookings.');
+    }
+    const activeTenant = await mongoose.models.Tenant.findOne({
+      _id: property.tenantId,
+      status: ENTITY_STATUS.ACTIVE,
+    }).lean();
+    if (!activeTenant) {
+      throw new ApiError(403, 'This property is currently unavailable for bookings.');
+    }
+  }
+
   const effectiveTenantId = property.tenantId;
   const { checkInDate, checkOutDate, numberOfNights } = normalizeStayDates(
     payload.checkIn,
@@ -619,11 +633,14 @@ export async function updateBookingStatus({
   if (nextStatus === BOOKING_STATUS.CHECKED_IN || nextStatus === BOOKING_STATUS.CHECKED_OUT) {
     throw new ApiError(400, 'Use /api/frontdesk check-in and check-out endpoints for stay transitions.');
   }
+  if (nextStatus === BOOKING_STATUS.CANCELLED) {
+    throw new ApiError(
+      400,
+      'Direct cancellation via status update is not allowed. Use POST /api/bookings/:id/cancel.'
+    );
+  }
 
   booking.bookingStatus = nextStatus;
-  if (nextStatus === BOOKING_STATUS.CANCELLED) {
-    booking.cancelledAt = new Date();
-  }
   await booking.save();
 
   await recordAuditLog({

@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import { authenticateUser } from '../../middleware/authenticate.js';
 import { authorizePermission } from '../../middleware/authorize.js';
-import { resolveBranch, validateBranchAccess } from '../../middleware/resolveBranch.js';
+import { resolveBranch, resolveBranchWithOptions, validateBranchAccess } from '../../middleware/resolveBranch.js';
 import { resolveTenant, validateTenantOwnership } from '../../middleware/resolveTenant.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import { ENTITY_STATUS } from '../../utils/constants.js';
@@ -23,7 +23,10 @@ const createBranchValidation = [
 const updateBranchValidation = [
   body('name').optional().trim().isLength({ min: 2, max: 150 }),
   body('city').optional({ nullable: true }).trim(),
-  body('status').optional().isIn(Object.values(ENTITY_STATUS)),
+];
+
+const branchStatusValidation = [
+  body('status').notEmpty().isIn(Object.values(ENTITY_STATUS)),
 ];
 
 router.use(authenticateUser, resolveTenant, validateTenantOwnership);
@@ -52,6 +55,16 @@ router.put(
   validateBranchAccess,
   authorizePermission('branch.update'),
   updateBranchValidation,
+  validateRequest,
+  branchController.updateBranch
+);
+
+router.patch(
+  '/:branchId/status',
+  resolveBranchWithOptions({ allowInactive: true }),
+  validateBranchAccess,
+  authorizePermission('branch.delete'),
+  branchStatusValidation,
   validateRequest,
   branchController.updateBranch
 );

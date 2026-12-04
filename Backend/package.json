@@ -9,9 +9,12 @@
     "dev": "nodemon src/server.js",
     "seed:permissions": "node src/scripts/seedPermissions.js",
     "seed:roles": "node src/scripts/seedRoles.js",
+    "seed:plans": "node src/scripts/seedPlans.js",
     "seed:superadmin": "node src/scripts/seedSuperAdmin.js",
     "seed": "node src/scripts/seedAll.js",
-    "test:rbac": "node src/scripts/testRbac.js"
+    "test:rbac": "node src/scripts/testRbac.js",
+    "test:phase2": "node src/scripts/testPhase2.js",
+    "test:security": "node src/scripts/testPhaseGSecurity.js"
   },
   "keywords": [
     "hotel-management",

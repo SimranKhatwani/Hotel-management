@@ -11,7 +11,7 @@ const router = Router();
 
 const createSubValidation = [
   body('planId').notEmpty().withMessage('planId is required'),
-  body('tenantId').optional().notEmpty(),
+  body('tenantId').notEmpty().withMessage('tenantId is required'),
   body('billingCycle').optional().isIn(Object.values(BILLING_CYCLES)),
   body('status').optional().isIn(Object.values(SUBSCRIPTION_STATUS)),
 ];
@@ -36,9 +36,13 @@ router.get(
   subscriptionController.getSubscription
 );
 
+// Direct subscription creation and plan switching are restricted to Super Admin.
+// Future Phase Hook: Add a payment-verified tenant self-service upgrade endpoint (e.g., POST /api/subscriptions/upgrade)
+// that verifies a completed gateway payment before invoking createOrSwitchSubscription.
 router.post(
   '/',
-  authorizeRole('SUPER_ADMIN', 'TENANT_OWNER'),
+  authorizeRole('SUPER_ADMIN'),
+  authorizePermission('superadmin.subscription.manage'),
   createSubValidation,
   validateRequest,
   subscriptionController.createSubscription
@@ -46,13 +50,11 @@ router.post(
 
 router.put(
   '/:id',
-  authorizeRole('SUPER_ADMIN', 'TENANT_OWNER'),
+  authorizeRole('SUPER_ADMIN'),
+  authorizePermission('superadmin.subscription.manage'),
   updateSubValidation,
   validateRequest,
   subscriptionController.updateSubscription
 );
-
-// Super Admin dedicated subscription permission enforcement is also handled inside service for status/cross-tenant actions
-export { authorizePermission };
 
 export default router;

@@ -8,6 +8,7 @@ import {
   ROLE_SCOPES,
 } from '../../utils/constants.js';
 import { isValidObjectId, parsePagination } from '../../utils/rbacHelpers.js';
+import { recordAuditLog } from '../auditLogs/audit.service.js';
 
 function assertRoleVisibleToCaller(role, callerUser, resolvedTenant) {
   if (callerUser.accountType === ACCOUNT_TYPES.SUPER_ADMIN) {
@@ -175,6 +176,15 @@ export async function createRole({ payload, callerUser, resolvedTenant, callerPe
     );
   }
 
+  await recordAuditLog({
+    tenantId: role.tenantId,
+    userId: callerUser._id,
+    action: 'ROLE_PERMISSIONS_UPDATED',
+    entityType: 'Role',
+    entityId: role._id,
+    metadata: { roleCode: role.code, permissionCount: validPermissions.length },
+  });
+
   return { role: role.toJSON(), permissions: validPermissions };
 }
 
@@ -291,6 +301,15 @@ export async function replaceRolePermissions({
       }))
     );
   }
+
+  await recordAuditLog({
+    tenantId: role.tenantId,
+    userId: callerUser._id,
+    action: 'ROLE_PERMISSIONS_UPDATED',
+    entityType: 'Role',
+    entityId: role._id,
+    metadata: { roleCode: role.code, permissionCount: validPermissions.length },
+  });
 
   return {
     roleId: role._id,

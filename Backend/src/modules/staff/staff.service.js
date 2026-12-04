@@ -15,10 +15,15 @@ import {
   USER_STATUS,
 } from '../../utils/constants.js';
 import {
+  assertPropertyAccess,
+  getAccessibleBranchFilter,
   getPermissionCodesForRole,
   isValidObjectId,
   parsePagination,
 } from '../../utils/rbacHelpers.js';
+import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
+import { recordAuditLog } from '../auditLogs/audit.service.js';
+import { assertQuotaAvailable } from '../subscriptions/subscriptionQuota.service.js';
 
 /**
  * Validates that a role can be assigned to tenant staff and does not escalate caller privileges.
@@ -117,9 +122,63 @@ async function getFormattedStaffMember(membershipId, tenantId) {
   };
 }
 
-export async function listStaff({ tenantId, query }) {
+async function assertStaffBranchAccess({
+  targetMembershipId,
+  tenantId,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
+  if (
+    callerUser.accountType === ACCOUNT_TYPES.SUPER_ADMIN ||
+    callerRole?.code === SYSTEM_ROLE_CODES.TENANT_OWNER
+  ) {
+    return;
+  }
+
+  const branchFilter = await getAccessibleBranchFilter({
+    tenantId,
+    callerUser,
+    callerRole,
+    membership: callerMembership,
+  });
+
+  const assignment = await BranchAssignment.findOne({
+    membershipId: targetMembershipId,
+    propertyId: branchFilter,
+    status: ENTITY_STATUS.ACTIVE,
+  }).lean();
+
+  if (!assignment) {
+    throw new ApiError(403, 'Access denied: staff member is not assigned to your branch(es).');
+  }
+}
+
+export async function listStaff({
+  tenantId,
+  query,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
   const { page, limit, skip } = parsePagination(query);
   const filter = { tenantId };
+
+  const branchFilter = await getAccessibleBranchFilter({
+    tenantId,
+    callerUser,
+    callerRole,
+    membership: callerMembership,
+    requestedPropertyId: query.propertyId || null,
+  });
+
+  if (branchFilter !== null) {
+    const allowedMembershipIds = await BranchAssignment.distinct('membershipId', {
+      propertyId: branchFilter,
+      status: ENTITY_STATUS.ACTIVE,
+    });
+    filter._id = { $in: allowedMembershipIds };
+  }
 
   if (query.status) {
     filter.membershipStatus = query.status.toUpperCase();
@@ -176,11 +235,15 @@ export async function listStaff({ tenantId, query }) {
   };
 }
 
-export async function createStaff({ tenantId, payload, callerUser, callerPermissions }) {
+export async function createStaff({
+  tenantId,
+  payload,
+  callerUser,
+  callerRole,
+  callerMembership,
+  callerPermissions,
+}) {
   const { name, email, password, phone, roleId, branchIds = [] } = payload;
-
-  // Future Phase Hook: Enforce subscription-based staff limit before creating membership.
-  // e.g. await subscriptionService.assertWithinStaffLimit(tenantId);
 
   const role = await validateStaffRoleAssignment({
     roleId,
@@ -190,59 +253,120 @@ export async function createStaff({ tenantId, payload, callerUser, callerPermiss
   });
 
   const branches = await validateTenantBranches(branchIds, tenantId);
-
-  const normalizedEmail = email.trim().toLowerCase();
-  let user = await User.findOne({ email: normalizedEmail });
-
-  if (user) {
-    if (user.accountType !== ACCOUNT_TYPES.TENANT_USER) {
-      throw new ApiError(409, 'Email belongs to a non-staff account type and cannot be added as tenant staff.');
+  if (
+    callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN &&
+    callerRole?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER
+  ) {
+    if (branches.length === 0) {
+      throw new ApiError(400, 'Branch-scoped managers must specify at least one assigned branchId.');
     }
-
-    const existingMembership = await TenantMembership.findOne({ userId: user._id, tenantId });
-    if (existingMembership) {
-      throw new ApiError(409, 'User is already a staff member of this tenant.');
-    }
-  } else {
-    if (!password) {
-      throw new ApiError(400, 'Password is required when creating a new staff user account.');
-    }
-    user = await User.create({
-      name: name.trim(),
-      email: normalizedEmail,
-      password,
-      phone: phone || null,
-      accountType: ACCOUNT_TYPES.TENANT_USER,
-      status: USER_STATUS.ACTIVE,
-    });
-  }
-
-  const membership = await TenantMembership.create({
-    userId: user._id,
-    tenantId,
-    roleId: role._id,
-    membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
-  });
-
-  if (branches.length > 0) {
-    await BranchAssignment.insertMany(
-      branches.map((branch) => ({
-        membershipId: membership._id,
+    for (const branch of branches) {
+      await assertPropertyAccess({
         propertyId: branch._id,
-        status: ENTITY_STATUS.ACTIVE,
-      }))
-    );
+        tenantId,
+        callerUser,
+        callerRole,
+        membership: callerMembership,
+      });
+    }
   }
+  const normalizedEmail = email.trim().toLowerCase();
+
+  const membership = await withTransaction(async (session) => {
+    await assertQuotaAvailable({ tenantId, resourceType: 'staff', session });
+
+    let user = await User.findOne({ email: normalizedEmail }).session(session);
+
+    if (user) {
+      if (user.accountType !== ACCOUNT_TYPES.TENANT_USER) {
+        throw new ApiError(409, 'Email belongs to a non-staff account type and cannot be added as tenant staff.');
+      }
+
+      const existingMembership = await TenantMembership.findOne({ userId: user._id, tenantId }).session(session);
+      if (existingMembership) {
+        throw new ApiError(409, 'User is already a staff member of this tenant.');
+      }
+    } else {
+      if (!password) {
+        throw new ApiError(400, 'Password is required when creating a new staff user account.');
+      }
+      const [createdUser] = await User.create(
+        [
+          {
+            name: name.trim(),
+            email: normalizedEmail,
+            password,
+            phone: phone || null,
+            accountType: ACCOUNT_TYPES.TENANT_USER,
+            status: USER_STATUS.ACTIVE,
+          },
+        ],
+        sessionOpts(session)
+      );
+      user = createdUser;
+    }
+
+    const [createdMembership] = await TenantMembership.create(
+      [
+        {
+          userId: user._id,
+          tenantId,
+          roleId: role._id,
+          membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
+        },
+      ],
+      sessionOpts(session)
+    );
+
+    if (branches.length > 0) {
+      await BranchAssignment.insertMany(
+        branches.map((branch) => ({
+          membershipId: createdMembership._id,
+          propertyId: branch._id,
+          status: ENTITY_STATUS.ACTIVE,
+        })),
+        sessionOpts(session)
+      );
+    }
+
+    await recordAuditLog(
+      {
+        tenantId,
+        userId: callerUser._id,
+        action: 'STAFF_CREATED',
+        entityType: 'TenantMembership',
+        entityId: createdMembership._id,
+        metadata: { staffUserId: user._id, roleCode: role.code },
+      },
+      session
+    );
+
+    return createdMembership;
+  });
 
   return getFormattedStaffMember(membership._id, tenantId);
 }
 
-export async function getStaffById({ membershipId, tenantId }) {
+export async function getStaffById({
+  membershipId,
+  tenantId,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
   if (!isValidObjectId(membershipId)) {
     throw new ApiError(400, 'Invalid staff membership ID format.');
   }
 
-  return getFormattedStaffMember(membershipId, tenantId);
+  const staff = await getFormattedStaffMember(membershipId, tenantId);
+  await assertStaffBranchAccess({
+    targetMembershipId: membershipId,
+    tenantId,
+    callerUser,
+    callerRole,
+    callerMembership,
+  });
+  return staff;
 }
 
 export async function updateStaff({
@@ -250,6 +374,8 @@ export async function updateStaff({
   tenantId,
   payload,
   callerUser,
+  callerRole,
+  callerMembership,
   callerPermissions,
 }) {
   if (!isValidObjectId(membershipId)) {
@@ -260,6 +386,14 @@ export async function updateStaff({
   if (!membership) {
     throw new ApiError(404, 'Staff member not found in this tenant.');
   }
+
+  await assertStaffBranchAccess({
+    targetMembershipId: membership._id,
+    tenantId,
+    callerUser,
+    callerRole,
+    callerMembership,
+  });
 
   if (
     membership.roleId?.code === SYSTEM_ROLE_CODES.TENANT_OWNER &&
@@ -277,8 +411,18 @@ export async function updateStaff({
       callerUser,
       callerPermissions,
     });
+    const previousRoleId = membership.roleId?._id || membership.roleId;
     membership.roleId = newRole._id;
     await membership.save();
+
+    await recordAuditLog({
+      tenantId,
+      userId: callerUser._id,
+      action: 'STAFF_ROLE_CHANGED',
+      entityType: 'TenantMembership',
+      entityId: membership._id,
+      metadata: { previousRoleId, newRoleId: newRole._id, newRoleCode: newRole.code },
+    });
   }
 
   if (payload.name !== undefined || payload.phone !== undefined) {
@@ -293,7 +437,14 @@ export async function updateStaff({
   return getFormattedStaffMember(membership._id, tenantId);
 }
 
-export async function updateStaffStatus({ membershipId, tenantId, status, callerMembership }) {
+export async function updateStaffStatus({
+  membershipId,
+  tenantId,
+  status,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
   if (!isValidObjectId(membershipId)) {
     throw new ApiError(400, 'Invalid staff membership ID format.');
   }
@@ -302,6 +453,14 @@ export async function updateStaffStatus({ membershipId, tenantId, status, caller
   if (!membership) {
     throw new ApiError(404, 'Staff member not found in this tenant.');
   }
+
+  await assertStaffBranchAccess({
+    targetMembershipId: membership._id,
+    tenantId,
+    callerUser,
+    callerRole,
+    callerMembership,
+  });
 
   if (callerMembership && membership._id.toString() === callerMembership._id.toString()) {
     throw new ApiError(400, 'You cannot change your own membership status.');
@@ -317,7 +476,14 @@ export async function updateStaffStatus({ membershipId, tenantId, status, caller
   return getFormattedStaffMember(membership._id, tenantId);
 }
 
-export async function assignBranchesToStaff({ membershipId, tenantId, propertyIds }) {
+export async function assignBranchesToStaff({
+  membershipId,
+  tenantId,
+  propertyIds,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
   if (!isValidObjectId(membershipId)) {
     throw new ApiError(400, 'Invalid staff membership ID format.');
   }
@@ -330,6 +496,16 @@ export async function assignBranchesToStaff({ membershipId, tenantId, propertyId
   const branches = await validateTenantBranches(propertyIds, tenantId);
   if (branches.length === 0) {
     throw new ApiError(400, 'At least one branch/property ID is required.');
+  }
+
+  for (const branch of branches) {
+    await assertPropertyAccess({
+      propertyId: branch._id,
+      tenantId,
+      callerUser,
+      callerRole,
+      membership: callerMembership,
+    });
   }
 
   const assignments = [];
@@ -357,10 +533,22 @@ export async function assignBranchesToStaff({ membershipId, tenantId, propertyId
     }
   }
 
-  return getStaffBranchAssignments({ membershipId: membership._id, tenantId });
+  return getStaffBranchAssignments({
+    membershipId: membership._id,
+    tenantId,
+    callerUser,
+    callerRole,
+    callerMembership,
+  });
 }
 
-export async function getStaffBranchAssignments({ membershipId, tenantId }) {
+export async function getStaffBranchAssignments({
+  membershipId,
+  tenantId,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
   if (!isValidObjectId(membershipId)) {
     throw new ApiError(400, 'Invalid staff membership ID format.');
   }
@@ -370,6 +558,14 @@ export async function getStaffBranchAssignments({ membershipId, tenantId }) {
     throw new ApiError(404, 'Staff member not found in this tenant.');
   }
 
+  await assertStaffBranchAccess({
+    targetMembershipId: membership._id,
+    tenantId,
+    callerUser,
+    callerRole,
+    callerMembership,
+  });
+
   const assignments = await BranchAssignment.find({ membershipId: membership._id })
     .populate({ path: 'propertyId', select: 'name code city status tenantId' })
     .sort({ assignedAt: -1 })
@@ -378,7 +574,14 @@ export async function getStaffBranchAssignments({ membershipId, tenantId }) {
   return { membershipId: membership._id, assignments };
 }
 
-export async function removeStaffBranchAssignment({ membershipId, assignmentId, tenantId }) {
+export async function removeStaffBranchAssignment({
+  membershipId,
+  assignmentId,
+  tenantId,
+  callerUser,
+  callerRole,
+  callerMembership,
+}) {
   if (!isValidObjectId(membershipId) || !isValidObjectId(assignmentId)) {
     throw new ApiError(400, 'Invalid membership or assignment ID format.');
   }
@@ -388,12 +591,22 @@ export async function removeStaffBranchAssignment({ membershipId, assignmentId, 
     throw new ApiError(404, 'Staff member not found in this tenant.');
   }
 
-  const deleted = await BranchAssignment.findOneAndDelete({
+  const existing = await BranchAssignment.findOne({
     _id: assignmentId,
     membershipId: membership._id,
-  });
+  }).lean();
 
-  if (!deleted) {
+  if (!existing) {
     throw new ApiError(404, 'Branch assignment not found for this staff member.');
   }
+
+  await assertPropertyAccess({
+    propertyId: existing.propertyId,
+    tenantId,
+    callerUser,
+    callerRole,
+    membership: callerMembership,
+  });
+
+  await BranchAssignment.deleteOne({ _id: existing._id });
 }

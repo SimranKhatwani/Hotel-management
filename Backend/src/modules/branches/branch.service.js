@@ -2,20 +2,47 @@ import { BranchAssignment, Property } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import { ACCOUNT_TYPES, ENTITY_STATUS, SYSTEM_ROLE_CODES } from '../../utils/constants.js';
 import { parsePagination } from '../../utils/rbacHelpers.js';
+import { sessionOpts, withTransaction } from '../../utils/transactionHelper.js';
+import { recordAuditLog } from '../auditLogs/audit.service.js';
+import { assertQuotaAvailable } from '../subscriptions/subscriptionQuota.service.js';
 
 export async function createBranch({ tenantId, name, code, city }) {
   const normalizedCode = code.trim().toUpperCase();
-  const existing = await Property.findOne({ tenantId, code: normalizedCode });
-  if (existing) {
-    throw new ApiError(409, `Branch with code '${normalizedCode}' already exists for this tenant.`);
-  }
 
-  const branch = await Property.create({
-    tenantId,
-    name: name.trim(),
-    code: normalizedCode,
-    city: city?.trim() || null,
-    status: ENTITY_STATUS.ACTIVE,
+  const branch = await withTransaction(async (session) => {
+    await assertQuotaAvailable({ tenantId, resourceType: 'branch', session });
+
+    const existing = await Property.findOne({ tenantId, code: normalizedCode }).session(session);
+    if (existing) {
+      throw new ApiError(409, `Branch with code '${normalizedCode}' already exists for this tenant.`);
+    }
+
+    const [created] = await Property.create(
+      [
+        {
+          tenantId,
+          name: name.trim(),
+          code: normalizedCode,
+          city: city?.trim() || null,
+          status: ENTITY_STATUS.ACTIVE,
+        },
+      ],
+      sessionOpts(session)
+    );
+
+    await recordAuditLog(
+      {
+        tenantId,
+        propertyId: created._id,
+        action: 'BRANCH_CREATED',
+        entityType: 'Property',
+        entityId: created._id,
+        metadata: { name: created.name, code: created.code },
+      },
+      session
+    );
+
+    return created;
   });
 
   return branch.toJSON();
@@ -53,10 +80,15 @@ export async function listAccessibleBranches({ tenantId, callerUser, callerRole,
   };
 }
 
-export async function updateBranch(branch, { name, city, status }) {
+export async function updateBranch(branch, { name, city, status }, callerPermissions = null) {
+  if (status !== undefined) {
+    if (!callerPermissions || !callerPermissions.has('branch.delete')) {
+      throw new ApiError(403, 'Access denied: branch.delete permission is required to change branch status.');
+    }
+    branch.status = status.toUpperCase();
+  }
   if (name !== undefined) branch.name = name.trim();
   if (city !== undefined) branch.city = city?.trim() || null;
-  if (status !== undefined) branch.status = status.toUpperCase();
   await branch.save();
   return branch.toJSON();
 }

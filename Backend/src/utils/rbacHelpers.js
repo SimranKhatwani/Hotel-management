@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
-import { Role, RolePermission } from '../models/index.js';
-import { ENTITY_STATUS } from './constants.js';
+import { BranchAssignment, Property, Role, RolePermission } from '../models/index.js';
+import { ApiError } from './apiError.js';
+import { ACCOUNT_TYPES, ENTITY_STATUS, SYSTEM_ROLE_CODES } from './constants.js';
 
 /**
  * Fetches active permission codes assigned to a given roleId.
@@ -43,4 +44,94 @@ export function parsePagination(query = {}, { defaultLimit = 20, maxLimit = 100 
   const limit = Math.min(maxLimit, Math.max(1, rawLimit));
   const skip = (page - 1) * limit;
   return { page, limit, skip };
+}
+
+/**
+ * Resolves the propertyId filter for list queries while enforcing tenant ownership
+ * and branch assignment restrictions for non-owner staff.
+ */
+export async function getAccessibleBranchFilter({
+  tenantId,
+  callerUser,
+  callerRole,
+  membership,
+  requestedPropertyId = null,
+}) {
+  if (requestedPropertyId) {
+    if (!isValidObjectId(requestedPropertyId)) {
+      throw new ApiError(400, 'Invalid propertyId format.');
+    }
+
+    const branch = await Property.findOne({ _id: requestedPropertyId, tenantId }).lean();
+    if (!branch) {
+      throw new ApiError(403, 'Branch not found or does not belong to your tenant.');
+    }
+
+    if (
+      callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN &&
+      callerRole?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER
+    ) {
+      const assigned = await BranchAssignment.findOne({
+        membershipId: membership._id,
+        propertyId: branch._id,
+        status: ENTITY_STATUS.ACTIVE,
+      }).lean();
+
+      if (!assigned) {
+        throw new ApiError(403, 'Access denied: you are not assigned to this branch.');
+      }
+    }
+
+    return branch._id;
+  }
+
+  if (
+    callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN &&
+    callerRole?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER
+  ) {
+    const assignments = await BranchAssignment.find({
+      membershipId: membership._id,
+      status: ENTITY_STATUS.ACTIVE,
+    }).lean();
+    return { $in: assignments.map((a) => a.propertyId) };
+  }
+
+  return null;
+}
+
+/**
+ * Verifies tenant ownership and branch assignment when accessing an existing entity by :id.
+ */
+export async function assertPropertyAccess({
+  propertyId,
+  tenantId,
+  callerUser,
+  callerRole,
+  membership,
+}) {
+  if (!propertyId) {
+    throw new ApiError(400, 'Property reference missing.');
+  }
+
+  const branch = await Property.findOne({ _id: propertyId, tenantId }).lean();
+  if (!branch) {
+    throw new ApiError(403, 'Access denied: property does not belong to your tenant.');
+  }
+
+  if (
+    callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN &&
+    callerRole?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER
+  ) {
+    const assigned = await BranchAssignment.findOne({
+      membershipId: membership._id,
+      propertyId: branch._id,
+      status: ENTITY_STATUS.ACTIVE,
+    }).lean();
+
+    if (!assigned) {
+      throw new ApiError(403, 'Access denied: you are not assigned to this branch.');
+    }
+  }
+
+  return branch;
 }

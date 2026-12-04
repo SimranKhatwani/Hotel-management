@@ -29,6 +29,11 @@ const tenantSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    quotaVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
   },
   {
     timestamps: true,

@@ -12,6 +12,7 @@ import { resolveBranch, validateBranchAccess } from '../middleware/resolveBranch
 import { resolveTenant, validateTenantOwnership } from '../middleware/resolveTenant.js';
 import { Permission, Role, RolePermission, User } from '../models/index.js';
 import { seedPermissions } from './seedPermissions.js';
+import { seedPlans } from './seedPlans.js';
 import { seedRoles } from './seedRoles.js';
 import { seedSuperAdmin } from './seedSuperAdmin.js';
 
@@ -62,6 +63,7 @@ async function runTests() {
   // Idempotent seeding verification (run twice)
   await seedPermissions();
   await seedRoles();
+  await seedPlans();
   await seedSuperAdmin();
   const permCount1 = await Permission.countDocuments();
   const roleCount1 = await Role.countDocuments();
@@ -69,6 +71,7 @@ async function runTests() {
 
   await seedPermissions();
   await seedRoles();
+  await seedPlans();
   await seedSuperAdmin();
   const permCount2 = await Permission.countDocuments();
   const roleCount2 = await Role.countDocuments();
@@ -165,7 +168,14 @@ async function runTests() {
     record('3. Missing environment variables produce clear errors', async () => {
       const child = spawnSync(process.execPath, ['src/server.js'], {
         cwd: BACKEND_ROOT,
-        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+        env: {
+          PATH: process.env.PATH,
+          SystemRoot: process.env.SystemRoot,
+          MONGODB_URI: '',
+          JWT_ACCESS_SECRET: '',
+          JWT_REFRESH_SECRET: '',
+        },
+        timeout: 5000,
         encoding: 'utf8',
       });
       assert.notEqual(child.status, 0);

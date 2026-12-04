@@ -21,10 +21,93 @@ const propertySchema = new mongoose.Schema(
       uppercase: true,
       trim: true,
     },
+    hotelName: {
+      type: String,
+      trim: true,
+      maxlength: [150, 'Hotel name must not exceed 150 characters'],
+      default: null,
+    },
+    slug: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      unique: true,
+      sparse: true,
+    },
+    description: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    email: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+    },
+    phone: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    address: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     city: {
       type: String,
       trim: true,
       default: null,
+      index: true,
+    },
+    state: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    country: {
+      type: String,
+      trim: true,
+      default: 'India',
+    },
+    pincode: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    GSTIN: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: null,
+    },
+    checkInTime: {
+      type: String,
+      trim: true,
+      default: '14:00',
+    },
+    checkOutTime: {
+      type: String,
+      trim: true,
+      default: '11:00',
+    },
+    amenities: {
+      type: [String],
+      default: [],
+    },
+    policies: {
+      type: [String],
+      default: [],
+    },
+    images: {
+      type: [String],
+      default: [],
+    },
+    isPublished: {
+      type: Boolean,
+      default: true,
+      index: true,
     },
     status: {
       type: String,
@@ -46,5 +129,18 @@ const propertySchema = new mongoose.Schema(
 );
 
 propertySchema.index({ tenantId: 1, code: 1 }, { unique: true });
+
+propertySchema.pre('save', function ensureHotelDefaults() {
+  if (!this.hotelName) {
+    this.hotelName = this.name;
+  }
+  if (!this.slug && this.name && this.code) {
+    const base = `${this.name}-${this.code}-${this.tenantId.toString().slice(-4)}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    this.slug = base;
+  }
+});
 
 export const Property = mongoose.model('Property', propertySchema);

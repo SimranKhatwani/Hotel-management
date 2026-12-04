@@ -1,15 +1,18 @@
-import { Tenant, TenantMembership, User } from '../../models/index.js';
+import { SubscriptionPlan, Tenant, TenantMembership, User } from '../../models/index.js';
 import { ApiError } from '../../utils/apiError.js';
 import {
   ACCOUNT_TYPES,
   ENTITY_STATUS,
   MEMBERSHIP_STATUS,
+  SUBSCRIPTION_STATUS,
   SYSTEM_ROLE_CODES,
   USER_STATUS,
 } from '../../utils/constants.js';
 import { getSystemRoleByCode, parsePagination } from '../../utils/rbacHelpers.js';
+import { recordAuditLog } from '../auditLogs/audit.service.js';
+import { createOrSwitchSubscription } from '../subscriptions/subscription.service.js';
 
-export async function onboardTenant({ name, code, owner }) {
+export async function onboardTenant({ name, code, owner, planId = null }) {
   const normalizedCode = code.trim().toUpperCase();
   const existingTenant = await Tenant.findOne({ code: normalizedCode });
   if (existingTenant) {
@@ -53,10 +56,41 @@ export async function onboardTenant({ name, code, owner }) {
     membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
   });
 
+  await recordAuditLog({
+    tenantId: tenant._id,
+    userId: ownerUser._id,
+    action: 'TENANT_CREATED',
+    entityType: 'Tenant',
+    entityId: tenant._id,
+    metadata: { name: tenant.name, code: tenant.code },
+  });
+
+  let subscription = null;
+  let targetPlanId = planId;
+  if (!targetPlanId) {
+    const defaultPlan = await SubscriptionPlan.findOne({ status: ENTITY_STATUS.ACTIVE })
+      .sort({ price: 1, createdAt: 1 })
+      .lean();
+    if (defaultPlan) {
+      targetPlanId = defaultPlan._id.toString();
+    }
+  }
+
+  if (targetPlanId) {
+    const subResult = await createOrSwitchSubscription({
+      targetTenantId: tenant._id.toString(),
+      planId: targetPlanId,
+      status: planId ? SUBSCRIPTION_STATUS.ACTIVE : SUBSCRIPTION_STATUS.TRIAL,
+      notes: 'Initial subscription assigned during tenant onboarding',
+    });
+    subscription = subResult.subscription;
+  }
+
   return {
     tenant: tenant.toJSON(),
     owner: ownerUser.toJSON(),
     membership: membership.toJSON(),
+    subscription,
   };
 }
 

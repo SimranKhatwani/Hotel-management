@@ -5,7 +5,6 @@ import { authorizePermission } from '../../middleware/authorize.js';
 import { resolveBranch, validateBranchAccess } from '../../middleware/resolveBranch.js';
 import { resolveTenant, validateTenantOwnership } from '../../middleware/resolveTenant.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
-import { ENTITY_STATUS } from '../../utils/constants.js';
 import * as hotelProfileController from './hotelProfile.controller.js';
 
 const router = Router();
@@ -20,7 +19,6 @@ const profileValidation = [
   body('policies').optional().isArray(),
   body('images').optional().isArray(),
   body('isPublished').optional().isBoolean(),
-  body('status').optional().isIn(Object.values(ENTITY_STATUS)),
 ];
 
 router.use(authenticateUser, resolveTenant, validateTenantOwnership);
