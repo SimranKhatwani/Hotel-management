@@ -74,18 +74,34 @@ const NAV_GROUPS = [
 ];
 
 export default function AdminLayout() {
-  const { auth, state, getTenantPlan, hasPlanFeature, logoutHotelAdmin, switchAdminDemoRole, resetDemoData } =
+  const { auth, state, getTenantPlan, hasPlanFeature, logoutHotelAdmin, switchAdminBranch, resetDemoData } =
     useHotelSaaS();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const navigate = useNavigate();
 
+  if (state.loadingAdmin) {
+    return (
+      <div className="min-h-screen bg-[#F7F5F0] flex items-center justify-center text-sm text-[#57534E]">
+        Loading Property Console...
+      </div>
+    );
+  }
+
   if (!auth.adminUser) {
     return <Navigate to="/admin/login" replace />;
   }
 
-  const tenant = state.hotels.find((h) => h.id === auth.adminUser.tenantId) || state.hotels[0];
+  const tenant = state.hotels.find((h) => h.id === auth.adminUser.tenantId) ||
+    state.hotels[0] || {
+      id: auth.adminUser.tenantId,
+      name: auth.adminUser.hotelName || 'Hotel Property',
+      city: '',
+      status: 'Active',
+      policies: {},
+      settings: { gstRate: 12 },
+    };
   const plan = getTenantPlan(tenant.id);
   const unreadCount = state.notifications.filter(
     (n) => (n.tenantId === tenant.id || n.tenantId === 'ALL') && !n.read
@@ -279,16 +295,20 @@ export default function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <select
-              value={auth.adminUser.role}
-              onChange={(e) => switchAdminDemoRole(e.target.value, tenant.id)}
-              className="hidden sm:block px-3 py-1.5 text-xs font-medium bg-[#FAF8F4] border border-[#E6E0D4] rounded-lg text-[#44403C] focus:outline-none focus:border-[#542B32]"
-              aria-label="Switch demo role"
-            >
-              <option value="Hotel Owner">Role: Hotel Owner</option>
-              <option value="Receptionist">Role: Receptionist</option>
-              <option value="Housekeeping">Role: Housekeeping</option>
-            </select>
+            {state.branches.length > 1 && (
+              <select
+                value={auth.adminUser.branchId || tenant.id}
+                onChange={(e) => switchAdminBranch(e.target.value)}
+                className="hidden sm:block px-3 py-1.5 text-xs font-medium bg-[#FAF8F4] border border-[#E6E0D4] rounded-lg text-[#44403C] focus:outline-none focus:border-[#542B32]"
+                aria-label="Switch branch"
+              >
+                {state.branches.map((b) => (
+                  <option key={b._id} value={b._id}>
+                    Branch: {b.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             <Link
               to="/admin/notifications"
@@ -309,15 +329,8 @@ export default function AdminLayout() {
               className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#44403C] bg-[#FAF8F4] border border-[#E6E0D4] hover:bg-[#EFECE4] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Reset Demo
+              Sync DB
             </button>
-
-            <Link
-              to="/sa"
-              className="hidden sm:inline-flex items-center px-3 py-1.5 text-xs font-medium text-[#542B32] border border-[#D9CBB6] hover:bg-[#FAF3E8] rounded-lg whitespace-nowrap shrink-0"
-            >
-              Platform Admin
-            </Link>
           </div>
         </header>
 
@@ -335,9 +348,10 @@ export default function AdminLayout() {
         open={confirmReset}
         onClose={() => setConfirmReset(false)}
         onConfirm={resetDemoData}
-        title="Restore Initial Demo Dataset?"
-        message="This will reset all reservations, rooms, guests, CMS changes, and settings back to the initial demo records."
-        confirmLabel="Reset Demo Data"
+        title="Refresh Workspace from Database?"
+        message="This will reload all branches, rooms, bookings, guests, payments, and settings from MongoDB."
+        confirmLabel="Sync Now"
+        danger={false}
       />
     </div>
   );

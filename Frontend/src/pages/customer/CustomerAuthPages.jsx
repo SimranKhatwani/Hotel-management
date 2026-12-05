@@ -1,17 +1,33 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
+import { authApi } from '../../services/hotelBackendApi';
+import { extractErrorMessage } from '../../services/apiClients';
 
 export function CustomerLoginPage() {
   const { loginCustomer } = useHotelSaaS();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('guest@demo.com');
-  const [password, setPassword] = useState('Demo@123');
+  const [searchParams] = useSearchParams();
+  const redirectTarget = searchParams.get('redirect') || '/account';
 
-  const handleSubmit = (e) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    loginCustomer(email);
-    navigate('/account');
+    setError('');
+    setLoading(true);
+    const res = await loginCustomer(email.trim(), password);
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.error || 'Invalid email or password.');
+      return;
+    }
+    navigate(redirectTarget, { replace: true });
   };
 
   return (
@@ -21,9 +37,15 @@ export function CustomerLoginPage() {
           <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
             Guest Portal
           </div>
-          <h1 className="font-serif text-3xl text-[#1C1917]">Sign In to Royal Palace</h1>
+          <h1 className="font-serif text-3xl text-[#1C1917]">Sign In</h1>
           <p className="text-xs text-[#57534E]">Manage stays, invoices, and guest privileges</p>
         </div>
+
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+            {error}
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -33,6 +55,7 @@ export function CustomerLoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
@@ -43,44 +66,37 @@ export function CustomerLoginPage() {
                 Forgot password?
               </Link>
             </div>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
-            />
+            <div className="relative">
+              <input
+                type={showPw ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full px-3 pr-10 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPw((p) => !p)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B655C] cursor-pointer"
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+              >
+                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
           <button
             type="submit"
-            className="w-full py-2.5 bg-[#542B32] hover:bg-[#3f1f25] text-white text-sm font-semibold rounded-md cursor-pointer"
+            disabled={loading}
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 bg-[#542B32] hover:bg-[#3f1f25] text-white text-sm font-semibold rounded-md cursor-pointer disabled:opacity-60"
           >
-            Sign In
+            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+            {loading ? 'Signing In...' : 'Sign In'}
           </button>
         </form>
 
-        <div className="p-3.5 rounded-md bg-[#F8F5EF] border border-[#EAE3D7] text-xs space-y-1.5">
-          <div className="font-semibold text-[#542B32]">Demo Customer Credentials</div>
-          <div className="text-[#262522]/75">
-            Email: <code className="font-mono">guest@demo.com</code> · Password:{' '}
-            <code className="font-mono">Demo@123</code>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setEmail('guest@demo.com');
-              setPassword('Demo@123');
-              loginCustomer('guest@demo.com');
-              navigate('/account');
-            }}
-            className="text-xs font-semibold text-[#173F35] hover:underline cursor-pointer"
-          >
-            One-Click Demo Sign In →
-          </button>
-        </div>
-
         <p className="text-center text-xs text-[#57534E]">
-          New to Royal Palace Jaipur?{' '}
+          New guest?{' '}
           <Link to="/auth/signup" className="text-[#542B32] font-semibold hover:underline">
             Create Guest Account
           </Link>
@@ -96,12 +112,21 @@ export function CustomerSignupPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [city, setCity] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    signupCustomer({ name, email, phone, city });
-    navigate('/account');
+    setError('');
+    setLoading(true);
+    const res = await signupCustomer({ name: name.trim(), email: email.trim(), password, phone: phone.trim() });
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.error || 'Registration failed.');
+      return;
+    }
+    navigate('/account', { replace: true });
   };
 
   return (
@@ -113,19 +138,27 @@ export function CustomerSignupPage() {
           </div>
           <h1 className="font-serif text-3xl text-[#1C1917]">Create Guest Account</h1>
         </div>
+
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[#262522]/75 mb-1">Full Name</label>
+            <label className="block text-xs font-medium text-[#262522]/75 mb-1">Full Name *</label>
             <input
               type="text"
               required
+              minLength={2}
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#262522]/75 mb-1">Email</label>
+            <label className="block text-xs font-medium text-[#262522]/75 mb-1">Email *</label>
             <input
               type="email"
               required
@@ -138,35 +171,31 @@ export function CustomerSignupPage() {
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Mobile Phone</label>
             <input
               type="tel"
-              required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#262522]/75 mb-1">City</label>
-            <input
-              type="text"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-[#262522]/75 mb-1">Password</label>
+            <label className="block text-xs font-medium text-[#262522]/75 mb-1">
+              Password * (min 8 characters)
+            </label>
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
           <button
             type="submit"
-            className="w-full py-2.5 bg-[#542B32] text-white text-sm font-semibold rounded-md cursor-pointer"
+            disabled={loading}
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 bg-[#542B32] text-white text-sm font-semibold rounded-md cursor-pointer disabled:opacity-60"
           >
-            Create Account
+            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+            {loading ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
         <p className="text-center text-xs text-[#262522]/70">
@@ -184,47 +213,64 @@ export function CustomerForgotPasswordPage() {
   const { showToast } = useHotelSaaS();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSent(true);
-    showToast(`Password reset instructions sent to ${email}`);
+    setError('');
+    setLoading(true);
+    try {
+      await authApi.forgotPassword(email.trim());
+      setSent(true);
+      showToast(`Password reset request processed for ${email}`);
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to process request.'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="bg-[#F8F5EF] min-h-[75vh] flex items-center justify-center py-14 px-4">
       <div className="w-full max-w-md bg-white border border-[#EAE3D7] rounded-lg p-8 space-y-5">
         <h1 className="font-serif text-3xl text-[#262522]">Forgot Password</h1>
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+            {error}
+          </div>
+        )}
         {sent ? (
           <div className="space-y-4 text-sm text-[#262522]/80">
             <p>
-              We have prepared a simulated reset link for <strong>{email}</strong>.
+              If an active account exists for <strong>{email}</strong>, password reset instructions have been processed.
             </p>
             <Link
               to="/auth/reset-password"
               className="inline-block px-5 py-2.5 bg-[#542B32] text-white text-xs font-semibold rounded-md"
             >
-              Proceed to Reset Password
+              Enter Reset Token
             </Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-xs text-[#262522]/70">
-              Enter your registered email address to reset your password.
+              Enter your registered email address to request a password reset token.
             </p>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="guest@demo.com"
+              placeholder="you@example.com"
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
             <button
               type="submit"
-              className="w-full py-2.5 bg-[#542B32] text-white text-sm font-semibold rounded-md cursor-pointer"
+              disabled={loading}
+              className="w-full py-2.5 bg-[#542B32] text-white text-sm font-semibold rounded-md cursor-pointer disabled:opacity-60"
             >
-              Send Reset Link
+              {loading ? 'Sending...' : 'Send Reset Instructions'}
             </button>
           </form>
         )}
@@ -236,25 +282,61 @@ export function CustomerForgotPasswordPage() {
 export function CustomerResetPasswordPage() {
   const { showToast } = useHotelSaaS();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const [token, setToken] = useState(searchParams.get('token') || '');
   const [pw, setPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    showToast('Password updated. You may now sign in.');
-    navigate('/auth/login');
+    setError('');
+    if (pw !== confirmPw) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await authApi.resetPassword({ token: token.trim(), password: pw });
+      showToast('Password updated. You may now sign in.');
+      navigate('/auth/login');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to reset password.'));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="bg-[#F8F5EF] min-h-[75vh] flex items-center justify-center py-14 px-4">
       <div className="w-full max-w-md bg-white border border-[#EAE3D7] rounded-lg p-8 space-y-5">
         <h1 className="font-serif text-3xl text-[#262522]">Reset Password</h1>
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+            {error}
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[#262522]/75 mb-1">New Password</label>
+            <label className="block text-xs font-medium text-[#262522]/75 mb-1">Reset Token</label>
+            <input
+              type="text"
+              required
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="Paste reset token"
+              className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-[#262522]/75 mb-1">
+              New Password (min 8 chars)
+            </label>
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               value={pw}
               onChange={(e) => setPw(e.target.value)}
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
@@ -265,15 +347,18 @@ export function CustomerResetPasswordPage() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
+              value={confirmPw}
+              onChange={(e) => setConfirmPw(e.target.value)}
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
           <button
             type="submit"
-            className="w-full py-2.5 bg-[#542B32] text-white text-sm font-semibold rounded-md cursor-pointer"
+            disabled={loading}
+            className="w-full py-2.5 bg-[#542B32] text-white text-sm font-semibold rounded-md cursor-pointer disabled:opacity-60"
           >
-            Update Password
+            {loading ? 'Updating...' : 'Update Password'}
           </button>
         </form>
       </div>

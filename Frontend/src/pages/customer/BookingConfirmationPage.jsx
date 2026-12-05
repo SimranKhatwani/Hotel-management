@@ -1,17 +1,40 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2, Printer, Download, Calendar, MapPin, ArrowRight } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { formatINR } from '../../utils/hotelLogic';
+import { customerApi } from '../../services/hotelBackendApi';
+import { mapBooking, mapPayment } from '../../services/mappers';
 
 export default function BookingConfirmationPage() {
   const { bookingId } = useParams();
   const { state, showToast } = useHotelSaaS();
+  const [fetchedBooking, setFetchedBooking] = useState(null);
+  const [fetchedPayment, setFetchedPayment] = useState(null);
 
-  const booking = state.bookings.find((b) => b.id === bookingId);
-  const hotel = booking ? state.hotels.find((h) => h.id === booking.tenantId) : null;
-  const payment = booking ? state.payments.find((p) => p.bookingId === booking.id) : null;
+  const stateBooking = state.bookings.find((b) => b.id === bookingId || b.bookingNumber === bookingId);
+  const booking = stateBooking || fetchedBooking;
+  const hotel = booking ? state.hotels.find((h) => h.id === booking.tenantId) || state.hotels[0] : null;
+  const payment =
+    (booking ? state.payments.find((p) => p.bookingId === booking.id) : null) || fetchedPayment;
+
+  useEffect(() => {
+    if (!stateBooking && bookingId) {
+      Promise.all([
+        customerApi.getBooking(bookingId).catch(() => null),
+        customerApi.getBookingPayments(bookingId).catch(() => null),
+      ]).then(([bRes, pRes]) => {
+        if (bRes?.booking) {
+          const paymentsList = pRes?.payments || [];
+          setFetchedBooking(mapBooking(bRes.booking, { rooms: bRes.rooms || [], payments: paymentsList }));
+          if (paymentsList[0]) {
+            setFetchedPayment(mapPayment(paymentsList[0]));
+          }
+        }
+      });
+    }
+  }, [stateBooking, bookingId]);
 
   if (!booking || !hotel) {
     return (

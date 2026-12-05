@@ -136,9 +136,6 @@ export default function CustomerLayout() {
                 <Link to="/admin/login" onClick={() => setMobileOpen(false)} className="hover:text-[#542B32]">
                   Hotel Admin Console
                 </Link>
-                <Link to="/sa/login" onClick={() => setMobileOpen(false)} className="hover:text-[#542B32]">
-                  Super Admin
-                </Link>
               </div>
             </div>
           </div>
@@ -222,11 +219,6 @@ export default function CustomerLayout() {
                 <li>
                   <Link to="/admin/login" className="hover:text-white font-medium text-[#C4A46A]">
                     Hotel Admin Login
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/sa/login" className="hover:text-white font-medium text-[#C4A46A]">
-                    Platform Control
                   </Link>
                 </li>
                 <li>

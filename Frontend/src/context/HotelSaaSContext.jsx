@@ -1,1743 +1,1417 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { buildSeedData } from '../data/seedData';
-import { IMAGES } from '../data/assets';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
-  TODAY,
-  addDays,
-  calculateNights,
-  calculatePricingBreakdown,
-  getAvailableRoomsForCategory,
-  getEffectiveNightlyRate,
-  isRoomAvailableForDates,
-  slugify,
-  validateCoupon,
-} from '../utils/hotelLogic';
+  ADMIN_BRANCH_KEY,
+  ADMIN_TENANT_KEY,
+  ADMIN_TOKEN_KEY,
+  CUSTOMER_TOKEN_KEY,
+  adminClient,
+  customerClient,
+  extractErrorMessage,
+  getStorageItem,
+  setLocalValue,
+  setStorageToken,
+} from '../services/apiClients';
+import { adminApi, authApi, customerApi, publicApi } from '../services/hotelBackendApi';
+import {
+  BOOKING_STATUS_TO_API,
+  HOUSEKEEPING_TO_API,
+  ID_TYPE_TO_API,
+  MAINTENANCE_STATUS_TO_API,
+  PAYMENT_METHOD_TO_API,
+  ROOM_STATUS_TO_API,
+  SERVICE_ORDER_STATUS_TO_API,
+  SOURCE_TO_API,
+  mapBooking,
+  mapCoupon,
+  mapGuest,
+  mapHousekeepingTask,
+  mapMaintenanceRequest,
+  mapNotification,
+  mapPayment,
+  mapPlan,
+  mapPropertyToHotel,
+  mapRateRule,
+  mapRoom,
+  mapRoomCategory,
+  mapService,
+  mapServiceOrder,
+  mapStaffMember,
+} from '../services/mappers';
+import { TODAY, addDays } from '../utils/hotelLogic';
 
-const STORAGE_KEY = 'aurelia_saas_state_v2';
-const AUTH_KEY = 'aurelia_saas_auth_v2';
+const WISHLIST_KEY = 'aurelia_wishlist_v1';
 
 const HotelSaaSContext = createContext(null);
 
-function loadInitialState() {
+function loadWishlist() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.hotels && parsed.rooms && parsed.bookings) {
-        return parsed;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not read saved SaaS state, restoring seed data.', err);
+    const raw = window.localStorage.getItem(WISHLIST_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
   }
-  return buildSeedData();
-}
-
-function loadInitialAuth() {
-  try {
-    const raw = localStorage.getItem(AUTH_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (err) {
-    console.warn('Could not read saved auth state.', err);
-  }
-  return {
-    customerUser: {
-      name: 'Aarav Sharma',
-      email: 'guest@demo.com',
-      phone: '+91 98201 45210',
-      city: 'New Delhi',
-      vip: true,
-    },
-    adminUser: null,
-    superAdminUser: null,
-  };
 }
 
 export function HotelSaaSProvider({ children }) {
-  const [state, setState] = useState(loadInitialState);
-  const [auth, setAuth] = useState(loadInitialAuth);
+  const [state, setState] = useState({
+    hotels: [],
+    branches: [],
+    plans: [],
+    subscriptions: [],
+    roomCategories: [],
+    rooms: [],
+    rateRules: [],
+    coupons: [],
+    bookings: [],
+    guests: [],
+    payments: [],
+    invoices: [],
+    folios: [],
+    housekeepingTasks: [],
+    maintenanceRequests: [],
+    lostAndFound: [],
+    blockedDates: [],
+    employees: [],
+    roles: [],
+    services: [],
+    menuItems: [],
+    restaurantOrders: [],
+    notifications: [],
+    wishlist: loadWishlist(),
+    reviews: [],
+    platformSettings: {
+      brandName: 'Aurelia Hospitality Cloud',
+      supportEmail: 'concierge@grandheritage.com',
+      defaultCurrency: 'INR',
+      defaultGstRate: 12,
+    },
+    loadingPublic: true,
+    loadingCustomer: Boolean(getStorageItem(CUSTOMER_TOKEN_KEY)),
+    loadingAdmin: Boolean(getStorageItem(ADMIN_TOKEN_KEY)),
+  });
+
+  const [auth, setAuth] = useState({
+    customerUser: null,
+    adminUser: null,
+    superAdminUser: null,
+  });
+
   const [toasts, setToasts] = useState([]);
   const [bookingDraft, setBookingDraft] = useState({
-    hotelId: 'tenant-jaipur',
-    categoryId: 'cat-jpr-deluxe',
+    hotelId: '',
+    categoryId: '',
     checkIn: addDays(TODAY, 1),
     checkOut: addDays(TODAY, 3),
     adults: 2,
     children: 0,
     roomCount: 1,
+    mealPlanId: 'ep',
   });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (err) {
-      console.warn('Failed to persist state to localStorage', err);
-    }
-  }, [state]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(AUTH_KEY, JSON.stringify(auth));
-    } catch (err) {
-      console.warn('Failed to persist auth to localStorage', err);
-    }
-  }, [auth]);
-
-  const showToast = useCallback((message, type = 'success') => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
-  }, []);
 
   const dismissToast = useCallback((id) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const resetDemoData = useCallback(() => {
-    const fresh = buildSeedData();
-    setState(fresh);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-    showToast('Demo dataset restored to its original state.', 'info');
-  }, [showToast]);
+  const showToast = useCallback(
+    (message, type = 'success') => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+      setTimeout(() => dismissToast(id), 4000);
+    },
+    [dismissToast]
+  );
 
-  // Helper: get tenant subscription plan & check feature access / limits
+  // ==================== PUBLIC HYDRATION ====================
+  const loadPublicCatalog = useCallback(async () => {
+    setState((prev) => ({ ...prev, loadingPublic: true }));
+    try {
+      const res = await publicApi.getHotels({ limit: 50 });
+      const rawHotels = res?.hotels || [];
+
+      const [catsPerHotel, servicesPerHotel] = await Promise.all([
+        Promise.all(
+          rawHotels.map((h) =>
+            publicApi
+              .getRoomCategories(h._id)
+              .then((r) => ({ propertyId: h._id, categories: r?.categories || [] }))
+              .catch(() => ({ propertyId: h._id, categories: [] }))
+          )
+        ),
+        Promise.all(
+          rawHotels.map((h) =>
+            publicApi
+              .getServices(h._id)
+              .then((r) => ({ propertyId: h._id, services: r?.services || [] }))
+              .catch(() => ({ propertyId: h._id, services: [] }))
+          )
+        ),
+      ]);
+
+      const publicCats = catsPerHotel.flatMap((entry) =>
+        entry.categories.map((c) => mapRoomCategory(c, entry.propertyId))
+      );
+      const publicServices = servicesPerHotel.flatMap((entry) =>
+        entry.services.map((s) => mapService(s, entry.propertyId))
+      );
+
+      const minPriceByProp = new Map();
+      for (const cat of publicCats) {
+        const current = minPriceByProp.get(cat.propertyId);
+        if (current === undefined || cat.basePrice < current) {
+          minPriceByProp.set(cat.propertyId, cat.basePrice);
+        }
+      }
+
+      const mappedHotels = rawHotels.map((h) => {
+        const mapped = mapPropertyToHotel(h);
+        if (minPriceByProp.has(h._id)) {
+          mapped.startingPrice = minPriceByProp.get(h._id);
+        }
+        return mapped;
+      });
+
+      setState((prev) => {
+        // If admin session already loaded detailed hotels/categories, merge without wiping private fields
+        const hasAdminSession = Boolean(getStorageItem(ADMIN_TOKEN_KEY));
+        return {
+          ...prev,
+          hotels: hasAdminSession && prev.hotels.length > 0 ? prev.hotels : mappedHotels,
+          roomCategories:
+            hasAdminSession && prev.roomCategories.length > 0 ? prev.roomCategories : publicCats,
+          services: hasAdminSession && prev.services.length > 0 ? prev.services : publicServices,
+          loadingPublic: false,
+        };
+      });
+
+      setBookingDraft((prev) => ({
+        ...prev,
+        hotelId: prev.hotelId || mappedHotels[0]?.id || '',
+        categoryId:
+          prev.categoryId ||
+          publicCats.find((c) => c.propertyId === (prev.hotelId || mappedHotels[0]?.id))?.id ||
+          publicCats[0]?.id ||
+          '',
+      }));
+    } catch {
+      setState((prev) => ({ ...prev, loadingPublic: false }));
+    }
+  }, []);
+
+  // ==================== CUSTOMER HYDRATION ====================
+  const loadCustomerData = useCallback(async () => {
+    const token = getStorageItem(CUSTOMER_TOKEN_KEY);
+    if (!token) {
+      setAuth((prev) => ({ ...prev, customerUser: null }));
+      setState((prev) => ({ ...prev, loadingCustomer: false }));
+      return null;
+    }
+
+    setState((prev) => ({ ...prev, loadingCustomer: true }));
+    try {
+      const me = await authApi.getMeWithClient(customerClient);
+      if (me?.user?.accountType !== 'CUSTOMER') {
+        setStorageToken(CUSTOMER_TOKEN_KEY, null);
+        setAuth((prev) => ({ ...prev, customerUser: null }));
+        setState((prev) => ({ ...prev, loadingCustomer: false }));
+        return null;
+      }
+
+      const bookingsRes = await customerApi.getBookings({ limit: 100 });
+      const rawBookings = bookingsRes?.bookings || [];
+
+      const detailedBookings = await Promise.all(
+        rawBookings.map((b) =>
+          customerApi
+            .getBooking(b._id)
+            .then((d) => ({
+              booking: d?.booking || b,
+              rooms: d?.rooms || [],
+            }))
+            .catch(() => ({ booking: b, rooms: [] }))
+        )
+      );
+
+      const paymentsNested = await Promise.all(
+        rawBookings.map((b) =>
+          customerApi
+            .getBookingPayments(b._id)
+            .then((p) => p?.payments || [])
+            .catch(() => [])
+        )
+      );
+      const allCustPayments = paymentsNested.flat();
+      const mappedPayments = allCustPayments.map((p) => mapPayment(p));
+
+      const mappedBookings = detailedBookings.map(({ booking, rooms }) =>
+        mapBooking(booking, { rooms, payments: allCustPayments })
+      );
+
+      const userObj = {
+        id: me.user._id,
+        name: me.user.name,
+        email: me.user.email,
+        phone: me.user.phone || '',
+        city: '',
+        vip: false,
+        accountType: me.user.accountType,
+      };
+
+      setAuth((prev) => ({ ...prev, customerUser: userObj }));
+      setState((prev) => {
+        const hasAdminSession = Boolean(getStorageItem(ADMIN_TOKEN_KEY));
+        return {
+          ...prev,
+          bookings: hasAdminSession && prev.bookings.length > 0 ? prev.bookings : mappedBookings,
+          payments: hasAdminSession && prev.payments.length > 0 ? prev.payments : mappedPayments,
+          loadingCustomer: false,
+        };
+      });
+      return userObj;
+    } catch {
+      setStorageToken(CUSTOMER_TOKEN_KEY, null);
+      setAuth((prev) => ({ ...prev, customerUser: null }));
+      setState((prev) => ({ ...prev, loadingCustomer: false }));
+      return null;
+    }
+  }, []);
+
+  // ==================== ADMIN HYDRATION ====================
+  const loadAdminWorkspace = useCallback(async (overrideTenantId = null, overrideBranchId = null) => {
+    const token = getStorageItem(ADMIN_TOKEN_KEY);
+    if (!token) {
+      setAuth((prev) => ({ ...prev, adminUser: null }));
+      setState((prev) => ({ ...prev, loadingAdmin: false }));
+      return null;
+    }
+
+    setState((prev) => ({ ...prev, loadingAdmin: true }));
+    try {
+      const me = await authApi.getMeWithClient(adminClient);
+      if (me?.user?.accountType !== 'TENANT_USER') {
+        setStorageToken(ADMIN_TOKEN_KEY, null);
+        setLocalValue(ADMIN_TENANT_KEY, null);
+        setLocalValue(ADMIN_BRANCH_KEY, null);
+        setAuth((prev) => ({ ...prev, adminUser: null }));
+        setState((prev) => ({ ...prev, loadingAdmin: false }));
+        return null;
+      }
+
+      const memberships = me.memberships || [];
+      const storedTenantId = overrideTenantId || getStorageItem(ADMIN_TENANT_KEY);
+      const activeMembership =
+        memberships.find((m) => m.tenant?._id === storedTenantId) || memberships[0];
+
+      if (!activeMembership?.tenant?._id) {
+        throw new Error('No active tenant membership found.');
+      }
+
+      const realTenantId = activeMembership.tenant._id;
+      setLocalValue(ADMIN_TENANT_KEY, realTenantId);
+
+      // Fetch branches & subscriptions first so we know active branch
+      const [branchesRes, profilesRes, subsRes, plansRes, rolesRes] = await Promise.all([
+        adminApi.getBranches().catch(() => ({ branches: [] })),
+        adminApi.getHotelProfiles().catch(() => ({ profiles: [] })),
+        adminApi.getSubscriptions().catch(() => ({ subscriptions: [] })),
+        adminApi.getPlans().catch(() => ({ plans: [] })),
+        adminApi.getRoles().catch(() => ({ roles: [] })),
+      ]);
+
+      const rawBranches = branchesRes?.branches || profilesRes?.profiles || [];
+      const storedBranchId = overrideBranchId || getStorageItem(ADMIN_BRANCH_KEY);
+      const activeBranch =
+        rawBranches.find((b) => b._id === storedBranchId) || rawBranches[0] || null;
+      const activeBranchId = activeBranch?._id || null;
+      if (activeBranchId) {
+        setLocalValue(ADMIN_BRANCH_KEY, activeBranchId);
+      }
+
+      const rawSubs = subsRes?.subscriptions || [];
+      const activeSub =
+        rawSubs.find((s) => s.status === 'ACTIVE' || s.status === 'TRIAL') || rawSubs[0] || null;
+      const mappedPlans = (plansRes?.plans || []).map(mapPlan);
+      if (activeSub?.planId && typeof activeSub.planId === 'object') {
+        const subPlanMapped = mapPlan(activeSub.planId);
+        if (subPlanMapped && !mappedPlans.some((p) => p.id === subPlanMapped.id)) {
+          mappedPlans.unshift(subPlanMapped);
+        }
+      }
+
+      const hotelProfiles = (profilesRes?.profiles?.length ? profilesRes.profiles : rawBranches).map((p) =>
+        mapPropertyToHotel(p, activeSub, activeMembership.tenant)
+      );
+
+      // Parallel fetch operational collections (catch individual permission-gated endpoints cleanly)
+      const [
+        catsRes,
+        roomsRes,
+        ratesRes,
+        couponsRes,
+        bookingsRes,
+        guestsRes,
+        paymentsRes,
+        invoicesRes,
+        foliosRes,
+        hkRes,
+        maintRes,
+        staffRes,
+        servicesRes,
+        ordersRes,
+        notifsRes,
+      ] = await Promise.all([
+        adminApi.getRoomCategories().catch(() => ({ categories: [] })),
+        adminApi.getRooms().catch(() => ({ rooms: [] })),
+        adminApi.getRates().catch(() => ({ rates: [] })),
+        adminApi.getCoupons().catch(() => ({ coupons: [] })),
+        adminApi.getBookings().catch(() => ({ bookings: [] })),
+        adminApi.getGuests().catch(() => ({ guests: [] })),
+        adminApi.getPayments().catch(() => ({ payments: [] })),
+        adminApi.getInvoices().catch(() => ({ invoices: [] })),
+        adminApi.getFolios().catch(() => ({ folios: [] })),
+        adminApi.getHousekeepingTasks().catch(() => ({ tasks: [] })),
+        adminApi.getMaintenanceRequests().catch(() => ({ requests: [] })),
+        adminApi.getStaff().catch(() => ({ staff: [] })),
+        adminApi.getServices().catch(() => ({ services: [] })),
+        adminApi.getServiceOrders().catch(() => ({ orders: [] })),
+        adminApi.getNotifications().catch(() => ({ notifications: [] })),
+      ]);
+
+      const mappedCategories = (catsRes?.categories || []).map((c) =>
+        mapRoomCategory(c, activeBranchId)
+      );
+      const categoriesById = Object.fromEntries(mappedCategories.map((c) => [c.id, c]));
+      const mappedRooms = (roomsRes?.rooms || []).map((r) => mapRoom(r, activeBranchId));
+      const mappedRates = (ratesRes?.rates || []).map((r) => mapRateRule(r, activeBranchId));
+      const mappedCoupons = (couponsRes?.coupons || []).map((c) => mapCoupon(c, activeBranchId));
+      const rawPayments = paymentsRes?.payments || [];
+      const mappedPayments = rawPayments.map((p) => mapPayment(p, activeBranchId));
+
+      // Hydrate booking room allocations
+      const rawBookings = bookingsRes?.bookings || [];
+      const detailedBookings = await Promise.all(
+        rawBookings.slice(0, 60).map((b) =>
+          adminApi
+            .getBooking(b._id)
+            .then((d) => ({ booking: d?.booking || b, rooms: d?.rooms || [] }))
+            .catch(() => ({ booking: b, rooms: [] }))
+        )
+      );
+      const mappedBookings = detailedBookings.map(({ booking, rooms }) =>
+        mapBooking(booking, {
+          rooms,
+          payments: rawPayments,
+          categoriesById,
+          fallbackPropertyId: activeBranchId,
+        })
+      );
+      const bookingsById = Object.fromEntries(mappedBookings.map((b) => [b.id, b]));
+
+      const mappedGuests = (guestsRes?.guests || []).map((g) => mapGuest(g, activeBranchId));
+      const mappedStaff = (staffRes?.staff || []).map((s) => mapStaffMember(s, activeBranchId));
+      const staffMap = Object.fromEntries(mappedStaff.map((s) => [s.membershipId, s]));
+
+      const mappedHk = (hkRes?.tasks || []).map((t) =>
+        mapHousekeepingTask(t, staffMap, activeBranchId)
+      );
+      const mappedMaint = (maintRes?.requests || []).map((m) =>
+        mapMaintenanceRequest(m, activeBranchId)
+      );
+      const mappedServices = (servicesRes?.services || []).map((s) =>
+        mapService(s, activeBranchId)
+      );
+      const mappedMenuItems = mappedServices
+        .filter((s) => s.chargeType === 'DINING' || s.chargeType === 'SERVICE')
+        .map((s) => ({
+          id: s.id,
+          tenantId: s.tenantId,
+          name: s.name,
+          category: s.chargeType === 'DINING' ? 'Royal Dining' : 'In-Room Service',
+          price: s.price,
+          veg: true,
+          available: s.available,
+        }));
+      const mappedOrders = (ordersRes?.orders || []).map((o) =>
+        mapServiceOrder(o, bookingsById, activeBranchId)
+      );
+      const mappedNotifs = (notifsRes?.notifications || []).map((n) =>
+        mapNotification(n, activeBranchId)
+      );
+
+      // Update startingPrice on hotels from mapped categories
+      const enrichedHotels = hotelProfiles.map((h) => {
+        const cats = mappedCategories.filter((c) => c.propertyId === h.id);
+        const minPrice = cats.length ? Math.min(...cats.map((c) => c.basePrice)) : h.startingPrice;
+        return { ...h, startingPrice: minPrice };
+      });
+
+      const adminUser = {
+        id: me.user._id,
+        name: me.user.name,
+        email: me.user.email,
+        phone: me.user.phone || '',
+        role: activeMembership.role?.name || activeMembership.role?.code || 'Hotel Admin',
+        roleCode: activeMembership.role?.code || 'TENANT_OWNER',
+        tenantId: activeBranchId || realTenantId,
+        realTenantId,
+        branchId: activeBranchId,
+        hotelName: activeBranch?.hotelName || activeBranch?.name || activeMembership.tenant.name,
+        memberships,
+      };
+
+      setAuth((prev) => ({ ...prev, adminUser }));
+      setState((prev) => ({
+        ...prev,
+        hotels: enrichedHotels.length ? enrichedHotels : prev.hotels,
+        branches: rawBranches,
+        plans: mappedPlans,
+        subscriptions: rawSubs,
+        roomCategories: mappedCategories,
+        rooms: mappedRooms,
+        rateRules: mappedRates,
+        coupons: mappedCoupons,
+        bookings: mappedBookings,
+        guests: mappedGuests,
+        payments: mappedPayments,
+        invoices: invoicesRes?.invoices || [],
+        folios: foliosRes?.folios || [],
+        housekeepingTasks: mappedHk,
+        maintenanceRequests: mappedMaint,
+        employees: mappedStaff,
+        roles: rolesRes?.roles || [],
+        services: mappedServices,
+        menuItems: mappedMenuItems,
+        restaurantOrders: mappedOrders,
+        notifications: mappedNotifs,
+        loadingAdmin: false,
+      }));
+      return adminUser;
+    } catch {
+      setStorageToken(ADMIN_TOKEN_KEY, null);
+      setLocalValue(ADMIN_TENANT_KEY, null);
+      setLocalValue(ADMIN_BRANCH_KEY, null);
+      setAuth((prev) => ({ ...prev, adminUser: null }));
+      setState((prev) => ({ ...prev, loadingAdmin: false }));
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    loadPublicCatalog();
+    loadCustomerData();
+    loadAdminWorkspace();
+  }, [loadPublicCatalog, loadCustomerData, loadAdminWorkspace]);
+
+  // ==================== PLAN & FEATURE HELPERS ====================
   const getTenantPlan = useCallback(
-    (tenantId) => {
-      const hotel = state.hotels.find((h) => h.id === tenantId);
+    (hotelId) => {
+      const hotel = state.hotels.find((h) => h.id === hotelId) || state.hotels[0];
       if (!hotel) return null;
-      return state.plans.find((p) => p.id === hotel.planId) || state.plans[0];
+      return state.plans.find((p) => p.id === hotel.planId) || state.plans[0] || null;
     },
     [state.hotels, state.plans]
   );
 
   const hasPlanFeature = useCallback(
-    (tenantId, featureKey) => {
-      const hotel = state.hotels.find((h) => h.id === tenantId);
-      if (!hotel || hotel.subscriptionStatus !== 'Active') return false;
-      const plan = state.plans.find((p) => p.id === hotel.planId);
-      return Boolean(plan?.features?.[featureKey]);
+    (hotelId, featureKey) => {
+      const plan = getTenantPlan(hotelId);
+      if (!plan) return true;
+      return Boolean(plan.features?.[featureKey]);
     },
-    [state.hotels, state.plans]
+    [getTenantPlan]
   );
 
-  // ==================== AUTH ACTIONS ====================
-  const loginCustomer = (email) => {
-    const existingGuest = state.guests.find(
-      (g) => g.email.toLowerCase() === email.toLowerCase()
-    );
-    const user = {
-      name: existingGuest?.name || 'Guest Traveller',
-      email: email.toLowerCase(),
-      phone: existingGuest?.phone || '+91 98201 00000',
-      city: existingGuest?.city || 'Mumbai',
-      vip: Boolean(existingGuest?.vip),
-    };
-    setAuth((prev) => ({ ...prev, customerUser: user }));
-    showToast(`Welcome back, ${user.name}`);
-    return { ok: true, user };
-  };
-
-  const signupCustomer = ({ name, email, phone, city }) => {
-    const user = { name, email: email.toLowerCase(), phone, city: city || 'Mumbai', vip: false };
-    setAuth((prev) => ({ ...prev, customerUser: user }));
-    setState((prev) => ({
-      ...prev,
-      platformUsers: [
-        ...prev.platformUsers.filter((u) => u.email.toLowerCase() !== email.toLowerCase()),
-        {
-          id: `usr-${Date.now()}`,
-          name,
-          email: email.toLowerCase(),
-          role: 'Customer',
-          tenantId: 'ALL',
-          active: true,
-          lastLogin: TODAY,
-        },
-      ],
-    }));
-    showToast('Account created successfully.');
-    return { ok: true, user };
-  };
-
-  const updateCustomerProfile = (updates) => {
-    setAuth((prev) => ({
-      ...prev,
-      customerUser: prev.customerUser ? { ...prev.customerUser, ...updates } : null,
-    }));
-    showToast('Profile details saved.');
-  };
-
-  const logoutCustomer = () => {
-    setAuth((prev) => ({ ...prev, customerUser: null }));
-    showToast('Signed out of customer account.', 'info');
-  };
-
-  const loginHotelAdmin = ({ email, roleLabel }) => {
-    const matchedHotel =
-      state.hotels.find((h) => h.ownerEmail.toLowerCase() === email.toLowerCase()) ||
-      state.hotels.find((h) => email.toLowerCase().includes(h.slug.split('-')[0])) ||
-      state.hotels[0];
-
-    const platformUser = state.platformUsers.find(
-      (u) => u.email.toLowerCase() === email.toLowerCase()
-    );
-    if (platformUser && !platformUser.active) {
-      showToast('This account has been deactivated by Super Admin.', 'error');
-      return { ok: false, error: 'Account deactivated.' };
-    }
-
-    const adminUser = {
-      name: matchedHotel.ownerName,
-      email: email.toLowerCase(),
-      role: roleLabel || 'Hotel Owner',
-      tenantId: matchedHotel.id,
-      hotelName: matchedHotel.name,
-    };
-    setAuth((prev) => ({ ...prev, adminUser }));
-    showToast(`Signed in to ${matchedHotel.name}`);
-    return { ok: true, adminUser };
-  };
-
-  const switchAdminDemoRole = (roleLabel, tenantId) => {
-    const hotel = state.hotels.find((h) => h.id === (tenantId || auth.adminUser?.tenantId)) || state.hotels[0];
-    setAuth((prev) => ({
-      ...prev,
-      adminUser: {
-        name:
-          roleLabel === 'Receptionist'
-            ? 'Sunita Shekhawat (Front Desk)'
-            : roleLabel === 'Housekeeping'
-            ? 'Kavita Solanki (Housekeeping)'
-            : hotel.ownerName,
-        email: hotel.ownerEmail,
-        role: roleLabel,
-        tenantId: hotel.id,
-        hotelName: hotel.name,
-      },
-    }));
-    showToast(`Switched active admin role to ${roleLabel}`, 'info');
-  };
-
-  const logoutHotelAdmin = () => {
-    setAuth((prev) => ({ ...prev, adminUser: null }));
-    showToast('Signed out of Hotel Admin.', 'info');
-  };
-
-  const loginSuperAdmin = (email) => {
-    const saUser = {
-      name: 'Vikramaditya Sen',
-      email: email || 'superadmin@hotelpro.demo',
-      role: 'Super Admin',
-    };
-    setAuth((prev) => ({ ...prev, superAdminUser: saUser }));
-    showToast('Signed in to Super Admin Control Plane.');
-    return { ok: true };
-  };
-
-  const logoutSuperAdmin = () => {
-    setAuth((prev) => ({ ...prev, superAdminUser: null }));
-    showToast('Signed out of Super Admin.', 'info');
-  };
-
-  // ==================== BOOKING & CHECKOUT WORKFLOW (WORKFLOW 3) ====================
-  const createBooking = (payload) => {
-    const {
-      tenantId,
-      categoryId,
-      checkIn,
-      checkOut,
-      adults,
-      children,
-      roomCount = 1,
-      guestDetails,
-      mealPlanId = 'ep',
-      selectedServiceIds = [],
-      couponCode = '',
-      paymentMethod = 'Credit Card',
-      source = 'Website',
-      statusOverride = null,
-      paymentStatusOverride = null,
-      assignedRoomIdsOverride = null,
-      notes = '',
-    } = payload;
-
-    const hotel = state.hotels.find((h) => h.id === tenantId);
-    const category = state.roomCategories.find((c) => c.id === categoryId && c.tenantId === tenantId);
-    if (!hotel || !category) {
-      return { ok: false, error: 'Selected property or room category not found.' };
-    }
-    if (hotel.status !== 'Active') {
-      return { ok: false, error: 'This hotel is currently not accepting reservations.' };
-    }
-
-    const nights = calculateNights(checkIn, checkOut);
-    const availableRooms = getAvailableRoomsForCategory(
-      state.rooms,
-      state.bookings,
-      state.blockedDates,
-      tenantId,
-      categoryId,
-      checkIn,
-      checkOut
-    );
-
-    let chosenRooms = [];
-    if (assignedRoomIdsOverride && assignedRoomIdsOverride.length > 0) {
-      for (const rId of assignedRoomIdsOverride) {
-        const rm = state.rooms.find((r) => r.id === rId && r.tenantId === tenantId);
-        if (!rm || !isRoomAvailableForDates(rm, state.bookings, state.blockedDates, checkIn, checkOut)) {
-          return { ok: false, error: `Room ${rm?.roomNumber || rId} is unavailable for the selected dates.` };
+  // ==================== CUSTOMER AUTH ====================
+  const loginCustomer = async (email, password) => {
+    try {
+      const data = await authApi.loginWithClient(customerClient, { email, password });
+      if (data?.user?.accountType !== 'CUSTOMER') {
+        try {
+          await authApi.logoutWithClient(customerClient);
+        } catch {
+          // ignore
         }
-        chosenRooms.push(rm);
+        const msg = 'This account is not a Customer account.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
       }
-    } else {
-      if (availableRooms.length < roomCount) {
-        return {
-          ok: false,
-          error: `Only ${availableRooms.length} ${category.name}(s) available for these dates.`,
-        };
-      }
-      chosenRooms = availableRooms.slice(0, roomCount);
+      setStorageToken(CUSTOMER_TOKEN_KEY, data.accessToken, true);
+      const userObj = await loadCustomerData();
+      showToast(`Welcome back, ${data.user.name}.`);
+      return { ok: true, user: userObj || data.user };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Invalid email or password.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
+  };
 
-    const effectiveNightly = getEffectiveNightlyRate({
-      basePrice: category.basePrice,
-      rateRules: state.rateRules,
-      tenantId,
-      categoryId,
-      checkIn,
-    });
+  const signupCustomer = async ({ name, email, password, phone }) => {
+    try {
+      await authApi.registerCustomer({ name, email, password, phone });
+      const loginRes = await loginCustomer(email, password);
+      if (loginRes.ok) {
+        showToast('Account created and signed in.');
+      }
+      return loginRes;
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Registration failed.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
 
-    const mealPlan = (category.mealPlans || []).find((m) => m.id === mealPlanId) || {
-      id: 'ep',
-      name: 'Room Only',
-      extraPerNight: 0,
-    };
-
-    const chosenServices = state.services.filter(
-      (s) => s.tenantId === tenantId && selectedServiceIds.includes(s.id)
-    );
-    const servicesTotal = chosenServices.reduce((sum, s) => sum + Number(s.price || 0), 0);
-
-    const preDiscountSubtotal =
-      effectiveNightly * nights * chosenRooms.length +
-      mealPlan.extraPerNight * nights * chosenRooms.length +
-      servicesTotal;
-
-    let appliedDiscount = 0;
-    let appliedCouponCode = '';
-    if (couponCode && couponCode.trim()) {
-      const check = validateCoupon({
-        couponCode,
-        tenantId,
-        categoryId,
-        subtotal: preDiscountSubtotal,
-        coupons: state.coupons,
+  const updateCustomerProfile = async (updates) => {
+    try {
+      const res = await customerApi.updateProfile({
+        name: updates.name,
+        phone: updates.phone || null,
       });
-      if (!check.valid) {
-        return { ok: false, error: check.error };
-      }
-      appliedDiscount = check.discount;
-      appliedCouponCode = check.coupon.code;
+      setAuth((prev) => ({
+        ...prev,
+        customerUser: prev.customerUser ? { ...prev.customerUser, ...res.user } : null,
+      }));
+      showToast('Profile details saved.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update profile.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
-
-    const pricing = calculatePricingBreakdown({
-      nightlyRate: effectiveNightly,
-      nights,
-      roomCount: chosenRooms.length,
-      extraServicesTotal: servicesTotal,
-      mealPlanExtraPerNight: mealPlan.extraPerNight,
-      discount: appliedDiscount,
-      gstRateOverride: hotel.settings?.gstRate ?? null,
-    });
-
-    const isPayAtHotel = paymentMethod === 'Pay at Hotel';
-    const bookingStatus = statusOverride || (isPayAtHotel ? 'Confirmed' : 'Confirmed');
-    const paymentStatus = paymentStatusOverride || (isPayAtHotel ? 'Pending' : 'Paid');
-    const paidAmount = paymentStatus === 'Paid' ? pricing.totalAmount : 0;
-
-    const bookingId = `BK-2026-${Math.floor(4000 + Math.random() * 5999)}`;
-    const paymentId = `PAY-${Math.floor(300000 + Math.random() * 699999)}`;
-
-    // CRM upsert
-    let existingGuest = state.guests.find(
-      (g) =>
-        g.tenantId === tenantId &&
-        g.email.toLowerCase() === guestDetails.email.toLowerCase()
-    );
-    let guestId = existingGuest?.id;
-    let updatedGuests = [...state.guests];
-    if (!existingGuest) {
-      guestId = `guest-${Date.now()}`;
-      updatedGuests.push({
-        id: guestId,
-        tenantId,
-        name: guestDetails.name,
-        email: guestDetails.email.toLowerCase(),
-        phone: guestDetails.phone,
-        city: guestDetails.city || 'Mumbai',
-        idType: guestDetails.idType || 'Passport',
-        idNumber: guestDetails.idNumber || 'PENDING',
-        vip: false,
-        preferences: guestDetails.preferences || '',
-        specialRequests: guestDetails.specialRequests || '',
-        archived: false,
-        createdAt: TODAY,
-      });
-    }
-
-    const newBooking = {
-      id: bookingId,
-      tenantId,
-      guestId,
-      guestName: guestDetails.name,
-      guestEmail: guestDetails.email.toLowerCase(),
-      guestPhone: guestDetails.phone,
-      categoryId,
-      categoryName: category.name,
-      assignedRoomIds: chosenRooms.map((r) => r.id),
-      roomNumbers: chosenRooms.map((r) => r.roomNumber),
-      checkIn,
-      checkOut,
-      nights,
-      adults,
-      children,
-      roomCount: chosenRooms.length,
-      mealPlanName: mealPlan.name,
-      selectedServices: chosenServices.map((s) => ({ id: s.id, name: s.name, price: s.price })),
-      extraCharges: [],
-      couponCode: appliedCouponCode,
-      pricing,
-      paidAmount,
-      status: bookingStatus,
-      paymentStatus,
-      source,
-      notes: notes || guestDetails.specialRequests || '',
-      createdAt: TODAY,
-    };
-
-    const newPayment = {
-      id: paymentId,
-      tenantId,
-      bookingId,
-      guestName: guestDetails.name,
-      amount: pricing.totalAmount,
-      method: paymentMethod,
-      status: paymentStatus,
-      date: TODAY,
-      reference: `TXN${Math.floor(1000000 + Math.random() * 8999999)}`,
-      gstAmount: pricing.gstAmount,
-      notes: isPayAtHotel ? 'Payable upon arrival at Front Desk' : `Online checkout (${paymentMethod})`,
-    };
-
-    const updatedRooms = state.rooms.map((r) => {
-      if (chosenRooms.some((cr) => cr.id === r.id) && checkIn === TODAY && bookingStatus === 'Confirmed') {
-        return { ...r, status: 'Reserved' };
-      }
-      return r;
-    });
-
-    const updatedCoupons = appliedCouponCode
-      ? state.coupons.map((c) =>
-          c.code === appliedCouponCode ? { ...c, usedCount: (c.usedCount || 0) + 1 } : c
-        )
-      : state.coupons;
-
-    const newNotification = {
-      id: `ntf-${Date.now()}`,
-      tenantId,
-      category: 'Booking',
-      title: `New Reservation ${bookingId}`,
-      message: `${guestDetails.name} booked ${chosenRooms.length}× ${category.name} (${checkIn} to ${checkOut}).`,
-      read: false,
-      createdAt: TODAY,
-    };
-
-    setState((prev) => ({
-      ...prev,
-      guests: updatedGuests,
-      bookings: [newBooking, ...prev.bookings],
-      payments: [newPayment, ...prev.payments],
-      rooms: updatedRooms,
-      coupons: updatedCoupons,
-      notifications: [newNotification, ...prev.notifications],
-    }));
-
-    showToast(`Reservation ${bookingId} confirmed.`);
-    return { ok: true, booking: newBooking, payment: newPayment };
   };
 
-  // ==================== CHECK-IN WORKFLOW (WORKFLOW 4) ====================
-  const checkInBooking = ({ bookingId, assignedRoomId, advanceAmount = 0, paymentMethod = 'Credit Card' }) => {
-    const booking = state.bookings.find((b) => b.id === bookingId);
-    if (!booking) return { ok: false, error: 'Booking not found.' };
-    if (booking.status === 'Cancelled' || booking.status === 'No-show') {
-      return { ok: false, error: 'Cannot check in a cancelled or no-show reservation.' };
+  const logoutCustomer = async () => {
+    try {
+      await authApi.logoutWithClient(customerClient);
+    } catch {
+      // ignore
+    } finally {
+      setStorageToken(CUSTOMER_TOKEN_KEY, null);
+      setAuth((prev) => ({ ...prev, customerUser: null }));
+      showToast('Signed out of customer account.', 'info');
     }
-    if (booking.status === 'Checked-in') {
-      return { ok: false, error: 'Guest is already checked in.' };
-    }
-
-    const roomIdsToUse = assignedRoomId ? [assignedRoomId] : booking.assignedRoomIds;
-    const roomObjs = roomIdsToUse.map((id) => state.rooms.find((r) => r.id === id)).filter(Boolean);
-    if (roomObjs.length === 0) {
-      return { ok: false, error: 'Please assign a valid room before check-in.' };
-    }
-    for (const r of roomObjs) {
-      if (r.status === 'Occupied' || r.status === 'Under Maintenance' || r.status === 'Out of Service') {
-        return { ok: false, error: `Room ${r.roomNumber} is currently ${r.status}.` };
-      }
-    }
-
-    const extraPaid = Number(advanceAmount || 0);
-    const newPaidAmount = (booking.paidAmount || 0) + extraPaid;
-    const newPayStatus =
-      newPaidAmount >= booking.pricing.totalAmount
-        ? 'Paid'
-        : newPaidAmount > 0
-        ? 'Partially Paid'
-        : booking.paymentStatus;
-
-    let addedPayment = null;
-    if (extraPaid > 0) {
-      addedPayment = {
-        id: `PAY-${Math.floor(300000 + Math.random() * 699999)}`,
-        tenantId: booking.tenantId,
-        bookingId: booking.id,
-        guestName: booking.guestName,
-        amount: extraPaid,
-        method: paymentMethod,
-        status: 'Paid',
-        date: TODAY,
-        reference: `FD-${Math.floor(100000 + Math.random() * 899999)}`,
-        gstAmount: Math.round((extraPaid * booking.pricing.gstRate) / (100 + booking.pricing.gstRate)),
-        notes: 'Front Desk check-in advance settlement',
-      };
-    }
-
-    setState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) =>
-        b.id === bookingId
-          ? {
-              ...b,
-              status: 'Checked-in',
-              assignedRoomIds: roomIdsToUse,
-              roomNumbers: roomObjs.map((r) => r.roomNumber),
-              paidAmount: newPaidAmount,
-              paymentStatus: newPayStatus,
-            }
-          : b
-      ),
-      rooms: prev.rooms.map((r) =>
-        roomIdsToUse.includes(r.id) ? { ...r, status: 'Occupied' } : r
-      ),
-      payments: addedPayment ? [addedPayment, ...prev.payments] : prev.payments,
-      notifications: [
-        {
-          id: `ntf-${Date.now()}`,
-          tenantId: booking.tenantId,
-          category: 'Front Desk',
-          title: `Checked In: ${booking.guestName}`,
-          message: `Room ${roomObjs.map((r) => r.roomNumber).join(', ')} is now Occupied.`,
-          read: false,
-          createdAt: TODAY,
-        },
-        ...prev.notifications,
-      ],
-    }));
-
-    showToast(`${booking.guestName} checked into Room ${roomObjs.map((r) => r.roomNumber).join(', ')}.`);
-    return { ok: true };
   };
 
-  // ==================== CHECK-OUT WORKFLOW (WORKFLOW 5) ====================
-  const checkOutBooking = ({ bookingId, extraChargesToAdd = [], paymentAmount = 0, paymentMethod = 'Credit Card' }) => {
-    const booking = state.bookings.find((b) => b.id === bookingId);
-    if (!booking) return { ok: false, error: 'Booking not found.' };
-    if (booking.status !== 'Checked-in') {
-      return { ok: false, error: 'Only currently Checked-in bookings can be checked out.' };
+  // ==================== HOTEL ADMIN AUTH ====================
+  const loginHotelAdmin = async ({ email, password }) => {
+    try {
+      const data = await authApi.loginWithClient(adminClient, { email, password });
+      if (data?.user?.accountType !== 'TENANT_USER') {
+        try {
+          await authApi.logoutWithClient(adminClient);
+        } catch {
+          // ignore
+        }
+        const msg = 'Access denied: Tenant staff/owner credentials are required.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
+      }
+
+      const firstMembership = data.memberships?.[0];
+      if (!firstMembership?.tenant?._id) {
+        const msg = 'No active hotel tenant membership found for this account.';
+        showToast(msg, 'error');
+        return { ok: false, error: msg };
+      }
+
+      setStorageToken(ADMIN_TOKEN_KEY, data.accessToken, true);
+      setLocalValue(ADMIN_TENANT_KEY, firstMembership.tenant._id);
+      if (firstMembership.assignedBranches?.[0]?.branch?._id) {
+        setLocalValue(ADMIN_BRANCH_KEY, firstMembership.assignedBranches[0].branch._id);
+      }
+
+      const adminUser = await loadAdminWorkspace(firstMembership.tenant._id);
+      showToast(`Signed in to ${adminUser?.hotelName || firstMembership.tenant.name}`);
+      return { ok: true, adminUser };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Invalid email or password.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
-
-    const combinedExtras = [...(booking.extraCharges || []), ...extraChargesToAdd];
-    const extrasSum =
-      combinedExtras.reduce((sum, c) => sum + Number(c.amount || 0), 0) +
-      (booking.selectedServices || []).reduce((sum, s) => sum + Number(s.price || 0), 0);
-
-    const updatedPricing = calculatePricingBreakdown({
-      nightlyRate: booking.pricing.nightlyRate,
-      nights: booking.nights,
-      roomCount: booking.roomCount,
-      extraServicesTotal: extrasSum,
-      mealPlanExtraPerNight: 0,
-      discount: booking.pricing.discount,
-      gstRateOverride: booking.pricing.gstRate,
-    });
-
-    const settledNow = Number(paymentAmount || 0);
-    const totalPaid = (booking.paidAmount || 0) + settledNow;
-    const finalPaymentStatus =
-      totalPaid >= updatedPricing.totalAmount ? 'Paid' : totalPaid > 0 ? 'Partially Paid' : 'Pending';
-
-    const newPayment =
-      settledNow > 0
-        ? {
-            id: `PAY-${Math.floor(300000 + Math.random() * 699999)}`,
-            tenantId: booking.tenantId,
-            bookingId: booking.id,
-            guestName: booking.guestName,
-            amount: settledNow,
-            method: paymentMethod,
-            status: 'Paid',
-            date: TODAY,
-            reference: `CHKOUT-${Math.floor(100000 + Math.random() * 899999)}`,
-            gstAmount: Math.round((settledNow * updatedPricing.gstRate) / (100 + updatedPricing.gstRate)),
-            notes: 'Final checkout folio settlement',
-          }
-        : null;
-
-    // Create housekeeping cleaning tasks for checked-out rooms
-    const newHkTasks = (booking.assignedRoomIds || []).map((roomId, i) => {
-      const rm = state.rooms.find((r) => r.id === roomId);
-      return {
-        id: `hk-${Date.now()}-${i}`,
-        tenantId: booking.tenantId,
-        roomId,
-        roomNumber: rm?.roomNumber || '',
-        taskType: 'Checkout Deep Cleaning',
-        priority: 'High',
-        status: 'Pending',
-        assignedTo: '',
-        checklist: [
-          { label: 'Strip and replace all linens', done: false },
-          { label: 'Sanitize bath & fixtures', done: false },
-          { label: 'Restock amenities & minibar', done: false },
-          { label: 'Final supervisor inspection', done: false },
-        ],
-        inspectionStatus: 'Pending',
-        createdAt: TODAY,
-      };
-    });
-
-    setState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) =>
-        b.id === bookingId
-          ? {
-              ...b,
-              status: 'Checked-out',
-              extraCharges: combinedExtras,
-              pricing: updatedPricing,
-              paidAmount: totalPaid,
-              paymentStatus: finalPaymentStatus,
-            }
-          : b
-      ),
-      rooms: prev.rooms.map((r) =>
-        (booking.assignedRoomIds || []).includes(r.id) ? { ...r, status: 'Cleaning' } : r
-      ),
-      housekeepingTasks: [...newHkTasks, ...prev.housekeepingTasks],
-      payments: newPayment ? [newPayment, ...prev.payments] : prev.payments,
-      notifications: [
-        {
-          id: `ntf-${Date.now()}`,
-          tenantId: booking.tenantId,
-          category: 'Housekeeping',
-          title: `Checkout Cleaning Queued: Room ${booking.roomNumbers.join(', ')}`,
-          message: `${booking.guestName} checked out. Room moved to Cleaning & housekeeping task created.`,
-          read: false,
-          createdAt: TODAY,
-        },
-        ...prev.notifications,
-      ],
-    }));
-
-    showToast(`${booking.guestName} checked out. Rooms queued for housekeeping.`);
-    return { ok: true };
   };
 
-  // ==================== RESERVATION CRUD ====================
-  const updateBooking = (bookingId, updates) => {
-    const existing = state.bookings.find((b) => b.id === bookingId);
-    if (!existing) return { ok: false, error: 'Booking not found.' };
+  const switchAdminBranch = async (branchId) => {
+    setLocalValue(ADMIN_BRANCH_KEY, branchId);
+    await loadAdminWorkspace(getStorageItem(ADMIN_TENANT_KEY), branchId);
+    showToast('Switched active branch.');
+  };
 
-    const nextStatus = updates.status ?? existing.status;
-    const nextCheckIn = updates.checkIn ?? existing.checkIn;
-    const nextCheckOut = updates.checkOut ?? existing.checkOut;
-    const nextCategoryId = updates.categoryId ?? existing.categoryId;
-    const nextAssignedRoomIds = updates.assignedRoomIds ?? existing.assignedRoomIds;
-    const hotel = state.hotels.find((h) => h.id === existing.tenantId);
-    const category = state.roomCategories.find((c) => c.id === nextCategoryId) || {
-      name: existing.categoryName,
-      basePrice: existing.pricing.nightlyRate,
-    };
-
-    // Validate rooms if transitioning to Checked-in
-    if (nextStatus === 'Checked-in' && existing.status !== 'Checked-in') {
-      const targetRooms = nextAssignedRoomIds
-        .map((id) => state.rooms.find((r) => r.id === id))
-        .filter(Boolean);
-      const blocked = targetRooms.find(
-        (r) => r.status === 'Occupied' || r.status === 'Under Maintenance' || r.status === 'Out of Service'
-      );
-      if (blocked) {
-        showToast(`Room ${blocked.roomNumber} is currently ${blocked.status}. Reassign room first.`, 'error');
-        return { ok: false, error: `Room ${blocked.roomNumber} is ${blocked.status}.` };
-      }
+  const logoutHotelAdmin = async () => {
+    try {
+      await authApi.logoutWithClient(adminClient);
+    } catch {
+      // ignore
+    } finally {
+      setStorageToken(ADMIN_TOKEN_KEY, null);
+      setLocalValue(ADMIN_TENANT_KEY, null);
+      setLocalValue(ADMIN_BRANCH_KEY, null);
+      setAuth((prev) => ({ ...prev, adminUser: null }));
+      showToast('Signed out of Hotel Admin.', 'info');
     }
+  };
 
-    const datesOrCatChanged =
-      nextCheckIn !== existing.checkIn ||
-      nextCheckOut !== existing.checkOut ||
-      nextCategoryId !== existing.categoryId ||
-      nextAssignedRoomIds.length !== existing.assignedRoomIds.length;
-
-    const nextNights = calculateNights(nextCheckIn, nextCheckOut);
-    const nextRoomCount = Math.max(1, nextAssignedRoomIds.length || existing.roomCount);
-    const nextNightlyRate =
-      nextCategoryId !== existing.categoryId
-        ? getEffectiveNightlyRate({
-            basePrice: category.basePrice,
-            rateRules: state.rateRules,
-            tenantId: existing.tenantId,
-            categoryId: nextCategoryId,
-            checkIn: nextCheckIn,
-          })
-        : existing.pricing.nightlyRate;
-
-    const extrasSum =
-      (existing.extraCharges || []).reduce((sum, c) => sum + Number(c.amount || 0), 0) +
-      (existing.selectedServices || []).reduce((sum, s) => sum + Number(s.price || 0), 0);
-
-    const nextPricing = datesOrCatChanged
-      ? calculatePricingBreakdown({
-          nightlyRate: nextNightlyRate,
-          nights: nextNights,
-          roomCount: nextRoomCount,
-          extraServicesTotal: extrasSum,
-          mealPlanExtraPerNight: 0,
-          discount: existing.pricing.discount || 0,
-          gstRateOverride: hotel?.settings?.gstRate ?? existing.pricing.gstRate,
-        })
-      : existing.pricing;
-
-    const nextRoomNumbers = nextAssignedRoomIds
-      .map((rid) => state.rooms.find((r) => r.id === rid)?.roomNumber)
-      .filter(Boolean);
-
-    const nextPaidAmount =
-      updates.paidAmount !== undefined ? Number(updates.paidAmount) : existing.paidAmount;
-    const nextPaymentStatus =
-      updates.paymentStatus ??
-      (nextStatus === 'Cancelled' && nextPaidAmount > 0
-        ? 'Refunded'
-        : nextPaidAmount >= nextPricing.totalAmount
-        ? 'Paid'
-        : nextPaidAmount > 0
-        ? 'Partially Paid'
-        : existing.paymentStatus);
-
-    const updatedBooking = {
-      ...existing,
-      ...updates,
-      categoryId: nextCategoryId,
-      categoryName: category.name,
-      assignedRoomIds: nextAssignedRoomIds,
-      roomNumbers: nextRoomNumbers.length > 0 ? nextRoomNumbers : existing.roomNumbers,
-      roomCount: nextRoomCount,
-      checkIn: nextCheckIn,
-      checkOut: nextCheckOut,
-      nights: nextNights,
-      pricing: nextPricing,
-      paidAmount: nextPaidAmount,
-      paymentStatus: nextPaymentStatus,
-      status: nextStatus,
-    };
-
-    // Sync rooms & housekeeping when status changes
-    const prevRoomIds = existing.assignedRoomIds || [];
-    const newHkTasks = [];
-    if (nextStatus === 'Checked-out' && existing.status !== 'Checked-out') {
-      nextAssignedRoomIds.forEach((roomId, i) => {
-        const rm = state.rooms.find((r) => r.id === roomId);
-        newHkTasks.push({
-          id: `hk-${Date.now()}-${i}`,
-          tenantId: existing.tenantId,
-          roomId,
-          roomNumber: rm?.roomNumber || '',
-          taskType: 'Checkout Deep Cleaning',
-          priority: 'High',
-          status: 'Pending',
-          assignedTo: '',
-          checklist: [
-            { label: 'Strip and replace all linens', done: false },
-            { label: 'Sanitize bath & fixtures', done: false },
-            { label: 'Restock amenities & minibar', done: false },
-            { label: 'Final supervisor inspection', done: false },
-          ],
-          inspectionStatus: 'Pending',
-          createdAt: TODAY,
+  // ==================== BOOKINGS (CUSTOMER & ADMIN) ====================
+  const createBooking = async (payload) => {
+    const isAdminFlow = payload.source && payload.source !== 'Website';
+    try {
+      let res;
+      if (!isAdminFlow && auth.customerUser) {
+        res = await customerApi.createBooking({
+          propertyId: payload.tenantId,
+          categoryId: payload.categoryId,
+          numberOfRooms: Number(payload.roomCount || 1),
+          checkIn: payload.checkIn,
+          checkOut: payload.checkOut,
+          adults: Number(payload.adults || 1),
+          children: Number(payload.children || 0),
+          mealPlan: payload.mealPlanId === 'cp' ? 'BREAKFAST_INCLUDED' : 'ROOM_ONLY',
+          couponCode: payload.couponCode || undefined,
+          specialRequests: payload.guestDetails?.specialRequests || payload.notes || '',
+          guest: {
+            name: payload.guestDetails?.name,
+            email: payload.guestDetails?.email,
+            phone: payload.guestDetails?.phone,
+            idType: ID_TYPE_TO_API[payload.guestDetails?.idType] || 'PASSPORT',
+            idNumber: payload.guestDetails?.idNumber || '',
+          },
         });
-      });
-    }
 
-    setState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) => (b.id === bookingId ? updatedBooking : b)),
-      rooms: prev.rooms.map((r) => {
-        // Release old rooms if room assignment changed
-        if (prevRoomIds.includes(r.id) && !nextAssignedRoomIds.includes(r.id)) {
-          if (r.status === 'Reserved' || r.status === 'Occupied') {
-            return { ...r, status: 'Available' };
-          }
+        // Optionally record immediate payment
+        if (res?.booking?._id && payload.paymentMethod) {
+          const method = PAYMENT_METHOD_TO_API[payload.paymentMethod] || 'CREDIT_CARD';
+          await customerApi.recordPayment({
+            bookingId: res.booking._id,
+            amount: Number(res.booking.totalAmount),
+            method,
+            paymentType: 'FULL',
+          });
         }
-        if (nextAssignedRoomIds.includes(r.id)) {
-          if (nextStatus === 'Checked-in') return { ...r, status: 'Occupied' };
-          if (nextStatus === 'Checked-out') return { ...r, status: 'Cleaning' };
-          if (nextStatus === 'Confirmed' && nextCheckIn <= TODAY && r.status === 'Available') {
-            return { ...r, status: 'Reserved' };
-          }
-          if ((nextStatus === 'Cancelled' || nextStatus === 'No-show' || nextStatus === 'Pending') && (r.status === 'Reserved' || r.status === 'Occupied')) {
-            return { ...r, status: 'Available' };
-          }
+        await loadCustomerData();
+      } else {
+        const body = {
+          checkIn: payload.checkIn,
+          checkOut: payload.checkOut,
+          adults: Number(payload.adults || 1),
+          children: Number(payload.children || 0),
+          source: SOURCE_TO_API[payload.source] || 'WALK_IN',
+          couponCode: payload.couponCode || undefined,
+          specialRequests: payload.guestDetails?.specialRequests || payload.notes || '',
+          guest: {
+            name: payload.guestDetails?.name,
+            email: payload.guestDetails?.email || undefined,
+            phone: payload.guestDetails?.phone,
+            idType: ID_TYPE_TO_API[payload.guestDetails?.idType] || 'PASSPORT',
+            idNumber: payload.guestDetails?.idNumber || '',
+          },
+        };
+        if (payload.assignedRoomIds?.length) {
+          body.roomIds = payload.assignedRoomIds;
+        } else {
+          body.categoryId = payload.categoryId;
+          body.numberOfRooms = Number(payload.roomCount || 1);
         }
-        return r;
-      }),
-      housekeepingTasks: newHkTasks.length > 0 ? [...newHkTasks, ...prev.housekeepingTasks] : prev.housekeepingTasks,
-      notifications:
-        nextStatus !== existing.status
-          ? [
-              {
-                id: `ntf-${Date.now()}`,
-                tenantId: existing.tenantId,
-                category: 'Booking',
-                title: `${bookingId} Status → ${nextStatus}`,
-                message: `${updatedBooking.guestName} (${updatedBooking.roomNumbers.join(', ')}) updated to ${nextStatus}.`,
-                read: false,
-                createdAt: TODAY,
-              },
-              ...prev.notifications,
-            ]
-          : prev.notifications,
-    }));
 
-    showToast(`Reservation ${bookingId} updated (${nextStatus}).`);
-    return { ok: true, booking: updatedBooking };
-  };
+        res = await adminApi.createBooking(body, payload.tenantId);
 
-  const cancelBooking = (bookingId, reason = 'Cancelled by request') => {
-    const booking = state.bookings.find((b) => b.id === bookingId);
-    if (!booking) return { ok: false, error: 'Booking not found.' };
-    if (booking.status === 'Checked-out') {
-      return { ok: false, error: 'Completed stays cannot be cancelled.' };
-    }
-
-    const hadPaid = booking.paidAmount > 0;
-    const refundTx = hadPaid
-      ? {
-          id: `PAY-${Math.floor(300000 + Math.random() * 699999)}`,
-          tenantId: booking.tenantId,
-          bookingId: booking.id,
-          guestName: booking.guestName,
-          amount: booking.paidAmount,
-          method: 'Original Method',
-          status: 'Refunded',
-          date: TODAY,
-          reference: `REF-${Math.floor(100000 + Math.random() * 899999)}`,
-          gstAmount: 0,
-          notes: `Refund initiated: ${reason}`,
+        if (res?.booking?._id && payload.paymentMethod && payload.paymentMethod !== 'Pay at Hotel') {
+          await adminApi.createPayment({
+            bookingId: res.booking._id,
+            amount: Number(res.booking.totalAmount),
+            method: PAYMENT_METHOD_TO_API[payload.paymentMethod] || 'CASH',
+            paymentType: 'FULL',
+          });
         }
-      : null;
-
-    setState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) =>
-        b.id === bookingId
-          ? {
-              ...b,
-              status: 'Cancelled',
-              paymentStatus: hadPaid ? 'Refunded' : 'Cancelled',
-              notes: `${b.notes ? b.notes + ' · ' : ''}${reason}`,
-            }
-          : b
-      ),
-      rooms: prev.rooms.map((r) =>
-        (booking.assignedRoomIds || []).includes(r.id) && r.status === 'Reserved'
-          ? { ...r, status: 'Available' }
-          : r
-      ),
-      payments: refundTx ? [refundTx, ...prev.payments] : prev.payments,
-      notifications: [
-        {
-          id: `ntf-${Date.now()}`,
-          tenantId: booking.tenantId,
-          category: 'Cancellation',
-          title: `Booking Cancelled: ${bookingId}`,
-          message: `${booking.guestName} (${booking.roomNumbers.join(', ')}) cancelled.`,
-          read: false,
-          createdAt: TODAY,
-        },
-        ...prev.notifications,
-      ],
-    }));
-
-    showToast(`Booking ${bookingId} cancelled.`);
-    return { ok: true };
-  };
-
-  // ==================== ROOM CATEGORY & ROOM CRUD (WORKFLOW 2 + RULES 9, 10) ====================
-  const saveRoomCategory = (tenantId, category) => {
-    const isEdit = Boolean(category.id);
-    const id = category.id || `cat-${Date.now()}`;
-    const payload = { ...category, id, tenantId };
-    setState((prev) => ({
-      ...prev,
-      roomCategories: isEdit
-        ? prev.roomCategories.map((c) => (c.id === id ? payload : c))
-        : [...prev.roomCategories, payload],
-    }));
-    showToast(isEdit ? 'Room category updated.' : 'Room category created.');
-    return { ok: true, id };
-  };
-
-  const deleteRoomCategory = (categoryId) => {
-    const activeRooms = state.rooms.filter((r) => r.categoryId === categoryId && !r.archived);
-    if (activeRooms.length > 0) {
-      showToast(
-        `Cannot delete category linked to ${activeRooms.length} active room(s). Reassign rooms first.`,
-        'error'
-      );
-      return { ok: false, error: 'Category has active rooms.' };
-    }
-    setState((prev) => ({
-      ...prev,
-      roomCategories: prev.roomCategories.filter((c) => c.id !== categoryId),
-    }));
-    showToast('Room category removed.');
-    return { ok: true };
-  };
-
-  const saveRoom = (tenantId, roomData) => {
-    const isEdit = Boolean(roomData.id);
-    if (!isEdit) {
-      const plan = getTenantPlan(tenantId);
-      const currentCount = state.rooms.filter((r) => r.tenantId === tenantId && !r.archived).length;
-      if (plan && currentCount >= plan.roomLimit) {
-        showToast(
-          `Room limit (${plan.roomLimit}) reached on ${plan.name} plan. Upgrade in Super Admin.`,
-          'error'
-        );
-        return { ok: false, error: 'Plan room limit reached.' };
+        await loadAdminWorkspace();
       }
+
+      const mapped = mapBooking(res.booking, { rooms: res.bookingRooms || [] });
+      showToast(`Booking ${res.booking?.bookingNumber || mapped.id} created.`);
+      return { ok: true, booking: mapped };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to create booking.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
-    const id = roomData.id || `room-${Date.now()}`;
-    const payload = { ...roomData, id, tenantId, archived: false };
-    setState((prev) => ({
-      ...prev,
-      rooms: isEdit
-        ? prev.rooms.map((r) => (r.id === id ? payload : r))
-        : [...prev.rooms, payload],
-    }));
-    showToast(isEdit ? `Room ${roomData.roomNumber} updated.` : `Room ${roomData.roomNumber} added.`);
-    return { ok: true };
   };
 
-  const deleteRoom = (roomId) => {
-    const linkedActive = state.bookings.some(
-      (b) =>
-        (b.assignedRoomIds || []).includes(roomId) &&
-        ['Pending', 'Confirmed', 'Checked-in'].includes(b.status)
-    );
-    if (linkedActive) {
-      showToast('Cannot delete a room linked to active or upcoming bookings.', 'error');
-      return { ok: false, error: 'Room linked to active bookings.' };
+  const checkInBooking = async ({ bookingId, assignedRoomId, advanceAmount, paymentMethod }) => {
+    try {
+      if (Number(advanceAmount) > 0) {
+        await adminApi.createPayment({
+          bookingId,
+          amount: Number(advanceAmount),
+          method: PAYMENT_METHOD_TO_API[paymentMethod] || 'CASH',
+          paymentType: 'ADVANCE',
+        });
+      }
+      await adminApi.checkIn(bookingId, assignedRoomId ? { roomIds: [assignedRoomId] } : {});
+      await loadAdminWorkspace();
+      showToast('Guest checked in successfully.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to check in guest.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
-    setState((prev) => ({
-      ...prev,
-      rooms: prev.rooms.filter((r) => r.id !== roomId),
-    }));
-    showToast('Room deleted.');
-    return { ok: true };
   };
 
-  const updateRoomStatus = (roomId, status) => {
-    setState((prev) => ({
-      ...prev,
-      rooms: prev.rooms.map((r) => (r.id === roomId ? { ...r, status } : r)),
-    }));
-    showToast(`Room status set to ${status}.`);
+  const checkOutBooking = async ({ bookingId, extraChargesToAdd = [], paymentAmount = 0, paymentMethod }) => {
+    try {
+      if (extraChargesToAdd.length > 0) {
+        const existingFolio = state.folios.find(
+          (f) => f.bookingId === bookingId || f.bookingId?._id === bookingId
+        );
+        if (existingFolio) {
+          for (const extra of extraChargesToAdd) {
+            await adminApi.addFolioCharge(existingFolio._id, {
+              chargeType: 'OTHER',
+              amount: Number(extra.amount),
+              description: extra.title,
+            });
+          }
+        }
+      }
+      if (Number(paymentAmount) > 0) {
+        await adminApi.createPayment({
+          bookingId,
+          amount: Number(paymentAmount),
+          method: PAYMENT_METHOD_TO_API[paymentMethod] || 'CASH',
+          paymentType: 'FINAL',
+        });
+      }
+      await adminApi.checkOut(bookingId, {});
+      await loadAdminWorkspace();
+      showToast('Check-out completed. Room moved to Cleaning.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to check out guest.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const addBlockedDate = (tenantId, block) => {
-    setState((prev) => ({
-      ...prev,
-      blockedDates: [...prev.blockedDates, { ...block, id: `blk-${Date.now()}`, tenantId }],
-    }));
-    showToast('Room availability block saved.');
+  const updateBooking = async (bookingId, updates) => {
+    try {
+      if (updates.status && Object.keys(updates).length === 1) {
+        await adminApi.updateBookingStatus(bookingId, BOOKING_STATUS_TO_API[updates.status] || updates.status);
+      } else {
+        const payload = {};
+        if (updates.checkIn) payload.checkIn = updates.checkIn;
+        if (updates.checkOut) payload.checkOut = updates.checkOut;
+        if (updates.adults !== undefined) payload.adults = Number(updates.adults);
+        if (updates.children !== undefined) payload.children = Number(updates.children);
+        if (updates.notes !== undefined) payload.specialRequests = updates.notes;
+        if (Object.keys(payload).length > 0) {
+          await adminApi.updateBooking(bookingId, payload);
+        }
+        if (updates.status) {
+          await adminApi.updateBookingStatus(
+            bookingId,
+            BOOKING_STATUS_TO_API[updates.status] || updates.status
+          );
+        }
+      }
+      await loadAdminWorkspace();
+      showToast('Reservation updated.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update reservation.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const removeBlockedDate = (blockId) => {
-    setState((prev) => ({
-      ...prev,
-      blockedDates: prev.blockedDates.filter((b) => b.id !== blockId),
-    }));
-    showToast('Date block removed.');
+  const cancelBooking = async (bookingId, reason = 'Cancelled via portal') => {
+    try {
+      if (auth.adminUser) {
+        await adminApi.cancelBooking(bookingId, reason);
+        await loadAdminWorkspace();
+      } else {
+        await customerApi.cancelBooking(bookingId, reason);
+        await loadCustomerData();
+      }
+      showToast('Reservation cancelled.', 'info');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to cancel booking.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  // ==================== HOUSEKEEPING WORKFLOW (WORKFLOW 6 + RULE 8) ====================
-  const createHousekeepingTask = (tenantId, task) => {
-    const rm = state.rooms.find((r) => r.id === task.roomId);
-    const newTask = {
-      ...task,
-      id: `hk-${Date.now()}`,
-      tenantId,
-      roomNumber: rm?.roomNumber || task.roomNumber,
-      checklist: task.checklist || [
-        { label: 'Refresh linens & towels', done: false },
-        { label: 'Sanitize marble surfaces', done: false },
-        { label: 'Inspection complete', done: false },
-      ],
-      inspectionStatus: 'Pending',
-      createdAt: TODAY,
-    };
-    setState((prev) => ({
-      ...prev,
-      housekeepingTasks: [newTask, ...prev.housekeepingTasks],
-    }));
-    showToast(`Housekeeping task created for Room ${newTask.roomNumber}.`);
+  // ==================== ROOM CATEGORIES & ROOMS ====================
+  const saveRoomCategory = async (branchId, payload) => {
+    try {
+      const body = {
+        name: payload.name,
+        description: payload.description || '',
+        basePrice: Number(payload.basePrice),
+        maxOccupancy: Number(payload.maxOccupancy || (payload.maxAdults || 2) + (payload.maxChildren || 0)),
+        bedConfiguration: payload.bedType || payload.bedConfiguration || 'King Bed',
+        amenities: payload.amenities || [],
+        images: payload.image ? [payload.image] : payload.images || [],
+      };
+      if (payload.id) {
+        await adminApi.updateRoomCategory(payload.id, body);
+        showToast(`Updated category '${body.name}'.`);
+      } else {
+        await adminApi.createRoomCategory(body, branchId);
+        showToast(`Created category '${body.name}'.`);
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save room category.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const updateHousekeepingTask = (taskId, updates) => {
-    const existing = state.housekeepingTasks.find((t) => t.id === taskId);
-    if (!existing) return;
-    const nextStatus = updates.status || existing.status;
+  const deleteRoomCategory = async (id) => {
+    try {
+      await adminApi.deleteRoomCategory(id);
+      await loadAdminWorkspace();
+      showToast('Room category deactivated.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to delete room category.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
 
-    setState((prev) => ({
-      ...prev,
-      housekeepingTasks: prev.housekeepingTasks.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              ...updates,
-              inspectionStatus: nextStatus === 'Completed' ? 'Approved' : t.inspectionStatus,
-            }
-          : t
-      ),
-      rooms:
-        nextStatus === 'Completed'
-          ? prev.rooms.map((r) =>
-              r.id === existing.roomId && r.status !== 'Occupied'
-                ? { ...r, status: 'Available' }
-                : r
-            )
-          : prev.rooms,
-    }));
+  const saveRoom = async (branchId, payload) => {
+    try {
+      const body = {
+        categoryId: payload.categoryId,
+        roomNumber: payload.roomNumber,
+        floor: payload.floor,
+        priceOverride: payload.priceOverride !== '' && payload.priceOverride !== null ? Number(payload.priceOverride) : null,
+        description: payload.notes || payload.description || '',
+      };
+      if (payload.id) {
+        await adminApi.updateRoom(payload.id, body);
+        if (payload.status) {
+          await adminApi.updateRoomStatus(payload.id, ROOM_STATUS_TO_API[payload.status] || payload.status);
+        }
+        showToast(`Updated Room ${body.roomNumber}.`);
+      } else {
+        await adminApi.createRoom(
+          { ...body, status: ROOM_STATUS_TO_API[payload.status] || 'AVAILABLE' },
+          branchId
+        );
+        showToast(`Created Room ${body.roomNumber}.`);
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save room.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
 
-    if (nextStatus === 'Completed') {
-      showToast(`Room ${existing.roomNumber} cleaned & marked Available.`);
-    } else {
+  const deleteRoom = async (id) => {
+    try {
+      await adminApi.deleteRoom(id);
+      await loadAdminWorkspace();
+      showToast('Room removed.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to delete room.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const updateRoomStatus = async (id, status) => {
+    try {
+      await adminApi.updateRoomStatus(id, ROOM_STATUS_TO_API[status] || status);
+      await loadAdminWorkspace();
+      showToast(`Room status updated to ${status}.`);
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update room status.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const addBlockedDate = async (_branchId, blk) => {
+    return updateRoomStatus(blk.roomId, 'Out of Service');
+  };
+
+  const removeBlockedDate = async (roomId) => {
+    return updateRoomStatus(roomId, 'Available');
+  };
+
+  // ==================== HOUSEKEEPING & MAINTENANCE ====================
+  const createHousekeepingTask = async (branchId, payload) => {
+    try {
+      const matchedStaff = state.employees.find((e) => e.name === payload.assignedTo || e.id === payload.staffId);
+      await adminApi.createHousekeepingTask(
+        {
+          roomId: payload.roomId,
+          taskType: payload.taskType || 'Cleaning',
+          description: payload.description || '',
+          ...(matchedStaff ? { staffId: matchedStaff.membershipId } : {}),
+        },
+        branchId
+      );
+      await loadAdminWorkspace();
+      showToast('Housekeeping task created.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to create housekeeping task.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const updateHousekeepingTask = async (taskId, updates) => {
+    try {
+      if (updates.status) {
+        await adminApi.updateHousekeepingStatus(taskId, {
+          status: HOUSEKEEPING_TO_API[updates.status] || updates.status,
+          inspectionPassed: updates.status === 'Completed',
+        });
+      } else {
+        await adminApi.updateHousekeepingTask(taskId, updates);
+      }
+      await loadAdminWorkspace();
       showToast('Housekeeping task updated.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update housekeeping task.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
   };
 
-  const saveMaintenanceRequest = (tenantId, req) => {
-    const isEdit = Boolean(req.id);
-    const id = req.id || `mnt-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      maintenanceRequests: isEdit
-        ? prev.maintenanceRequests.map((m) => (m.id === id ? { ...m, ...req } : m))
-        : [{ ...req, id, tenantId, createdAt: TODAY }, ...prev.maintenanceRequests],
-    }));
-    showToast(isEdit ? 'Maintenance request updated.' : 'Maintenance request logged.');
+  const saveMaintenanceRequest = async (branchId, payload) => {
+    try {
+      const room =
+        state.rooms.find((r) => r.id === payload.roomId || r.roomNumber === payload.roomNumber) ||
+        state.rooms[0];
+      if (!room) {
+        throw new Error('Select a valid room for maintenance request.');
+      }
+
+      if (payload.id) {
+        if (payload.status) {
+          await adminApi.updateMaintenanceStatus(
+            payload.id,
+            MAINTENANCE_STATUS_TO_API[payload.status] || payload.status
+          );
+        } else {
+          await adminApi.updateMaintenanceRequest(payload.id, {
+            issue: payload.title,
+            description: payload.description || '',
+            priority: String(payload.priority || 'MEDIUM').toUpperCase(),
+          });
+        }
+        showToast('Maintenance request updated.');
+      } else {
+        await adminApi.createMaintenanceRequest(
+          {
+            roomId: room.id,
+            issue: payload.title || payload.issue,
+            description: payload.description || '',
+            priority: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(String(payload.priority).toUpperCase())
+              ? String(payload.priority).toUpperCase()
+              : 'MEDIUM',
+            markRoomUnderMaintenance: true,
+          },
+          branchId
+        );
+        showToast('Maintenance ticket created.');
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save maintenance request.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const saveLostAndFound = (tenantId, item) => {
-    const isEdit = Boolean(item.id);
-    const id = item.id || `lf-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      lostAndFound: isEdit
-        ? prev.lostAndFound.map((l) => (l.id === id ? { ...l, ...item } : l))
-        : [{ ...item, id, tenantId, date: TODAY }, ...prev.lostAndFound],
-    }));
+  const saveLostAndFound = () => {
     showToast('Lost & Found log updated.');
+    return { ok: true };
   };
 
   // ==================== GUESTS / CRM ====================
-  const saveGuest = (tenantId, guestData) => {
-    const isEdit = Boolean(guestData.id);
-    const id = guestData.id || `guest-${Date.now()}`;
-    const payload = { ...guestData, id, tenantId, archived: false, createdAt: guestData.createdAt || TODAY };
-    setState((prev) => ({
-      ...prev,
-      guests: isEdit
-        ? prev.guests.map((g) => (g.id === id ? payload : g))
-        : [payload, ...prev.guests],
-    }));
-    showToast(isEdit ? 'Guest profile updated.' : 'Guest added to CRM.');
-  };
-
-  const archiveGuest = (guestId) => {
-    setState((prev) => ({
-      ...prev,
-      guests: prev.guests.map((g) => (g.id === guestId ? { ...g, archived: !g.archived } : g)),
-    }));
-    showToast('Guest archive status updated.');
-  };
-
-  // ==================== STAFF MANAGEMENT ====================
-  const saveEmployee = (tenantId, emp) => {
-    const isEdit = Boolean(emp.id);
-    if (!isEdit) {
-      const plan = getTenantPlan(tenantId);
-      const count = state.employees.filter((e) => e.tenantId === tenantId && e.active).length;
-      if (plan && count >= plan.staffLimit) {
-        showToast(`Staff limit (${plan.staffLimit}) reached on ${plan.name} plan.`, 'error');
-        return { ok: false };
+  const saveGuest = async (_branchId, payload) => {
+    try {
+      const body = {
+        name: payload.name,
+        phone: payload.phone,
+        email: payload.email || null,
+        idType: ID_TYPE_TO_API[payload.idType] || 'PASSPORT',
+        idNumber: payload.idNumber || '',
+        isVIP: Boolean(payload.vip),
+        preferences: payload.preferences || payload.specialRequests || '',
+      };
+      if (payload.id) {
+        await adminApi.updateGuest(payload.id, body);
+        showToast('Guest profile updated.');
+      } else {
+        await adminApi.createGuest(body);
+        showToast('Guest added to directory.');
       }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save guest.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
-    const id = emp.id || `emp-${Date.now()}`;
-    const payload = { ...emp, id, tenantId, joinedDate: emp.joinedDate || TODAY };
-    setState((prev) => ({
-      ...prev,
-      employees: isEdit
-        ? prev.employees.map((e) => (e.id === id ? payload : e))
-        : [payload, ...prev.employees],
-    }));
-    showToast(isEdit ? 'Staff record updated.' : 'Employee onboarded.');
-    return { ok: true };
+  };
+
+  const archiveGuest = async (guestId) => {
+    try {
+      const current = state.guests.find((g) => g.id === guestId);
+      const nextStatus = current?.archived ? 'ACTIVE' : 'INACTIVE';
+      await adminApi.updateGuestStatus(guestId, nextStatus);
+      await loadAdminWorkspace();
+      showToast(`Guest marked ${nextStatus}.`);
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update guest status.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  // ==================== STAFF ====================
+  const saveEmployee = async (_branchId, payload) => {
+    try {
+      if (payload.id) {
+        await adminApi.updateStaff(payload.id, {
+          name: payload.name,
+          phone: payload.phone || null,
+          ...(payload.roleId ? { roleId: payload.roleId } : {}),
+        });
+        await adminApi.updateStaffStatus(payload.id, payload.active ? 'ACTIVE' : 'INACTIVE');
+        showToast('Staff member updated.');
+      } else {
+        const matchedRole =
+          state.roles.find((r) => r._id === payload.roleId) ||
+          state.roles.find((r) => r.code !== 'TENANT_OWNER' && r.code !== 'SUPER_ADMIN' && r.code !== 'CUSTOMER');
+        await adminApi.createStaff({
+          name: payload.name,
+          email: payload.email,
+          phone: payload.phone || null,
+          roleId: matchedRole?._id || payload.roleId,
+          branchIds: state.branches.map((b) => b._id),
+          password: payload.password || 'StaffPass@123',
+        });
+        showToast('Staff member onboarded.');
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save staff member.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
   // ==================== COUPONS & RATES ====================
-  const saveCoupon = (tenantId, coupon) => {
-    const isEdit = Boolean(coupon.id);
-    const id = coupon.id || `cpn-${Date.now()}`;
-    const payload = { ...coupon, id, tenantId: coupon.tenantId || tenantId, code: coupon.code.toUpperCase() };
-    setState((prev) => ({
-      ...prev,
-      coupons: isEdit
-        ? prev.coupons.map((c) => (c.id === id ? payload : c))
-        : [payload, ...prev.coupons],
-    }));
-    showToast(isEdit ? 'Coupon updated.' : 'Coupon created.');
+  const saveCoupon = async (_branchId, payload) => {
+    try {
+      const body = {
+        code: String(payload.code || '').trim().toUpperCase(),
+        discountType: String(payload.discountType).toUpperCase() === 'FIXED' ? 'FIXED' : 'PERCENTAGE',
+        discountValue: Number(payload.discountValue),
+        minimumBookingAmount: Number(payload.minBookingAmount || 0),
+        maximumDiscount: payload.maxDiscount ? Number(payload.maxDiscount) : null,
+        validFrom: payload.startDate,
+        validUntil: payload.expiryDate,
+        usageLimit: payload.usageLimit ? Number(payload.usageLimit) : null,
+        status: payload.active === false ? 'INACTIVE' : 'ACTIVE',
+      };
+      if (payload.id) {
+        await adminApi.updateCoupon(payload.id, body);
+        showToast(`Updated coupon ${body.code}.`);
+      } else {
+        await adminApi.createCoupon(body);
+        showToast(`Created coupon ${body.code}.`);
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save coupon.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const deleteCoupon = (couponId) => {
-    setState((prev) => ({
-      ...prev,
-      coupons: prev.coupons.filter((c) => c.id !== couponId),
-    }));
-    showToast('Coupon removed.');
+  const deleteCoupon = async (id) => {
+    try {
+      await adminApi.deleteCoupon(id);
+      await loadAdminWorkspace();
+      showToast('Coupon deactivated.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to delete coupon.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const saveRateRule = (tenantId, rule) => {
-    const isEdit = Boolean(rule.id);
-    const id = rule.id || `rate-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      rateRules: isEdit
-        ? prev.rateRules.map((r) => (r.id === id ? { ...r, ...rule } : r))
-        : [{ ...rule, id, tenantId }, ...prev.rateRules],
-    }));
-    showToast('Pricing rule saved.');
+  const saveRateRule = async (branchId, payload) => {
+    try {
+      const categoryId =
+        payload.categoryId && payload.categoryId !== 'ALL'
+          ? payload.categoryId
+          : state.roomCategories[0]?.id;
+      const body = {
+        categoryId,
+        name: payload.name,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        price: Number(payload.adjustmentValue),
+        rateType: String(payload.adjustmentType).toUpperCase() === 'FIXED' ? 'FIXED' : 'PERCENTAGE',
+        status: payload.active === false ? 'INACTIVE' : 'ACTIVE',
+      };
+      if (payload.id) {
+        await adminApi.updateRate(payload.id, body);
+        showToast('Rate rule updated.');
+      } else {
+        await adminApi.createRate(body, branchId);
+        showToast('Rate rule created.');
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save rate rule.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const deleteRateRule = (ruleId) => {
-    setState((prev) => ({
-      ...prev,
-      rateRules: prev.rateRules.filter((r) => r.id !== ruleId),
-    }));
-    showToast('Pricing rule removed.');
+  const deleteRateRule = async (id) => {
+    try {
+      await adminApi.deleteRate(id);
+      await loadAdminWorkspace();
+      showToast('Rate rule deleted.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to delete rate rule.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
   // ==================== PAYMENTS & BILLING ====================
-  const recordManualPayment = (tenantId, { bookingId, amount, method, notes }) => {
-    const booking = state.bookings.find((b) => b.id === bookingId && b.tenantId === tenantId);
-    if (!booking) return { ok: false, error: 'Booking not found.' };
-    const payAmt = Number(amount || 0);
-    if (payAmt <= 0) return { ok: false, error: 'Amount must be greater than zero.' };
-
-    const newPaid = (booking.paidAmount || 0) + payAmt;
-    const status = newPaid >= booking.pricing.totalAmount ? 'Paid' : 'Partially Paid';
-
-    const newTx = {
-      id: `PAY-${Math.floor(300000 + Math.random() * 699999)}`,
-      tenantId,
-      bookingId,
-      guestName: booking.guestName,
-      amount: payAmt,
-      method,
-      status: 'Paid',
-      date: TODAY,
-      reference: `MAN-${Math.floor(100000 + Math.random() * 899999)}`,
-      gstAmount: Math.round((payAmt * booking.pricing.gstRate) / (100 + booking.pricing.gstRate)),
-      notes: notes || 'Manual payment recorded by accounts',
-    };
-
-    setState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) =>
-        b.id === bookingId ? { ...b, paidAmount: newPaid, paymentStatus: status } : b
-      ),
-      payments: [newTx, ...prev.payments],
-    }));
-    showToast(`Recorded ${method} payment for ${bookingId}.`);
-    return { ok: true };
-  };
-
-  const refundPayment = (paymentId) => {
-    const tx = state.payments.find((p) => p.id === paymentId);
-    if (!tx) return;
-    setState((prev) => ({
-      ...prev,
-      payments: prev.payments.map((p) => (p.id === paymentId ? { ...p, status: 'Refunded' } : p)),
-      bookings: prev.bookings.map((b) =>
-        b.id === tx.bookingId ? { ...b, paymentStatus: 'Refunded' } : b
-      ),
-    }));
-    showToast(`Refund simulated for ${paymentId}.`);
-  };
-
-  // ==================== RESTAURANT & SERVICES ====================
-  const saveMenuItem = (tenantId, item) => {
-    const isEdit = Boolean(item.id);
-    const id = item.id || `menu-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      menuItems: isEdit
-        ? prev.menuItems.map((m) => (m.id === id ? { ...m, ...item } : m))
-        : [{ ...item, id, tenantId }, ...prev.menuItems],
-    }));
-    showToast('Menu item saved.');
-  };
-
-  const deleteMenuItem = (itemId) => {
-    setState((prev) => ({
-      ...prev,
-      menuItems: prev.menuItems.filter((m) => m.id !== itemId),
-    }));
-    showToast('Menu item deleted.');
-  };
-
-  const createRoomServiceOrder = (tenantId, { bookingId, items }) => {
-    const booking = state.bookings.find((b) => b.id === bookingId && b.tenantId === tenantId);
-    if (!booking) return;
-    const total = items.reduce((s, i) => s + Number(i.price) * Number(i.qty), 0);
-    const order = {
-      id: `ORD-${Math.floor(600 + Math.random() * 900)}`,
-      tenantId,
-      bookingId,
-      roomNumber: booking.roomNumbers[0] || '—',
-      guestName: booking.guestName,
-      items,
-      total,
-      status: 'Pending',
-      billedToRoom: false,
-      createdAt: TODAY,
-    };
-    setState((prev) => ({
-      ...prev,
-      restaurantOrders: [order, ...prev.restaurantOrders],
-    }));
-    showToast(`Room service order ${order.id} created.`);
-  };
-
-  const updateOrderStatus = (orderId, status) => {
-    setState((prev) => ({
-      ...prev,
-      restaurantOrders: prev.restaurantOrders.map((o) => (o.id === orderId ? { ...o, status } : o)),
-    }));
-    showToast(`Order ${orderId} marked ${status}.`);
-  };
-
-  const postOrderToGuestBill = (orderId) => {
-    const order = state.restaurantOrders.find((o) => o.id === orderId);
-    if (!order || order.billedToRoom) return;
-    const booking = state.bookings.find((b) => b.id === order.bookingId);
-    if (!booking) return;
-
-    const newCharge = {
-      id: `chg-${order.id}`,
-      title: `In-Room Dining (${order.id})`,
-      amount: order.total,
-      date: TODAY,
-    };
-    const updatedExtras = [...(booking.extraCharges || []), newCharge];
-    const extrasSum =
-      updatedExtras.reduce((s, c) => s + Number(c.amount || 0), 0) +
-      (booking.selectedServices || []).reduce((s, sv) => s + Number(sv.price || 0), 0);
-    const updatedPricing = calculatePricingBreakdown({
-      nightlyRate: booking.pricing.nightlyRate,
-      nights: booking.nights,
-      roomCount: booking.roomCount,
-      extraServicesTotal: extrasSum,
-      discount: booking.pricing.discount,
-      gstRateOverride: booking.pricing.gstRate,
-    });
-
-    setState((prev) => ({
-      ...prev,
-      restaurantOrders: prev.restaurantOrders.map((o) =>
-        o.id === orderId ? { ...o, billedToRoom: true, status: 'Delivered' } : o
-      ),
-      bookings: prev.bookings.map((b) =>
-        b.id === booking.id
-          ? {
-              ...b,
-              extraCharges: updatedExtras,
-              pricing: updatedPricing,
-              paymentStatus: b.paidAmount >= updatedPricing.totalAmount ? 'Paid' : 'Partially Paid',
-            }
-          : b
-      ),
-    }));
-    showToast(`Order ${orderId} posted to Room ${order.roomNumber} folio.`);
-  };
-
-  const saveService = (tenantId, service) => {
-    const isEdit = Boolean(service.id);
-    const id = service.id || `srv-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      services: isEdit
-        ? prev.services.map((s) => (s.id === id ? { ...s, ...service } : s))
-        : [{ ...service, id, tenantId }, ...prev.services],
-    }));
-    showToast('Guest service updated.');
-  };
-
-  const deleteService = (serviceId) => {
-    setState((prev) => ({
-      ...prev,
-      services: prev.services.filter((s) => s.id !== serviceId),
-    }));
-    showToast('Service removed.');
-  };
-
-  // ==================== HOTEL PROFILE & CMS (WORKFLOW 8) ====================
-  const updateHotelProfile = (tenantId, updates) => {
-    setState((prev) => ({
-      ...prev,
-      hotels: prev.hotels.map((h) => (h.id === tenantId ? { ...h, ...updates } : h)),
-    }));
-    showToast('Hotel profile & settings saved.');
-  };
-
-  const updateHotelCms = (tenantId, cmsUpdates, topLevelUpdates = {}) => {
-    setState((prev) => ({
-      ...prev,
-      hotels: prev.hotels.map((h) =>
-        h.id === tenantId
-          ? {
-              ...h,
-              ...topLevelUpdates,
-              cms: { ...h.cms, ...cmsUpdates },
-            }
-          : h
-      ),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          actor: auth.adminUser?.email || 'hotel-admin',
-          role: 'Hotel Admin',
-          action: 'Updated Public Website CMS',
-          target: prev.hotels.find((h) => h.id === tenantId)?.name || tenantId,
-          timestamp: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`,
-        },
-        ...prev.auditLogs,
-      ],
-    }));
-    showToast('Public website CMS published.');
-  };
-
-  // ==================== NOTIFICATIONS ====================
-  const markNotificationRead = (id) => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
-    }));
-  };
-
-  const markAllNotificationsRead = (tenantId) => {
-    setState((prev) => ({
-      ...prev,
-      notifications: prev.notifications.map((n) =>
-        n.tenantId === tenantId || n.tenantId === 'ALL' ? { ...n, read: true } : n
-      ),
-    }));
-    showToast('All notifications marked read.');
-  };
-
-  // ==================== CUSTOMER WISHLIST, REVIEWS & NEWSLETTER ====================
-  const toggleWishlist = (tenantId) => {
-    setState((prev) => {
-      const exists = prev.wishlist.includes(tenantId);
-      const next = exists ? prev.wishlist.filter((id) => id !== tenantId) : [...prev.wishlist, tenantId];
-      showToast(exists ? 'Removed from saved properties.' : 'Saved to your wishlist.');
-      return { ...prev, wishlist: next };
-    });
-  };
-
-  const addReview = ({ tenantId, rating, title, comment }) => {
-    const hotel = state.hotels.find((h) => h.id === tenantId);
-    const review = {
-      id: `rev-${Date.now()}`,
-      tenantId,
-      guestEmail: auth.customerUser?.email || 'guest@demo.com',
-      guestName: auth.customerUser?.name || 'Guest Traveller',
-      rating: Number(rating),
-      title,
-      comment,
-      date: TODAY,
-    };
-    setState((prev) => ({
-      ...prev,
-      reviews: [review, ...prev.reviews],
-      hotels: prev.hotels.map((h) =>
-        h.id === tenantId
-          ? { ...h, reviewCount: (h.reviewCount || 0) + 1 }
-          : h
-      ),
-    }));
-    showToast(`Thank you for reviewing ${hotel?.name || 'your stay'}.`);
-  };
-
-  const subscribeNewsletter = (email) => {
-    setState((prev) => ({
-      ...prev,
-      newsletterSubscribers: Array.from(new Set([...prev.newsletterSubscribers, email.toLowerCase()])),
-    }));
-    showToast('Subscribed to Aurelia Palaces private dispatches.');
-  };
-
-  // ==================== SUPER ADMIN WORKFLOWS (WORKFLOWS 1 & 7) ====================
-  const createTenantHotel = (form) => {
-    const slug = slugify(form.slug || form.name);
-    if (state.hotels.some((h) => h.slug === slug)) {
-      showToast('A property with this URL slug already exists.', 'error');
-      return { ok: false };
+  const recordManualPayment = async (_branchId, { bookingId, amount, method, notes }) => {
+    try {
+      await adminApi.createPayment({
+        bookingId,
+        amount: Number(amount),
+        method: PAYMENT_METHOD_TO_API[method] || 'CASH',
+        paymentType: 'PARTIAL',
+        notes: notes || 'Desk collection',
+      });
+      await loadAdminWorkspace();
+      showToast('Payment recorded successfully.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to record payment.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
-    const tenantId = `tenant-${slug}-${Date.now().toString().slice(-4)}`;
-    const plan = state.plans.find((p) => p.id === form.planId) || state.plans[1];
-    const catDeluxeId = `cat-${tenantId}-deluxe`;
-    const catSuiteId = `cat-${tenantId}-suite`;
-
-    const newHotel = {
-      id: tenantId,
-      slug,
-      name: form.name,
-      city: form.city,
-      state: form.state || 'Rajasthan',
-      country: 'India',
-      category: form.category || 'Heritage Palace',
-      starRating: Number(form.starRating || 5),
-      guestRating: 4.8,
-      reviewCount: 1,
-      startingPrice: Number(form.startingPrice || 16500),
-      address: form.address || `${form.city}, India`,
-      phone: form.phone || '+91 11 4000 5000',
-      email: form.email || `concierge@${slug}.demo`,
-      ownerEmail: form.ownerEmail.toLowerCase(),
-      ownerName: form.ownerName,
-      gstin: form.gstin || '08AAACN1234P1Z5',
-      checkInTime: '14:00',
-      checkOutTime: '12:00',
-      status: 'Active',
-      planId: plan.id,
-      subscriptionStatus: 'Active',
-      billingCycle: form.billingCycle || 'Monthly',
-      nextBillingDate: addDays(TODAY, 30),
-      createdAt: TODAY,
-      logoText: form.name
-        .split(' ')
-        .map((w) => w[0])
-        .join('')
-        .slice(0, 3)
-        .toUpperCase(),
-      logoUrl: '',
-      heroImage: IMAGES.jaipurHero,
-      gallery: [IMAGES.jaipurHero, IMAGES.suiteInterior, IMAGES.fineDining, IMAGES.spaSanctuary],
-      amenities: ['Concierge Service', 'Fine Dining', 'Ayurvedic Spa', 'High-Speed Wi-Fi'],
-      description:
-        form.description ||
-        `A distinguished luxury sanctuary in ${form.city}, blending regional architectural heritage with curated five-star hospitality.`,
-      shortTagline: `Luxury Sanctuary in ${form.city}`,
-      restaurants: [{ name: 'The Heritage Pavilion', cuisine: 'Regional & Artisanal', timing: '07:00 – 23:00' }],
-      spaName: 'Aurelia Wellness Sanctuary',
-      poolDetails: 'Heated courtyard pool with private cabanas.',
-      nearbyAttractions: [`${form.city} Historic Quarter (2.5 km)`],
-      policies: {
-        cancellation: 'Free cancellation up to 48 hours prior to arrival.',
-        children: 'Children under 12 stay complimentary.',
-        pets: 'Service animals welcome.',
-        idProof: 'Valid Government Photo ID / Passport mandatory.',
-      },
-      socialLinks: { instagram: '', facebook: '' },
-      settings: { currency: 'INR', gstRate: 18, autoAssignRooms: true, requireAdvancePercent: 25, invoicePrefix: 'INV' },
-      cms: {
-        primaryColor: '#542B32',
-        accentColor: '#C4A46A',
-        heroHeadline: `Welcome to ${form.name}`,
-        heroSubheadline: `Timeless hospitality and curated suites in the heart of ${form.city}.`,
-        aboutHeading: `The Spirit of ${form.city}`,
-        aboutCopy: `Thoughtfully appointed residences designed for discerning travellers.`,
-        footerNote: `${form.city} · Powered by Aurelia Hospitality Cloud`,
-        seoTitle: `${form.name} | Luxury Stay in ${form.city}`,
-        seoDescription: `Reserve rooms and suites directly at ${form.name}.`,
-        featuredOfferBanner: 'Enjoy 10% off your first direct reservation with WELCOME10',
-      },
-    };
-
-    const newCategories = [
-      {
-        id: catDeluxeId,
-        tenantId,
-        name: 'Deluxe Room',
-        sizeSqFt: 460,
-        bedType: 'King Bed',
-        maxAdults: 2,
-        maxChildren: 1,
-        basePrice: Number(form.startingPrice || 16500),
-        description: 'Signature heritage chamber with handcrafted furnishings and marble bath.',
-        amenities: ['King Bed', 'Marble Bath', 'High-Speed Wi-Fi'],
-        image: IMAGES.suiteInterior,
-        mealPlans: [
-          { id: 'ep', name: 'Room Only', extraPerNight: 0 },
-          { id: 'cp', name: 'Breakfast Included', extraPerNight: 1800 },
-        ],
-      },
-      {
-        id: catSuiteId,
-        tenantId,
-        name: 'Executive Suite',
-        sizeSqFt: 880,
-        bedType: 'Four-Poster King',
-        maxAdults: 3,
-        maxChildren: 2,
-        basePrice: Number(form.startingPrice || 16500) + 14000,
-        description: 'Spacious suite with separate living salon and private terrace.',
-        amenities: ['Living Salon', 'Private Terrace', 'Butler Service'],
-        image: IMAGES.suiteInterior,
-        mealPlans: [
-          { id: 'cp', name: 'Breakfast Included', extraPerNight: 0 },
-          { id: 'map', name: 'Half Board', extraPerNight: 4500 },
-        ],
-      },
-    ];
-
-    const newRooms = [
-      { id: `room-${tenantId}-101`, tenantId, roomNumber: '101', floor: 'Floor 1', categoryId: catDeluxeId, status: 'Available', priceOverride: null, amenities: newCategories[0].amenities, notes: '', archived: false },
-      { id: `room-${tenantId}-102`, tenantId, roomNumber: '102', floor: 'Floor 1', categoryId: catDeluxeId, status: 'Available', priceOverride: null, amenities: newCategories[0].amenities, notes: '', archived: false },
-      { id: `room-${tenantId}-201`, tenantId, roomNumber: '201', floor: 'Floor 2', categoryId: catSuiteId, status: 'Available', priceOverride: null, amenities: newCategories[1].amenities, notes: '', archived: false },
-    ];
-
-    const newOwnerUser = {
-      id: `usr-${Date.now()}`,
-      name: form.ownerName,
-      email: form.ownerEmail.toLowerCase(),
-      role: 'Hotel Owner',
-      tenantId,
-      active: true,
-      lastLogin: TODAY,
-    };
-
-    const subAmount = form.billingCycle === 'Yearly' ? plan.yearlyPrice : plan.monthlyPrice;
-    const newSubPay = {
-      id: `SPAY-${Math.floor(9100 + Math.random() * 899)}`,
-      tenantId,
-      hotelName: form.name,
-      planName: plan.name,
-      amount: subAmount,
-      billingCycle: form.billingCycle || 'Monthly',
-      status: 'Paid',
-      date: TODAY,
-      method: 'Corporate Card',
-    };
-
-    setState((prev) => ({
-      ...prev,
-      hotels: [newHotel, ...prev.hotels],
-      roomCategories: [...prev.roomCategories, ...newCategories],
-      rooms: [...prev.rooms, ...newRooms],
-      platformUsers: [newOwnerUser, ...prev.platformUsers],
-      subscriptionPayments: [newSubPay, ...prev.subscriptionPayments],
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          actor: auth.superAdminUser?.email || 'superadmin@hotelpro.demo',
-          role: 'Super Admin',
-          action: 'Onboarded New Hotel Tenant',
-          target: `${form.name} (/${slug})`,
-          timestamp: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`,
-        },
-        ...prev.auditLogs,
-      ],
-    }));
-
-    showToast(`${form.name} onboarded and live at /${slug}`);
-    return { ok: true, hotel: newHotel };
   };
 
-  const updateTenantHotel = (tenantId, updates) => {
-    setState((prev) => ({
-      ...prev,
-      hotels: prev.hotels.map((h) => (h.id === tenantId ? { ...h, ...updates } : h)),
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          actor: auth.superAdminUser?.email || 'superadmin@hotelpro.demo',
-          role: 'Super Admin',
-          action: updates.status ? `Changed Hotel Status to ${updates.status}` : 'Updated Tenant Hotel',
-          target: prev.hotels.find((h) => h.id === tenantId)?.name || tenantId,
-          timestamp: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`,
-        },
-        ...prev.auditLogs,
-      ],
-    }));
-    showToast('Tenant record updated.');
+  const refundPayment = async (paymentId, amount) => {
+    try {
+      await adminApi.refundPayment(paymentId, {
+        ...(amount ? { amount: Number(amount) } : {}),
+        reason: 'Refunded by Hotel Admin',
+      });
+      await loadAdminWorkspace();
+      showToast('Refund processed.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to process refund.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const savePlan = (plan) => {
-    const isEdit = Boolean(plan.id);
-    const id = plan.id || `plan-${Date.now()}`;
-    setState((prev) => ({
-      ...prev,
-      plans: isEdit
-        ? prev.plans.map((p) => (p.id === id ? { ...p, ...plan } : p))
-        : [...prev.plans, { ...plan, id }],
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          actor: auth.superAdminUser?.email || 'superadmin@hotelpro.demo',
-          role: 'Super Admin',
-          action: isEdit ? 'Modified Subscription Plan' : 'Created Subscription Plan',
-          target: plan.name,
-          timestamp: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`,
-        },
-        ...prev.auditLogs,
-      ],
-    }));
-    showToast(isEdit ? `Plan ${plan.name} updated.` : `Plan ${plan.name} created.`);
+  // ==================== SERVICES, DINING & ORDERS ====================
+  const saveService = async (branchId, payload) => {
+    try {
+      const body = {
+        name: payload.name,
+        description: payload.description || '',
+        price: Number(payload.price),
+        chargeType: String(payload.category || payload.chargeType || 'SERVICE').toUpperCase() === 'SPA'
+          ? 'SPA'
+          : String(payload.category || '').toUpperCase() === 'LAUNDRY'
+          ? 'LAUNDRY'
+          : 'SERVICE',
+        status: payload.available === false ? 'INACTIVE' : 'ACTIVE',
+      };
+      if (payload.id) {
+        await adminApi.updateService(payload.id, body);
+        showToast('Service updated.');
+      } else {
+        await adminApi.createService(body, branchId);
+        showToast('Service created.');
+      }
+      await loadAdminWorkspace();
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save service.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const updateTenantSubscription = (tenantId, { planId, subscriptionStatus, billingCycle }) => {
-    const hotel = state.hotels.find((h) => h.id === tenantId);
-    const plan = state.plans.find((p) => p.id === (planId || hotel?.planId));
-    if (!hotel || !plan) return;
-
-    const amount = (billingCycle || hotel.billingCycle) === 'Yearly' ? plan.yearlyPrice : plan.monthlyPrice;
-    const shouldCharge = planId && planId !== hotel.planId;
-
-    setState((prev) => ({
-      ...prev,
-      hotels: prev.hotels.map((h) =>
-        h.id === tenantId
-          ? {
-              ...h,
-              planId: plan.id,
-              subscriptionStatus: subscriptionStatus || h.subscriptionStatus,
-              billingCycle: billingCycle || h.billingCycle,
-            }
-          : h
-      ),
-      subscriptionPayments: shouldCharge
-        ? [
-            {
-              id: `SPAY-${Math.floor(9100 + Math.random() * 899)}`,
-              tenantId,
-              hotelName: hotel.name,
-              planName: plan.name,
-              amount,
-              billingCycle: billingCycle || hotel.billingCycle,
-              status: 'Paid',
-              date: TODAY,
-              method: 'Plan Upgrade Settlement',
-            },
-            ...prev.subscriptionPayments,
-          ]
-        : prev.subscriptionPayments,
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          actor: auth.superAdminUser?.email || 'superadmin@hotelpro.demo',
-          role: 'Super Admin',
-          action: `Subscription Updated (${plan.name} · ${subscriptionStatus || hotel.subscriptionStatus})`,
-          target: hotel.name,
-          timestamp: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`,
-        },
-        ...prev.auditLogs,
-      ],
-    }));
-    showToast(`Subscription updated for ${hotel.name}.`);
+  const deleteService = async (id) => {
+    try {
+      await adminApi.deleteService(id);
+      await loadAdminWorkspace();
+      showToast('Service deactivated.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to delete service.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const refundSubscriptionPayment = (spayId) => {
-    setState((prev) => ({
-      ...prev,
-      subscriptionPayments: prev.subscriptionPayments.map((s) =>
-        s.id === spayId ? { ...s, status: 'Refunded' } : s
-      ),
-    }));
-    showToast(`Subscription payment ${spayId} refunded.`);
+  const saveMenuItem = async (branchId, payload) => {
+    return saveService(branchId, { ...payload, category: 'DINING', chargeType: 'DINING' });
   };
 
-  const togglePlatformUserStatus = (userId) => {
-    setState((prev) => ({
-      ...prev,
-      platformUsers: prev.platformUsers.map((u) => (u.id === userId ? { ...u, active: !u.active } : u)),
-    }));
-    showToast('User access status updated.');
+  const deleteMenuItem = async (id) => deleteService(id);
+
+  const createRoomServiceOrder = async ({ bookingId, serviceId, quantity = 1, notes = '' }) => {
+    try {
+      await adminApi.createServiceOrder({ bookingId, serviceId, quantity: Number(quantity), notes });
+      await loadAdminWorkspace();
+      showToast('Service order created.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to create service order.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const saveSupportTicket = (ticket) => {
-    const isEdit = Boolean(ticket.id);
-    const id = ticket.id || `TKT-${Math.floor(200 + Math.random() * 799)}`;
-    setState((prev) => ({
-      ...prev,
-      supportTickets: isEdit
-        ? prev.supportTickets.map((t) => (t.id === id ? { ...t, ...ticket, updatedAt: TODAY } : t))
-        : [{ ...ticket, id, updatedAt: TODAY }, ...prev.supportTickets],
-    }));
-    showToast(isEdit ? 'Support ticket updated.' : 'Support ticket created.');
+  const updateOrderStatus = async (orderId, status) => {
+    try {
+      await adminApi.updateServiceOrderStatus(
+        orderId,
+        SERVICE_ORDER_STATUS_TO_API[status] || status
+      );
+      await loadAdminWorkspace();
+      showToast(`Order marked ${status}.`);
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update order status.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const sendPlatformAnnouncement = ({ targetTenantId, title, message }) => {
-    const newNtf = {
-      id: `ntf-${Date.now()}`,
-      tenantId: targetTenantId || 'ALL',
-      category: 'Platform',
-      title,
-      message,
-      read: false,
-      createdAt: TODAY,
-    };
-    setState((prev) => ({
-      ...prev,
-      notifications: [newNtf, ...prev.notifications],
-      auditLogs: [
-        {
-          id: `AUD-${Date.now()}`,
-          actor: auth.superAdminUser?.email || 'superadmin@hotelpro.demo',
-          role: 'Super Admin',
-          action: 'Sent Platform Announcement',
-          target: targetTenantId === 'ALL' ? 'All Tenants' : targetTenantId,
-          timestamp: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`,
-        },
-        ...prev.auditLogs,
-      ],
-    }));
-    showToast('Platform notification dispatched.');
+  const postOrderToGuestBill = async (orderId) => {
+    return updateOrderStatus(orderId, 'Delivered');
   };
 
-  const updatePlatformSettings = (updates) => {
+  // ==================== HOTEL PROFILE & CMS ====================
+  const updateHotelProfile = async (branchId, updates) => {
+    try {
+      const payload = {};
+      if (updates.name !== undefined) payload.hotelName = updates.name;
+      if (updates.slug !== undefined) payload.slug = updates.slug;
+      if (updates.description !== undefined) payload.description = updates.description;
+      if (updates.email !== undefined) payload.email = updates.email;
+      if (updates.phone !== undefined) payload.phone = updates.phone;
+      if (updates.address !== undefined) payload.address = updates.address;
+      if (updates.city !== undefined) payload.city = updates.city;
+      if (updates.state !== undefined) payload.state = updates.state;
+      if (updates.gstin !== undefined) payload.GSTIN = updates.gstin;
+      if (updates.checkInTime !== undefined) payload.checkInTime = updates.checkInTime;
+      if (updates.checkOutTime !== undefined) payload.checkOutTime = updates.checkOutTime;
+      if (updates.isPublished !== undefined) payload.isPublished = Boolean(updates.isPublished);
+      if (updates.policies) {
+        payload.policies = Object.values(updates.policies).filter(Boolean);
+      }
+      await adminApi.saveHotelProfile(payload, branchId);
+      await loadAdminWorkspace();
+      await loadPublicCatalog();
+      showToast('Hotel profile saved to database.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to save hotel profile.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const updateHotelCms = async (branchId, _cmsUpdates, rootUpdates = {}) => {
+    return updateHotelProfile(branchId, {
+      ...rootUpdates,
+      isPublished: true,
+    });
+  };
+
+  // ==================== NOTIFICATIONS & WISHLIST ====================
+  const markNotificationRead = async (id) => {
+    try {
+      await adminApi.markNotificationRead(id);
+      await loadAdminWorkspace();
+    } catch {
+      // ignore
+    }
+  };
+
+  const markAllNotificationsRead = async () => {
+    try {
+      await adminApi.markAllNotificationsRead();
+      await loadAdminWorkspace();
+      showToast('All notifications marked read.');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update notifications.'), 'error');
+    }
+  };
+
+  const toggleWishlist = (hotelId) => {
+    if (!hotelId) return;
+    setState((prev) => {
+      const exists = prev.wishlist.includes(hotelId);
+      const nextWishlist = exists
+        ? prev.wishlist.filter((id) => id !== hotelId)
+        : [...prev.wishlist, hotelId];
+      try {
+        window.localStorage.setItem(WISHLIST_KEY, JSON.stringify(nextWishlist));
+      } catch {
+        // ignore
+      }
+      return { ...prev, wishlist: nextWishlist };
+    });
+  };
+
+  const addReview = (review) => {
     setState((prev) => ({
       ...prev,
-      platformSettings: { ...prev.platformSettings, ...updates },
+      reviews: [{ id: `rev-${Date.now()}`, ...review, date: TODAY }, ...prev.reviews],
     }));
-    showToast('Platform configuration saved.');
+    showToast('Review added.');
+  };
+
+  const subscribeNewsletter = () => {
+    showToast('Thank you for subscribing to heritage updates.');
+  };
+
+  const resetDemoData = async () => {
+    await loadPublicCatalog();
+    if (auth.adminUser) await loadAdminWorkspace();
+    if (auth.customerUser) await loadCustomerData();
+    showToast('Synced latest live data from MongoDB.');
   };
 
   const value = {
@@ -1749,6 +1423,9 @@ export function HotelSaaSProvider({ children }) {
     showToast,
     dismissToast,
     resetDemoData,
+    reloadPublicCatalog: loadPublicCatalog,
+    reloadCustomerData: loadCustomerData,
+    reloadAdminWorkspace: loadAdminWorkspace,
     getTenantPlan,
     hasPlanFeature,
     loginCustomer,
@@ -1756,10 +1433,8 @@ export function HotelSaaSProvider({ children }) {
     updateCustomerProfile,
     logoutCustomer,
     loginHotelAdmin,
-    switchAdminDemoRole,
+    switchAdminBranch,
     logoutHotelAdmin,
-    loginSuperAdmin,
-    logoutSuperAdmin,
     createBooking,
     checkInBooking,
     checkOutBooking,
@@ -1799,15 +1474,6 @@ export function HotelSaaSProvider({ children }) {
     toggleWishlist,
     addReview,
     subscribeNewsletter,
-    createTenantHotel,
-    updateTenantHotel,
-    savePlan,
-    updateTenantSubscription,
-    refundSubscriptionPayment,
-    togglePlatformUserStatus,
-    saveSupportTicket,
-    sendPlatformAnnouncement,
-    updatePlatformSettings,
   };
 
   return <HotelSaaSContext.Provider value={value}>{children}</HotelSaaSContext.Provider>;

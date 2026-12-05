@@ -1,4 +1,4 @@
-export const TODAY = '2026-12-02';
+export const TODAY = new Date().toISOString().slice(0, 10);
 
 export function addDays(dateStr, days) {
   const date = new Date(`${dateStr}T00:00:00`);

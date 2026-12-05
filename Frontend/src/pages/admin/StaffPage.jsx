@@ -23,6 +23,8 @@ export default function StaffPage() {
     department: 'Reception',
     role: '',
     active: true,
+    roleId: '',
+    password: '',
     permissions: ['reservations', 'frontDesk'],
   });
 
@@ -30,22 +32,27 @@ export default function StaffPage() {
   const activeCount = staff.filter((s) => s.active).length;
 
   const openAdd = () => {
+    const assignableRoles = (state.roles || []).filter(
+      (r) => r.code !== 'TENANT_OWNER' && r.code !== 'SUPER_ADMIN' && r.code !== 'CUSTOMER'
+    );
     setForm({
       id: null,
       name: '',
       email: '',
       phone: '',
       department: 'Reception',
-      role: 'Duty Receptionist',
+      role: assignableRoles[0]?.name || 'Duty Receptionist',
+      roleId: assignableRoles[0]?._id || '',
+      password: '',
       active: true,
       permissions: ['reservations', 'frontDesk'],
     });
     setModalOpen(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    const res = saveEmployee(tenant.id, form);
+    const res = await saveEmployee(tenant.id, form);
     if (res.ok) setModalOpen(false);
   };
 
@@ -161,9 +168,41 @@ export default function StaffPage() {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium mb-1">Role / Title *</label>
-              <input type="text" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
+              <label className="block text-xs font-medium mb-1">Role *</label>
+              {(state.roles || []).filter((r) => r.code !== 'TENANT_OWNER' && r.code !== 'SUPER_ADMIN' && r.code !== 'CUSTOMER').length > 0 ? (
+                <select
+                  value={form.roleId || ''}
+                  onChange={(e) => {
+                    const selected = state.roles.find((r) => r._id === e.target.value);
+                    setForm({ ...form, roleId: e.target.value, role: selected?.name || form.role });
+                  }}
+                  className="w-full px-3 py-2 text-sm border rounded-lg bg-white"
+                >
+                  {(state.roles || [])
+                    .filter((r) => r.code !== 'TENANT_OWNER' && r.code !== 'SUPER_ADMIN' && r.code !== 'CUSTOMER')
+                    .map((r) => (
+                      <option key={r._id} value={r._id}>
+                        {r.name} ({r.code})
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <input type="text" required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
+              )}
             </div>
+            {!form.id && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium mb-1">Initial Password (min 8 chars)</label>
+                <input
+                  type="password"
+                  minLength={8}
+                  value={form.password || ''}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Default: StaffPass@123"
+                  className="w-full px-3 py-2 text-sm border rounded-lg"
+                />
+              </div>
+            )}
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm border rounded-lg">Cancel</button>

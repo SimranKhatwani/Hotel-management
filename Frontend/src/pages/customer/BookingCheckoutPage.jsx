@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CheckCircle2,
   AlertCircle,
@@ -19,10 +19,10 @@ import {
   calculateNights,
   calculatePricingBreakdown,
   formatINR,
-  getAvailableRoomsForCategory,
-  getEffectiveNightlyRate,
-  validateCoupon,
 } from '../../utils/hotelLogic';
+import { usePublicAvailability } from '../../services/usePublicAvailability';
+import { customerApi } from '../../services/hotelBackendApi';
+import { extractErrorMessage } from '../../services/apiClients';
 
 export default function BookingCheckoutPage() {
   const [searchParams] = useSearchParams();
@@ -76,35 +76,44 @@ export default function BookingCheckoutPage() {
   const [processing, setProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState('');
 
+  useEffect(() => {
+    if (!hotelId && activeHotels[0]?.id) {
+      setHotelId(activeHotels[0].id);
+    }
+  }, [hotelId, activeHotels]);
+
+  useEffect(() => {
+    if (!categoryId && hotelCategories[0]?.id) {
+      setCategoryId(hotelCategories[0].id);
+    }
+  }, [categoryId, hotelCategories]);
+
+  useEffect(() => {
+    if (auth.customerUser) {
+      if (!guestName) setGuestName(auth.customerUser.name || '');
+      if (!guestEmail) setGuestEmail(auth.customerUser.email || '');
+      if (!guestPhone) setGuestPhone(auth.customerUser.phone || '');
+    }
+  }, [auth.customerUser]);
+
   const hotel = activeHotels.find((h) => h.id === hotelId) || activeHotels[0];
   const category =
     state.roomCategories.find((c) => c.id === categoryId && c.tenantId === hotel?.id) ||
     hotelCategories[0];
   const hotelServices = state.services.filter((s) => s.tenantId === hotel?.id && s.available);
 
-  const availableRooms = useMemo(() => {
-    if (!hotel || !category) return [];
-    return getAvailableRoomsForCategory(
-      state.rooms,
-      state.bookings,
-      state.blockedDates,
-      hotel.id,
-      category.id,
-      checkIn,
-      checkOut
-    );
-  }, [state.rooms, state.bookings, state.blockedDates, hotel, category, checkIn, checkOut]);
+  const { categoriesById: liveAvailability } = usePublicAvailability({
+    propertyId: hotel?.id,
+    checkIn,
+    checkOut,
+    adults,
+    numberOfRooms: roomCount,
+  });
 
+  const availInfo = category ? liveAvailability[category.id] : null;
+  const availableCount = availInfo ? Number(availInfo.availableCount || 0) : 0;
+  const nightlyRate = availInfo?.averageNightlyRate ?? category?.basePrice ?? 0;
   const nights = calculateNights(checkIn, checkOut);
-  const nightlyRate = category
-    ? getEffectiveNightlyRate({
-        basePrice: category.basePrice,
-        rateRules: state.rateRules,
-        tenantId: hotel.id,
-        categoryId: category.id,
-        checkIn,
-      })
-    : 0;
 
   const mealPlan = (category?.mealPlans || []).find((m) => m.id === mealPlanId) || {
     id: 'ep',
@@ -119,17 +128,7 @@ export default function BookingCheckoutPage() {
   const preDiscountSubtotal =
     nightlyRate * nights * roomCount + mealPlan.extraPerNight * nights * roomCount + servicesTotal;
 
-  const discountAmount = useMemo(() => {
-    if (!appliedCoupon) return 0;
-    const res = validateCoupon({
-      couponCode: appliedCoupon.code,
-      tenantId: hotel?.id,
-      categoryId: category?.id,
-      subtotal: preDiscountSubtotal,
-      coupons: state.coupons,
-    });
-    return res.valid ? res.discount : 0;
-  }, [appliedCoupon, hotel, category, preDiscountSubtotal, state.coupons]);
+  const discountAmount = appliedCoupon?.discountAmount || 0;
 
   const pricing = calculatePricingBreakdown({
     nightlyRate,
@@ -156,28 +155,37 @@ export default function BookingCheckoutPage() {
     );
   };
 
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     setCouponError('');
-    const result = validateCoupon({
-      couponCode: couponInput,
-      tenantId: hotel?.id,
-      categoryId: category?.id,
-      subtotal: preDiscountSubtotal,
-      coupons: state.coupons,
-    });
-    if (!result.valid) {
-      setAppliedCoupon(null);
-      setCouponError(result.error);
+    if (!couponInput.trim()) return;
+    if (!auth.customerUser) {
+      setCouponError('Please sign in as a customer to validate and apply coupon codes.');
       return;
     }
-    setAppliedCoupon(result.coupon);
-    showToast(`Coupon ${result.coupon.code} applied (-${formatINR(result.discount)}).`);
+    try {
+      const res = await customerApi.validateCoupon({
+        propertyId: hotel?.id,
+        code: couponInput.trim().toUpperCase(),
+        bookingAmount: preDiscountSubtotal,
+        categoryIds: category ? [category.id] : [],
+      });
+      const discount = Number(res?.discountAmount || 0);
+      setAppliedCoupon({
+        code: couponInput.trim().toUpperCase(),
+        title: res?.coupon?.discountType || 'Offer',
+        discountAmount: discount,
+      });
+      showToast(`Coupon ${couponInput.trim().toUpperCase()} applied (-${formatINR(discount)}).`);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(extractErrorMessage(err, 'Invalid or inapplicable coupon code.'));
+    }
   };
 
   const validateStep1 = () => {
     if (!hotel || !category) return false;
-    if (availableRooms.length < roomCount) {
-      showToast(`Only ${availableRooms.length} room(s) available for these dates.`, 'error');
+    if (availableCount < roomCount) {
+      showToast(`Only ${availableCount} room(s) available for these dates.`, 'error');
       return false;
     }
     return true;
@@ -191,51 +199,53 @@ export default function BookingCheckoutPage() {
     return true;
   };
 
-  const handleCompleteBooking = () => {
+  const handleCompleteBooking = async () => {
     if (!validateStep1() || !validateStep2()) return;
+    if (!auth.customerUser) {
+      setPaymentError('Please sign in with your Guest Account before completing a reservation.');
+      return;
+    }
     setPaymentError('');
     setProcessing(true);
 
-    setTimeout(() => {
-      if (simulateFailure && paymentMethod !== 'Pay at Hotel') {
-        setProcessing(false);
-        setPaymentError(
-          'Simulated gateway decline: Card issuer verification timed out. Uncheck "Simulate Payment Failure" or try another method to complete.'
-        );
-        return;
-      }
-
-      const res = createBooking({
-        tenantId: hotel.id,
-        categoryId: category.id,
-        checkIn,
-        checkOut,
-        adults,
-        children,
-        roomCount,
-        guestDetails: {
-          name: guestName.trim(),
-          email: guestEmail.trim(),
-          phone: guestPhone.trim(),
-          city: guestCity.trim(),
-          idType,
-          idNumber: idNumber.trim() || 'VERIFIED-AT-DESK',
-          specialRequests: specialRequests.trim(),
-        },
-        mealPlanId: mealPlan.id,
-        selectedServiceIds,
-        couponCode: appliedCoupon?.code || '',
-        paymentMethod,
-        source: 'Website',
-      });
-
+    if (simulateFailure && paymentMethod !== 'Pay at Hotel') {
       setProcessing(false);
-      if (!res.ok) {
-        setPaymentError(res.error);
-        return;
-      }
-      navigate(`/booking/confirmation/${res.booking.id}`);
-    }, 850);
+      setPaymentError(
+        'Simulated gateway decline: Card issuer verification timed out. Uncheck "Simulate Payment Failure" or try another method to complete.'
+      );
+      return;
+    }
+
+    const res = await createBooking({
+      tenantId: hotel.id,
+      categoryId: category.id,
+      checkIn,
+      checkOut,
+      adults,
+      children,
+      roomCount,
+      guestDetails: {
+        name: guestName.trim(),
+        email: guestEmail.trim(),
+        phone: guestPhone.trim(),
+        city: guestCity.trim(),
+        idType,
+        idNumber: idNumber.trim() || 'VERIFIED-AT-DESK',
+        specialRequests: specialRequests.trim(),
+      },
+      mealPlanId: mealPlan.id,
+      selectedServiceIds,
+      couponCode: appliedCoupon?.code || '',
+      paymentMethod,
+      source: 'Website',
+    });
+
+    setProcessing(false);
+    if (!res.ok) {
+      setPaymentError(res.error);
+      return;
+    }
+    navigate(`/booking/confirmation/${res.booking.id}`);
   };
 
   return (
@@ -405,15 +415,15 @@ export default function BookingCheckoutPage() {
                     <div className="text-sm">
                       <span className="font-semibold text-[#262522]">{category.name}</span>
                       <span className="text-xs text-[#262522]/65 block mt-0.5">
-                        {availableRooms.length} suite(s) available for {checkIn} to {checkOut}
+                        {availableCount} suite(s) available for {checkIn} to {checkOut}
                       </span>
                     </div>
                     <span
                       className={`text-xs font-semibold ${
-                        availableRooms.length >= roomCount ? 'text-emerald-700' : 'text-red-700'
+                        availableCount >= roomCount ? 'text-emerald-700' : 'text-red-700'
                       }`}
                     >
-                      {availableRooms.length >= roomCount ? 'Available' : 'Unavailable'}
+                      {availableCount >= roomCount ? 'Available' : 'Unavailable'}
                     </span>
                   </div>
                 )}
@@ -595,6 +605,20 @@ export default function BookingCheckoutPage() {
                   </div>
                 </div>
 
+                {!auth.customerUser && (
+                  <div className="p-4 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <span>
+                      Guest account authentication is required to confirm a reservation in the database.
+                    </span>
+                    <Link
+                      to={`/auth/login?redirect=${encodeURIComponent(`/booking?hotelId=${hotel?.id || ''}&categoryId=${category?.id || ''}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`)}`}
+                      className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-md shrink-0 text-center"
+                    >
+                      Sign In / Register
+                    </Link>
+                  </div>
+                )}
+
                 <div className="flex justify-between pt-2">
                   <button
                     type="button"
@@ -683,6 +707,20 @@ export default function BookingCheckoutPage() {
                     </span>
                   </div>
                 </div>
+
+                {!auth.customerUser && (
+                  <div className="p-4 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <span>
+                      Guest account authentication is required to confirm a reservation in the database.
+                    </span>
+                    <Link
+                      to={`/auth/login?redirect=${encodeURIComponent(`/booking?hotelId=${hotel?.id || ''}&categoryId=${category?.id || ''}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`)}`}
+                      className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-md shrink-0 text-center"
+                    >
+                      Sign In / Register
+                    </Link>
+                  </div>
+                )}
 
                 <div className="flex justify-between pt-2">
                   <button
@@ -794,6 +832,20 @@ export default function BookingCheckoutPage() {
                   <div className="p-4 rounded-md bg-red-50 border border-red-200 flex items-start gap-2.5 text-sm text-red-900">
                     <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     <span>{paymentError}</span>
+                  </div>
+                )}
+
+                {!auth.customerUser && (
+                  <div className="p-4 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <span>
+                      Guest account authentication is required to confirm a reservation in the database.
+                    </span>
+                    <Link
+                      to={`/auth/login?redirect=${encodeURIComponent(`/booking?hotelId=${hotel?.id || ''}&categoryId=${category?.id || ''}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`)}`}
+                      className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-md shrink-0 text-center"
+                    >
+                      Sign In / Register
+                    </Link>
                   </div>
                 )}
 

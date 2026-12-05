@@ -1,11 +1,10 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { HotelSaaSProvider } from './context/HotelSaaSContext';
 import ToastContainer from './components/common/ToastContainer';
 
 import CustomerLayout from './components/layouts/CustomerLayout';
 import AdminLayout from './components/layouts/AdminLayout';
-import SuperAdminLayout from './components/layouts/SuperAdminLayout';
 import SuperAdminRoutes from './modules/superadmin/routes/SuperAdminRoutes';
 
 // Customer Pages
@@ -54,22 +53,9 @@ import RestaurantPage from './pages/admin/RestaurantPage';
 import ServicesAmenitiesPage from './pages/admin/ServicesAmenitiesPage';
 import ReportsPage from './pages/admin/ReportsPage';
 import WebsiteCmsPage from './pages/admin/WebsiteCmsPage';
+// Notifications & Settings
 import NotificationsPage from './pages/admin/NotificationsPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
-
-// Super Admin Pages
-import SuperAdminLoginPage from './pages/superadmin/SuperAdminLoginPage';
-import SuperAdminDashboardPage from './pages/superadmin/SuperAdminDashboardPage';
-import TenantsPage from './pages/superadmin/TenantsPage';
-import PlansPage from './pages/superadmin/PlansPage';
-import SubscriptionsPage from './pages/superadmin/SubscriptionsPage';
-import PlatformPaymentsPage from './pages/superadmin/PlatformPaymentsPage';
-import PlatformUsersPage from './pages/superadmin/PlatformUsersPage';
-import FeatureManagementPage from './pages/superadmin/FeatureManagementPage';
-import SupportTicketsPage from './pages/superadmin/SupportTicketsPage';
-import PlatformNotificationsPage from './pages/superadmin/PlatformNotificationsPage';
-import AuditLogsPage from './pages/superadmin/AuditLogsPage';
-import PlatformSettingsPage from './pages/superadmin/PlatformSettingsPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -112,22 +98,7 @@ export default function App() {
 
           {/* Dedicated Super Admin Portal (/sd) */}
           <Route path="/sd/*" element={<SuperAdminRoutes />} />
-
-          {/* Super Admin Control Plane */}
-          <Route path="/sa/login" element={<SuperAdminLoginPage />} />
-          <Route path="/sa" element={<SuperAdminLayout />}>
-            <Route index element={<SuperAdminDashboardPage />} />
-            <Route path="tenants" element={<TenantsPage />} />
-            <Route path="plans" element={<PlansPage />} />
-            <Route path="subscriptions" element={<SubscriptionsPage />} />
-            <Route path="payments" element={<PlatformPaymentsPage />} />
-            <Route path="users" element={<PlatformUsersPage />} />
-            <Route path="features" element={<FeatureManagementPage />} />
-            <Route path="support" element={<SupportTicketsPage />} />
-            <Route path="notifications" element={<PlatformNotificationsPage />} />
-            <Route path="audit-logs" element={<AuditLogsPage />} />
-            <Route path="settings" element={<PlatformSettingsPage />} />
-          </Route>
+          <Route path="/sa/*" element={<Navigate to="/sd" replace />} />
 
           {/* Customer Luxury Hospitality Website & Tenant Public Microsites */}
           <Route element={<CustomerLayout />}>

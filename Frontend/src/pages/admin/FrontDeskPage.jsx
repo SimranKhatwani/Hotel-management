@@ -38,9 +38,9 @@ export default function FrontDeskPage() {
     setPayMethod('Credit Card');
   };
 
-  const handleConfirmCheckIn = (e) => {
+  const handleConfirmCheckIn = async (e) => {
     e.preventDefault();
-    const res = checkInBooking({
+    const res = await checkInBooking({
       bookingId: checkInModal.id,
       assignedRoomId: selectedRoomId,
       advanceAmount: Number(advanceAmount),
@@ -73,9 +73,9 @@ export default function FrontDeskPage() {
     setExtraAmount('');
   };
 
-  const handleConfirmCheckOut = (e) => {
+  const handleConfirmCheckOut = async (e) => {
     e.preventDefault();
-    const res = checkOutBooking({
+    const res = await checkOutBooking({
       bookingId: checkOutModal.id,
       extraChargesToAdd: extraChargesList,
       paymentAmount: Number(checkoutPayAmount),

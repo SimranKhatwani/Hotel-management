@@ -8,9 +8,8 @@ import {
   addDays,
   calculateNights,
   formatINR,
-  getAvailableRoomsForCategory,
-  getEffectiveNightlyRate,
 } from '../../utils/hotelLogic';
+import { usePublicAvailability } from '../../services/usePublicAvailability';
 
 export default function RoomDetailsPage() {
   const { hotelSlug, categoryId } = useParams();
@@ -36,6 +35,13 @@ export default function RoomDetailsPage() {
     category?.mealPlans?.[0]?.id || 'ep'
   );
 
+  const { categoriesById: liveAvailability } = usePublicAvailability({
+    propertyId: hotel?.id,
+    checkIn,
+    checkOut,
+    numberOfRooms: roomCount,
+  });
+
   if (!hotel || !category) {
     return (
       <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-4">
@@ -47,22 +53,9 @@ export default function RoomDetailsPage() {
     );
   }
 
-  const availableRooms = getAvailableRoomsForCategory(
-    state.rooms,
-    state.bookings,
-    state.blockedDates,
-    hotel.id,
-    category.id,
-    checkIn,
-    checkOut
-  );
-  const nightlyRate = getEffectiveNightlyRate({
-    basePrice: category.basePrice,
-    rateRules: state.rateRules,
-    tenantId: hotel.id,
-    categoryId: category.id,
-    checkIn,
-  });
+  const availInfo = liveAvailability[category.id];
+  const availableCount = availInfo ? Number(availInfo.availableCount || 0) : 0;
+  const nightlyRate = availInfo?.averageNightlyRate ?? category.basePrice;
   const nights = calculateNights(checkIn, checkOut);
   const mealPlan = (category.mealPlans || []).find((m) => m.id === selectedMealPlanId) || {
     id: 'ep',
@@ -70,7 +63,7 @@ export default function RoomDetailsPage() {
     extraPerNight: 0,
   };
   const estimatedSubtotal = (nightlyRate + mealPlan.extraPerNight) * nights * roomCount;
-  const canProceed = availableRooms.length >= roomCount;
+  const canProceed = availableCount >= roomCount;
 
   const handleReserve = () => {
     setBookingDraft((prev) => ({
@@ -202,7 +195,7 @@ export default function RoomDetailsPage() {
                   className="w-full px-3 py-2 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md tabular-nums"
                 >
                   {[1, 2, 3, 4].map((n) => (
-                    <option key={n} value={n} disabled={n > availableRooms.length && availableRooms.length > 0}>
+                    <option key={n} value={n} disabled={n > availableCount && availableCount > 0}>
                       {n} {n === 1 ? 'Room' : 'Rooms'}
                     </option>
                   ))}

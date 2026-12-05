@@ -8,9 +8,8 @@ import {
   TODAY,
   addDays,
   formatINR,
-  getAvailableRoomsForCategory,
-  getEffectiveNightlyRate,
 } from '../../utils/hotelLogic';
+import { usePublicAvailability } from '../../services/usePublicAvailability';
 
 export default function HotelsPage() {
   const { state, bookingDraft } = useHotelSaaS();
@@ -23,7 +22,14 @@ export default function HotelsPage() {
   const checkOut = searchParams.get('checkOut') || bookingDraft.checkOut || addDays(TODAY, 3);
   const roomCount = Number(searchParams.get('rooms') || bookingDraft.roomCount || 1);
 
-  const [maxPrice, setMaxPrice] = useState(95000);
+  const { categoriesById: liveAvailability } = usePublicAvailability({
+    propertyId: hotel?.id,
+    checkIn,
+    checkOut,
+    numberOfRooms: roomCount,
+  });
+
+  const [maxPrice, setMaxPrice] = useState(100000);
   const [minGuests, setMinGuests] = useState(1);
   const [selectedAmenities, setSelectedAmenities] = useState([]);
   const [sortBy, setSortBy] = useState('recommended');
@@ -54,7 +60,7 @@ export default function HotelsPage() {
   };
 
   const resetFilters = () => {
-    setMaxPrice(95000);
+    setMaxPrice(100000);
     setMinGuests(1);
     setSelectedAmenities([]);
     setSortBy('recommended');
@@ -98,9 +104,9 @@ export default function HotelsPage() {
             </div>
             <input
               type="range"
-              min={15000}
-              max={95000}
-              step={2500}
+              min={1000}
+              max={100000}
+              step={1000}
               value={maxPrice}
               onChange={(e) => setMaxPrice(Number(e.target.value))}
               className="w-full accent-[#542B32]"
@@ -192,23 +198,10 @@ export default function HotelsPage() {
           ) : (
             <div className="space-y-6">
               {filtered.map((cat) => {
-                const avail = getAvailableRoomsForCategory(
-                  state.rooms,
-                  state.bookings,
-                  state.blockedDates,
-                  hotel.id,
-                  cat.id,
-                  checkIn,
-                  checkOut
-                );
-                const effectiveRate = getEffectiveNightlyRate({
-                  basePrice: cat.basePrice,
-                  rateRules: state.rateRules,
-                  tenantId: hotel.id,
-                  categoryId: cat.id,
-                  checkIn,
-                });
-                const canBook = avail.length >= roomCount;
+                const availInfo = liveAvailability[cat.id];
+                const availCount = availInfo ? Number(availInfo.availableCount || 0) : 0;
+                const effectiveRate = availInfo?.averageNightlyRate ?? cat.basePrice;
+                const canBook = availCount >= roomCount;
 
                 return (
                   <div
@@ -248,11 +241,11 @@ export default function HotelsPage() {
                         </div>
                         <div
                           className={`text-xs font-semibold pt-1 ${
-                            avail.length > 0 ? 'text-[#173F35]' : 'text-[#991B1B]'
+                            availCount > 0 ? 'text-[#173F35]' : 'text-[#991B1B]'
                           }`}
                         >
-                          {avail.length > 0
-                            ? `${avail.length} suite(s) available for ${checkIn} → ${checkOut}`
+                          {availCount > 0
+                            ? `${availCount} suite(s) available for ${checkIn} → ${checkOut}`
                             : 'Sold out for selected dates'}
                         </div>
                       </div>

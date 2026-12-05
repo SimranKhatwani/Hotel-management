@@ -1,0 +1,243 @@
+import { adminClient, customerClient, publicClient } from './apiClients';
+
+function unwrap(res) {
+  return res?.data?.data ?? res?.data;
+}
+
+// ==================== PUBLIC API (NO AUTH) ====================
+export const publicApi = {
+  getHotels: async (params = {}) => unwrap(await publicClient.get('/public/hotels', { params })),
+  getHotelBySlug: async (slug) => unwrap(await publicClient.get(`/public/hotels/${slug}`)),
+  getRoomCategories: async (propertyId) =>
+    unwrap(await publicClient.get(`/public/hotels/${propertyId}/room-categories`)),
+  getAvailability: async (propertyId, params) =>
+    unwrap(await publicClient.get(`/public/hotels/${propertyId}/availability`, { params })),
+  getServices: async (propertyId) =>
+    unwrap(await publicClient.get(`/public/hotels/${propertyId}/services`)),
+};
+
+// ==================== AUTH API ====================
+export const authApi = {
+  registerCustomer: async (payload) => unwrap(await customerClient.post('/auth/register', payload)),
+  loginWithClient: async (client, payload) => unwrap(await client.post('/auth/login', payload)),
+  logoutWithClient: async (client) => unwrap(await client.post('/auth/logout')),
+  getMeWithClient: async (client) => unwrap(await client.get('/auth/me')),
+  forgotPassword: async (email) =>
+    unwrap(await publicClient.post('/auth/forgot-password', { email })),
+  resetPassword: async (payload) =>
+    unwrap(await publicClient.post('/auth/reset-password', payload)),
+  verifyEmail: async (token) => unwrap(await publicClient.post('/auth/verify-email', { token })),
+  resendVerification: async (email) =>
+    unwrap(await publicClient.post('/auth/resend-verification', { email })),
+};
+
+// ==================== CUSTOMER API ====================
+export const customerApi = {
+  getProfile: async () => unwrap(await customerClient.get('/users/profile')),
+  updateProfile: async (payload) => unwrap(await customerClient.put('/users/profile', payload)),
+  createBooking: async (payload) => unwrap(await customerClient.post('/customer/bookings', payload)),
+  getBookings: async (params = {}) =>
+    unwrap(await customerClient.get('/customer/bookings', { params: { limit: 100, ...params } })),
+  getBooking: async (id) => unwrap(await customerClient.get(`/customer/bookings/${id}`)),
+  cancelBooking: async (id, reason = '') =>
+    unwrap(await customerClient.post(`/customer/bookings/${id}/cancel`, { reason })),
+  getBookingPayments: async (bookingId) =>
+    unwrap(await customerClient.get(`/customer/bookings/${bookingId}/payments`)),
+  getBookingInvoice: async (bookingId) =>
+    unwrap(await customerClient.get(`/customer/bookings/${bookingId}/invoice`)),
+  getBookingFolio: async (bookingId) =>
+    unwrap(await customerClient.get(`/customer/bookings/${bookingId}/folio`)),
+  recordPayment: async (payload) => unwrap(await customerClient.post('/payments', payload)),
+  validateCoupon: async (payload) => unwrap(await customerClient.post('/coupons/validate', payload)),
+};
+
+// ==================== HOTEL ADMIN API ====================
+export const adminApi = {
+  getMyProfile: async () => unwrap(await adminClient.get('/users/profile')),
+  updateMyProfile: async (payload) => unwrap(await adminClient.put('/users/profile', payload)),
+
+  getTenants: async () => unwrap(await adminClient.get('/tenants')),
+  updateTenant: async (tenantId, payload) =>
+    unwrap(await adminClient.put(`/tenants/${tenantId}`, payload)),
+
+  getBranches: async (params = {}) =>
+    unwrap(await adminClient.get('/branches', { params: { limit: 100, ...params } })),
+  createBranch: async (payload) => unwrap(await adminClient.post('/branches', payload)),
+  updateBranch: async (branchId, payload) =>
+    unwrap(await adminClient.put(`/branches/${branchId}`, payload)),
+
+  getHotelProfiles: async (params = {}) =>
+    unwrap(await adminClient.get('/hotel-profile', { params: { limit: 50, ...params } })),
+  saveHotelProfile: async (payload, branchId) =>
+    unwrap(
+      await adminClient.put('/hotel-profile', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+
+  getPlans: async () => unwrap(await adminClient.get('/plans', { params: { limit: 100 } })),
+  getSubscriptions: async () =>
+    unwrap(await adminClient.get('/subscriptions', { params: { limit: 50 } })),
+
+  getRoomCategories: async (params = {}) =>
+    unwrap(await adminClient.get('/room-categories', { params: { limit: 100, ...params } })),
+  createRoomCategory: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/room-categories', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateRoomCategory: async (id, payload) =>
+    unwrap(await adminClient.put(`/room-categories/${id}`, payload)),
+  deleteRoomCategory: async (id) => unwrap(await adminClient.delete(`/room-categories/${id}`)),
+
+  getRooms: async (params = {}) =>
+    unwrap(await adminClient.get('/rooms', { params: { limit: 100, ...params } })),
+  createRoom: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/rooms', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateRoom: async (id, payload) => unwrap(await adminClient.put(`/rooms/${id}`, payload)),
+  updateRoomStatus: async (id, status) =>
+    unwrap(await adminClient.patch(`/rooms/${id}/status`, { status })),
+  deleteRoom: async (id) => unwrap(await adminClient.delete(`/rooms/${id}`)),
+
+  getRates: async (params = {}) =>
+    unwrap(await adminClient.get('/rates', { params: { limit: 100, ...params } })),
+  createRate: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/rates', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateRate: async (id, payload) => unwrap(await adminClient.put(`/rates/${id}`, payload)),
+  deleteRate: async (id) => unwrap(await adminClient.delete(`/rates/${id}`)),
+
+  getCoupons: async (params = {}) =>
+    unwrap(await adminClient.get('/coupons', { params: { limit: 100, ...params } })),
+  createCoupon: async (payload) => unwrap(await adminClient.post('/coupons', payload)),
+  updateCoupon: async (id, payload) => unwrap(await adminClient.put(`/coupons/${id}`, payload)),
+  deleteCoupon: async (id) => unwrap(await adminClient.delete(`/coupons/${id}`)),
+
+  getBookings: async (params = {}) =>
+    unwrap(await adminClient.get('/bookings', { params: { limit: 100, ...params } })),
+  getBooking: async (id) => unwrap(await adminClient.get(`/bookings/${id}`)),
+  getBookingsCalendar: async (params = {}) =>
+    unwrap(await adminClient.get('/bookings/calendar', { params })),
+  checkAvailability: async (params = {}, branchId) =>
+    unwrap(
+      await adminClient.get('/bookings/availability', {
+        params,
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  createBooking: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/bookings', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateBooking: async (id, payload) => unwrap(await adminClient.put(`/bookings/${id}`, payload)),
+  updateBookingStatus: async (id, status) =>
+    unwrap(await adminClient.patch(`/bookings/${id}/status`, { status })),
+  cancelBooking: async (id, reason = '') =>
+    unwrap(await adminClient.post(`/bookings/${id}/cancel`, { reason })),
+
+  getArrivals: async (params = {}) => unwrap(await adminClient.get('/frontdesk/arrivals', { params })),
+  getDepartures: async (params = {}) =>
+    unwrap(await adminClient.get('/frontdesk/departures', { params })),
+  checkIn: async (bookingId, payload = {}) =>
+    unwrap(await adminClient.post(`/frontdesk/${bookingId}/check-in`, payload)),
+  checkOut: async (bookingId, payload = {}) =>
+    unwrap(await adminClient.post(`/frontdesk/${bookingId}/check-out`, payload)),
+
+  getGuests: async (params = {}) =>
+    unwrap(await adminClient.get('/guests', { params: { limit: 100, ...params } })),
+  createGuest: async (payload) => unwrap(await adminClient.post('/guests', payload)),
+  updateGuest: async (id, payload) => unwrap(await adminClient.put(`/guests/${id}`, payload)),
+  updateGuestStatus: async (id, status) =>
+    unwrap(await adminClient.patch(`/guests/${id}/status`, { status })),
+
+  getPayments: async (params = {}) =>
+    unwrap(await adminClient.get('/payments', { params: { limit: 100, ...params } })),
+  createPayment: async (payload) => unwrap(await adminClient.post('/payments', payload)),
+  refundPayment: async (id, payload) =>
+    unwrap(await adminClient.post(`/payments/${id}/refund`, payload)),
+
+  getInvoices: async (params = {}) =>
+    unwrap(await adminClient.get('/invoices', { params: { limit: 100, ...params } })),
+  createInvoice: async (bookingId) => unwrap(await adminClient.post('/invoices', { bookingId })),
+  getFolios: async (params = {}) =>
+    unwrap(await adminClient.get('/folios', { params: { limit: 100, ...params } })),
+  addFolioCharge: async (folioId, payload) =>
+    unwrap(await adminClient.post(`/folios/${folioId}/charges`, payload)),
+
+  getHousekeepingTasks: async (params = {}) =>
+    unwrap(await adminClient.get('/housekeeping/tasks', { params: { limit: 100, ...params } })),
+  createHousekeepingTask: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/housekeeping/tasks', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateHousekeepingTask: async (id, payload) =>
+    unwrap(await adminClient.put(`/housekeeping/tasks/${id}`, payload)),
+  updateHousekeepingStatus: async (id, payload) =>
+    unwrap(await adminClient.patch(`/housekeeping/tasks/${id}/status`, payload)),
+
+  getMaintenanceRequests: async (params = {}) =>
+    unwrap(await adminClient.get('/maintenance', { params: { limit: 100, ...params } })),
+  createMaintenanceRequest: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/maintenance', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateMaintenanceRequest: async (id, payload) =>
+    unwrap(await adminClient.put(`/maintenance/${id}`, payload)),
+  updateMaintenanceStatus: async (id, status) =>
+    unwrap(await adminClient.patch(`/maintenance/${id}/status`, { status })),
+
+  getStaff: async (params = {}) =>
+    unwrap(await adminClient.get('/staff', { params: { limit: 100, ...params } })),
+  createStaff: async (payload) => unwrap(await adminClient.post('/staff', payload)),
+  updateStaff: async (id, payload) => unwrap(await adminClient.put(`/staff/${id}`, payload)),
+  updateStaffStatus: async (id, status) =>
+    unwrap(await adminClient.patch(`/staff/${id}/status`, { status })),
+  getRoles: async (params = {}) =>
+    unwrap(await adminClient.get('/roles', { params: { limit: 100, ...params } })),
+
+  getServices: async (params = {}) =>
+    unwrap(await adminClient.get('/services', { params: { limit: 100, ...params } })),
+  createService: async (payload, branchId) =>
+    unwrap(
+      await adminClient.post('/services', payload, {
+        headers: branchId ? { 'x-branch-id': branchId } : {},
+      })
+    ),
+  updateService: async (id, payload) => unwrap(await adminClient.put(`/services/${id}`, payload)),
+  deleteService: async (id) => unwrap(await adminClient.delete(`/services/${id}`)),
+
+  getServiceOrders: async (params = {}) =>
+    unwrap(await adminClient.get('/service-orders', { params: { limit: 100, ...params } })),
+  createServiceOrder: async (payload) => unwrap(await adminClient.post('/service-orders', payload)),
+  updateServiceOrderStatus: async (id, status) =>
+    unwrap(await adminClient.patch(`/service-orders/${id}/status`, { status })),
+
+  getNotifications: async (params = {}) =>
+    unwrap(await adminClient.get('/notifications', { params: { limit: 100, ...params } })),
+  markNotificationRead: async (id) => unwrap(await adminClient.patch(`/notifications/${id}/read`)),
+  markAllNotificationsRead: async () => unwrap(await adminClient.patch('/notifications/read-all')),
+
+  getDashboardReport: async (params = {}) =>
+    unwrap(await adminClient.get('/reports/dashboard', { params })),
+  exportReportCsv: async (params = {}) => {
+    const res = await adminClient.get('/reports/export', {
+      params: { ...params, format: 'csv' },
+      responseType: 'blob',
+    });
+    return res.data;
+  },
+};

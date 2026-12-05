@@ -31,9 +31,9 @@ export default function PaymentsBillingPage() {
     .filter((p) => p.status === 'Paid')
     .reduce((s, p) => s + Number(p.gstAmount || 0), 0);
 
-  const handleRecord = (e) => {
+  const handleRecord = async (e) => {
     e.preventDefault();
-    const res = recordManualPayment(tenant.id, form);
+    const res = await recordManualPayment(tenant.id, form);
     if (res.ok) setManualModal(false);
   };
 

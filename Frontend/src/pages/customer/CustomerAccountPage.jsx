@@ -64,12 +64,20 @@ export default function CustomerAccountPage() {
     comment: '',
   });
 
+  if (state.loadingCustomer) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center text-sm text-[#57534E]">
+        Loading Guest Account...
+      </div>
+    );
+  }
+
   if (!auth.customerUser) {
     return <Navigate to="/auth/login" replace />;
   }
 
   const userEmail = auth.customerUser.email.toLowerCase();
-  const myBookings = state.bookings.filter((b) => b.guestEmail.toLowerCase() === userEmail);
+  const myBookings = state.bookings;
   const upcomingBookings = myBookings.filter((b) =>
     ['Confirmed', 'Pending', 'Checked-in'].includes(b.status)
   );
@@ -544,7 +552,9 @@ export default function CustomerAccountPage() {
       <ConfirmDialog
         open={Boolean(confirmCancelId)}
         onClose={() => setConfirmCancelId(null)}
-        onConfirm={() => cancelBooking(confirmCancelId, 'Cancelled by guest from Account Portal')}
+        onConfirm={async () => {
+          await cancelBooking(confirmCancelId, 'Cancelled by guest from Account Portal');
+        }}
         title="Cancel Reservation?"
         message="This will cancel your reservation and initiate a simulated refund for any advance paid."
         confirmLabel="Cancel Reservation"

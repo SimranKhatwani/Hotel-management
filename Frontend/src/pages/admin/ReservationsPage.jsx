@@ -201,14 +201,14 @@ export default function ReservationsPage() {
     });
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editForm) return;
     if (editForm.checkOut <= editForm.checkIn) {
       showToast('Check-out date must be after check-in date.', 'error');
       return;
     }
-    const res = updateBooking(editForm.id, {
+    const res = await updateBooking(editForm.id, {
       guestName: editForm.guestName.trim(),
       guestEmail: editForm.guestEmail.trim(),
       guestPhone: editForm.guestPhone.trim(),
@@ -233,9 +233,9 @@ export default function ReservationsPage() {
     updateBooking(booking.id, { status: 'Confirmed' });
   };
 
-  const handleCreate = (e) => {
+  const handleCreate = async (e) => {
     e.preventDefault();
-    const res = createBooking({
+    const res = await createBooking({
       tenantId: tenant.id,
       categoryId: newForm.categoryId,
       checkIn: newForm.checkIn,

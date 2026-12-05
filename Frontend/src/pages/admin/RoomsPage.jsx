@@ -73,10 +73,10 @@ export default function RoomsPage() {
     setModalOpen(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     const cat = categories.find((c) => c.id === form.categoryId);
-    const res = saveRoom(tenant.id, {
+    const res = await saveRoom(tenant.id, {
       id: form.id,
       roomNumber: form.roomNumber.trim(),
       floor: form.floor.trim(),

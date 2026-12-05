@@ -1,31 +1,55 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Building2, KeyRound, ArrowRight } from 'lucide-react';
+import { Building2, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
+import { authApi } from '../../services/hotelBackendApi';
+import { extractErrorMessage } from '../../services/apiClients';
 
 export default function AdminLoginPage() {
-  const { state, loginHotelAdmin, showToast } = useHotelSaaS();
+  const { auth, state, loginHotelAdmin, showToast } = useHotelSaaS();
   const navigate = useNavigate();
   const primaryHotel = state.hotels[0];
 
-  const [email, setEmail] = useState(primaryHotel?.ownerEmail || 'admin@royalpalace.demo');
-  const [password, setPassword] = useState('Demo@123');
-  const [roleLabel, setRoleLabel] = useState('Hotel Owner');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
   const [forgotMode, setForgotMode] = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    if (auth.adminUser) {
+      navigate('/admin', { replace: true });
+    }
+  }, [auth.adminUser, navigate]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = loginHotelAdmin({ email, roleLabel });
-    if (res.ok) navigate('/admin');
+    setError('');
+    setSubmitting(true);
+    const res = await loginHotelAdmin({ email: email.trim(), password });
+    setSubmitting(false);
+    if (res.ok) {
+      navigate('/admin', { replace: true });
+    } else {
+      setError(res.error || 'Invalid credentials or insufficient privileges.');
+    }
   };
 
-  const quickRoleLogin = (role) => {
-    const targetEmail = primaryHotel?.ownerEmail || 'admin@royalpalace.demo';
-    setEmail(targetEmail);
-    setPassword('Demo@123');
-    setRoleLabel(role);
-    const res = loginHotelAdmin({ email: targetEmail, roleLabel: role });
-    if (res.ok) navigate('/admin');
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await authApi.forgotPassword(email.trim());
+      setForgotSent(true);
+      showToast('If an account exists for that email, reset instructions were processed.');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Failed to process password reset request.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -39,49 +63,68 @@ export default function AdminLoginPage() {
             </div>
             <div>
               <div className="font-serif text-lg font-semibold leading-none">
-                {primaryHotel?.name || 'Royal Palace Jaipur'}
+                {primaryHotel?.name || 'Hotel Operations Console'}
               </div>
-              <div className="text-[11px] text-[#78716C] mt-1">Property Operations Console</div>
+              <div className="text-[11px] text-[#78716C] mt-1">Property Management System</div>
             </div>
           </div>
+
+          {error && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+              {error}
+            </div>
+          )}
 
           {forgotMode ? (
             <div className="space-y-4">
               <h1 className="font-serif text-2xl font-medium text-[#1C1917]">Reset Admin Password</h1>
-              <p className="text-xs text-[#6B655C]">
-                Enter your registered property administrator email address.
-              </p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  showToast('Simulated password reset instructions sent.');
-                  setForgotMode(false);
-                }}
-                className="space-y-4"
-              >
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3 py-2.5 text-sm border border-[#DED8CE] rounded-lg"
-                />
-                <div className="flex gap-3">
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 bg-[#542B32] text-white text-sm font-medium rounded-lg cursor-pointer"
-                  >
-                    Send Reset Link
-                  </button>
+              {forgotSent ? (
+                <div className="space-y-4 text-xs text-[#44403C]">
+                  <p>
+                    Password reset instructions for <strong>{email}</strong> have been processed.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setForgotMode(false)}
-                    className="px-4 py-2.5 text-sm text-[#6B655C] hover:underline cursor-pointer"
+                    onClick={() => {
+                      setForgotMode(false);
+                      setForgotSent(false);
+                    }}
+                    className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-lg cursor-pointer"
                   >
-                    Back to Login
+                    Return to Sign In
                   </button>
                 </div>
-              </form>
+              ) : (
+                <form onSubmit={handleForgotSubmit} className="space-y-4">
+                  <p className="text-xs text-[#6B655C]">
+                    Enter your registered property administrator email address.
+                  </p>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="owner@hotelgroup.com"
+                    className="w-full px-3 py-2.5 text-sm border border-[#DED8CE] rounded-lg"
+                  />
+                  <div className="flex gap-3">
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="px-5 py-2.5 bg-[#542B32] text-white text-sm font-medium rounded-lg cursor-pointer disabled:opacity-60"
+                    >
+                      {submitting ? 'Sending...' : 'Send Reset Instructions'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForgotMode(false)}
+                      className="px-4 py-2.5 text-sm text-[#6B655C] hover:underline cursor-pointer"
+                    >
+                      Back to Login
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           ) : (
             <>
@@ -90,7 +133,7 @@ export default function AdminLoginPage() {
                   Sign in to Property Console
                 </h1>
                 <p className="text-xs text-[#6B655C] mt-1">
-                  Manage reservations, front desk arrivals, housekeeping, billing, and website CMS.
+                  Manage reservations, front desk arrivals, housekeeping, billing, and property profile.
                 </p>
               </div>
 
@@ -102,6 +145,7 @@ export default function AdminLoginPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    placeholder="owner@hotelgroup.com"
                     className="w-full px-3 py-2.5 text-sm bg-[#FAF8F4] border border-[#DED8CE] rounded-lg focus:outline-none focus:border-[#542B32]"
                   />
                 </div>
@@ -116,31 +160,33 @@ export default function AdminLoginPage() {
                       Forgot password?
                     </button>
                   </div>
-                  <input
-                    type="password"
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-[#FAF8F4] border border-[#DED8CE] rounded-lg focus:outline-none focus:border-[#542B32]"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPw ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full px-3 pr-10 py-2.5 text-sm bg-[#FAF8F4] border border-[#DED8CE] rounded-lg focus:outline-none focus:border-[#542B32]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPw((p) => !p)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B655C] cursor-pointer"
+                      aria-label={showPw ? 'Hide password' : 'Show password'}
+                    >
+                      {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#44403C] mb-1">Active Role</label>
-                  <select
-                    value={roleLabel}
-                    onChange={(e) => setRoleLabel(e.target.value)}
-                    className="w-full px-3 py-2.5 text-sm bg-[#FAF8F4] border border-[#DED8CE] rounded-lg focus:outline-none focus:border-[#542B32]"
-                  >
-                    <option value="Hotel Owner">Hotel Owner (Full Access)</option>
-                    <option value="Receptionist">Receptionist (Front Desk &amp; Reservations)</option>
-                    <option value="Housekeeping">Housekeeping Supervisor</option>
-                  </select>
-                </div>
+
                 <button
                   type="submit"
-                  className="w-full py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                  disabled={submitting}
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  Sign In to Hotel Admin
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {submitting ? 'Signing In...' : 'Sign In to Hotel Admin'}
                 </button>
               </form>
             </>
@@ -150,48 +196,28 @@ export default function AdminLoginPage() {
             <Link to="/" className="hover:text-[#1C1917]">
               ← Public Hotel Website
             </Link>
-            <Link to="/sa/login" className="text-[#542B32] font-medium hover:underline">
-              Platform Super Admin →
-            </Link>
           </div>
         </div>
 
-        {/* Right Demo Role Access */}
+        {/* Right Info Panel */}
         <div className="md:col-span-5 bg-[#181512] text-white p-8 space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#C4A46A]">
-              <KeyRound className="w-4 h-4" />
-              Instant Staff Sign In
+              <ShieldCheck className="w-4 h-4" />
+              Role-Based Property Access
             </div>
             <p className="text-xs text-[#D6CFC2] leading-relaxed">
-              One-click sign in for <strong>{primaryHotel?.name}</strong>. Password for demo accounts is{' '}
-              <code className="font-mono text-[#E7CFA0]">Demo@123</code>.
+              Sign in with your assigned hotel owner, branch manager, receptionist, housekeeping, maintenance, or accounts credentials.
             </p>
-
-            <div className="space-y-2.5 pt-2">
-              {[
-                { role: 'Hotel Owner', desc: 'Full PMS, Finance, Reports & Website CMS' },
-                { role: 'Receptionist', desc: 'Reservations, Check-in / Out & Guest Folios' },
-                { role: 'Housekeeping', desc: 'Room Turnover, Deep Cleaning & Inspection' },
-              ].map((item) => (
-                <button
-                  key={item.role}
-                  type="button"
-                  onClick={() => quickRoleLogin(item.role)}
-                  className="w-full text-left p-3.5 rounded-xl bg-[#241F1B] hover:bg-[#2E2722] border border-[#3A322C] transition-colors cursor-pointer group"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-white">{item.role}</span>
-                    <ArrowRight className="w-4 h-4 text-[#C4A46A] opacity-80 group-hover:translate-x-0.5 transition-transform" />
-                  </div>
-                  <div className="text-xs text-[#A89F91] mt-0.5">{item.desc}</div>
-                </button>
-              ))}
-            </div>
+            <ul className="space-y-2 text-xs text-[#A89F91] pt-2">
+              <li>• Multi-branch tenant isolation &amp; JWT verification</li>
+              <li>• Live MongoDB inventory, bookings &amp; GST folios</li>
+              <li>• Plan quota &amp; feature enforcement</li>
+            </ul>
           </div>
 
-          <div className="text-[11px] text-[#A89F91] border-t border-[#2E2924] pt-4 font-mono">
-            {primaryHotel?.ownerEmail}
+          <div className="text-[11px] text-[#A89F91] border-t border-[#2E2924] pt-4">
+            Authenticated via <code className="font-mono text-[#E7CFA0]">/api/auth/login</code>
           </div>
         </div>
       </div>

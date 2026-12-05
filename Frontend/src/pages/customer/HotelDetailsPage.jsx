@@ -20,9 +20,8 @@ import {
   TODAY,
   addDays,
   formatINR,
-  getAvailableRoomsForCategory,
-  getEffectiveNightlyRate,
 } from '../../utils/hotelLogic';
+import { usePublicAvailability } from '../../services/usePublicAvailability';
 
 export default function HotelDetailsPage() {
   const { slug } = useParams();
@@ -41,6 +40,13 @@ export default function HotelDetailsPage() {
   const [roomCount, setRoomCount] = useState(
     Number(searchParams.get('rooms') || bookingDraft.roomCount || 1)
   );
+
+  const { categoriesById: liveAvailability } = usePublicAvailability({
+    propertyId: hotel?.id,
+    checkIn,
+    checkOut,
+    numberOfRooms: roomCount,
+  });
 
   if (!hotel) {
     return <NotFoundPage />;
@@ -255,23 +261,10 @@ export default function HotelDetailsPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {categories.map((cat) => {
-              const availRooms = getAvailableRoomsForCategory(
-                state.rooms,
-                state.bookings,
-                state.blockedDates,
-                hotel.id,
-                cat.id,
-                checkIn,
-                checkOut
-              );
-              const effectivePrice = getEffectiveNightlyRate({
-                basePrice: cat.basePrice,
-                rateRules: state.rateRules,
-                tenantId: hotel.id,
-                categoryId: cat.id,
-                checkIn,
-              });
-              const canBook = availRooms.length >= roomCount;
+              const availInfo = liveAvailability[cat.id];
+              const availCount = availInfo ? Number(availInfo.availableCount || 0) : 0;
+              const effectivePrice = availInfo?.averageNightlyRate ?? cat.basePrice;
+              const canBook = availCount >= roomCount;
 
               return (
                 <div
@@ -292,7 +285,7 @@ export default function HotelDetailsPage() {
                             canBook ? 'text-emerald-700' : 'text-red-700'
                           }`}
                         >
-                          {availRooms.length} available
+                          {availCount} available
                         </span>
                       </div>
                       <h3 className="font-serif text-2xl text-[#262522]">{cat.name}</h3>
