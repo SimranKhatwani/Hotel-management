@@ -1,8 +1,16 @@
+import { ApiError } from '../utils/apiError.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as branchService from '../services/branch.service.js';
 
 export const createBranch = asyncHandler(async (req, res) => {
+  if (!req.tenant?._id) {
+    throw new ApiError(
+      400,
+      'Tenant context is required. Log in as a Tenant Owner/Staff or pass the x-tenant-id header.'
+    );
+  }
+
   const branch = await branchService.createBranch({
     tenantId: req.tenant._id,
     name: req.body.name,
@@ -18,6 +26,13 @@ export const createBranch = asyncHandler(async (req, res) => {
 });
 
 export const listBranches = asyncHandler(async (req, res) => {
+  if (!req.tenant?._id) {
+    throw new ApiError(
+      400,
+      'Tenant context is required. Log in as a Tenant Owner/Staff or pass the x-tenant-id header.'
+    );
+  }
+
   const result = await branchService.listAccessibleBranches({
     tenantId: req.tenant._id,
     callerUser: req.user,

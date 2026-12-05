@@ -1,0 +1,253 @@
+import React, { useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Menu, X } from 'lucide-react';
+import { useHotelSaaS } from '../../context/HotelSaaSContext';
+
+export default function CustomerLayout() {
+  const { auth, state, subscribeNewsletter } = useHotelSaaS();
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [newsletterEmail, setNewsletterEmail] = useState('');
+  const navigate = useNavigate();
+
+  const hotel = state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
+  const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
+
+  const handleNewsletter = (e) => {
+    e.preventDefault();
+    if (!newsletterEmail.trim() || !newsletterEmail.includes('@')) return;
+    subscribeNewsletter(newsletterEmail.trim());
+    setNewsletterEmail('');
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#262522]">
+      {/* Top Navigation Bar — 3-Zone Contract */}
+      <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E8E0D2] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+          <Link
+            to="/"
+            className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#542B32] whitespace-nowrap shrink-0"
+          >
+            {hotel?.name || 'Royal Palace Jaipur'}
+          </Link>
+
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#262522]/80">
+            <NavLink
+              to="/hotels"
+              className={({ isActive }) =>
+                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
+                }`
+              }
+            >
+              Suites
+            </NavLink>
+            <NavLink
+              to="/dining"
+              className={({ isActive }) =>
+                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
+                }`
+              }
+            >
+              Dining
+            </NavLink>
+            <NavLink
+              to="/experiences"
+              className={({ isActive }) =>
+                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
+                }`
+              }
+            >
+              Experiences
+            </NavLink>
+            <NavLink
+              to="/offers"
+              className={({ isActive }) =>
+                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
+                }`
+              }
+            >
+              Offers
+            </NavLink>
+            <NavLink
+              to={auth.customerUser ? '/account' : '/auth/login'}
+              className={({ isActive }) =>
+                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
+                }`
+              }
+            >
+              {auth.customerUser ? 'Account' : 'Sign In'}
+            </NavLink>
+          </nav>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => navigate('/booking')}
+              className="hidden sm:inline-flex items-center px-5 py-2 bg-[#542B32] hover:bg-[#3f1f25] text-white text-xs font-medium tracking-wide rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Reserve Stay
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(!mobileOpen)}
+              className="md:hidden p-2 rounded-lg text-[#262522] hover:bg-[#EAE3D7]"
+              aria-label="Toggle menu"
+            >
+              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Drawer */}
+        {mobileOpen && (
+          <div className="md:hidden border-t border-[#E8E0D2] bg-[#FBF9F5] px-4 py-4 space-y-2">
+            {[
+              { to: '/hotels', label: 'Suites & Chambers' },
+              { to: '/dining', label: 'Fine Dining' },
+              { to: '/experiences', label: 'Spa & Experiences' },
+              { to: '/destinations', label: 'Jaipur Heritage' },
+              { to: '/offers', label: 'Special Offers' },
+              { to: '/gallery', label: 'Gallery' },
+              { to: auth.customerUser ? '/account' : '/auth/login', label: auth.customerUser ? 'My Account' : 'Sign In' },
+            ].map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setMobileOpen(false)}
+                className="block py-2 px-3 rounded-lg text-sm font-medium text-[#262522] hover:bg-[#EAE3D7]"
+              >
+                {item.label}
+              </Link>
+            ))}
+            <div className="pt-2 border-t border-[#E8E0D2] flex flex-col gap-2">
+              <Link
+                to="/booking"
+                onClick={() => setMobileOpen(false)}
+                className="w-full text-center py-2.5 bg-[#542B32] text-white text-sm font-medium rounded-lg"
+              >
+                Reserve Stay
+              </Link>
+              <div className="flex justify-between text-xs text-[#262522]/70 pt-1">
+                <Link to="/admin/login" onClick={() => setMobileOpen(false)} className="hover:text-[#542B32]">
+                  Hotel Admin Console
+                </Link>
+                <Link to="/sa/login" onClick={() => setMobileOpen(false)} className="hover:text-[#542B32]">
+                  Super Admin
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="flex-1">
+        <Outlet />
+      </main>
+
+      {/* Luxury Single-Property Footer */}
+      <footer className="bg-[#181512] text-[#EAE3D7] border-t border-[#2E2924] no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
+            <div className="lg:col-span-4 space-y-4">
+              <div className="font-serif text-2xl text-white tracking-tight">
+                {hotel?.name || 'Royal Palace Jaipur'}
+              </div>
+              <p className="text-sm text-[#EAE3D7]/75 leading-relaxed max-w-sm">
+                {hotel?.address}. A 19th-century sandstone sanctuary amidst 47 acres of private Mughal gardens.
+              </p>
+              <form onSubmit={handleNewsletter} className="pt-2 flex gap-2 max-w-sm">
+                <input
+                  type="email"
+                  required
+                  value={newsletterEmail}
+                  onChange={(e) => setNewsletterEmail(e.target.value)}
+                  placeholder="Email for seasonal invitations"
+                  className="flex-1 px-3 py-2 text-sm bg-[#26211D] border border-[#3E3730] rounded-lg text-white placeholder:text-[#EAE3D7]/45 focus:outline-none focus:border-[#C4A46A]"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-[#C4A46A] hover:bg-[#b59355] text-[#181512] text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Subscribe
+                </button>
+              </form>
+            </div>
+
+            <div className="lg:col-span-2 space-y-3">
+              <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Accommodations</div>
+              <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
+                {categories.map((cat) => (
+                  <li key={cat.id}>
+                    <Link
+                      to={`/rooms/${hotel?.slug}/${cat.id}`}
+                      className="hover:text-white transition-colors"
+                    >
+                      {cat.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2 space-y-3">
+              <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">The Palace</div>
+              <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
+                <li><Link to="/destinations" className="hover:text-white">Jaipur Heritage</Link></li>
+                <li><Link to="/dining" className="hover:text-white">Fine Dining</Link></li>
+                <li><Link to="/experiences" className="hover:text-white">Kaya Kalp Spa</Link></li>
+                <li><Link to="/offers" className="hover:text-white">Special Offers</Link></li>
+                <li><Link to="/gallery" className="hover:text-white">Gallery</Link></li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2 space-y-3">
+              <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Guest Care</div>
+              <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
+                <li><Link to="/about" className="hover:text-white">Palace Story</Link></li>
+                <li><Link to="/contact" className="hover:text-white">Contact Concierge</Link></li>
+                <li><Link to="/faq" className="hover:text-white">FAQ</Link></li>
+                <li><Link to="/cancellation-policy" className="hover:text-white">Cancellation Policy</Link></li>
+                <li><Link to="/privacy-policy" className="hover:text-white">Privacy &amp; Terms</Link></li>
+              </ul>
+            </div>
+
+            <div className="lg:col-span-2 space-y-3">
+              <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Operations</div>
+              <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
+                <li>
+                  <Link to="/admin/login" className="hover:text-white font-medium text-[#C4A46A]">
+                    Hotel Admin Login
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/sa/login" className="hover:text-white font-medium text-[#C4A46A]">
+                    Platform Control
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/account" className="hover:text-white">
+                    Guest Account Portal
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-12 pt-6 border-t border-[#2E2924] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#EAE3D7]/60">
+            <span>© 2026 {hotel?.name || 'Royal Palace Jaipur'} · Powered by Aurelia Hospitality Cloud</span>
+            <div className="flex items-center gap-5">
+              <Link to="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
+              <Link to="/terms" className="hover:text-white">Terms &amp; Conditions</Link>
+              <Link to="/cancellation-policy" className="hover:text-white">Cancellation Policy</Link>
+            </div>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
