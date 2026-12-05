@@ -6,6 +6,7 @@ import ToastContainer from './components/common/ToastContainer';
 import CustomerLayout from './components/layouts/CustomerLayout';
 import AdminLayout from './components/layouts/AdminLayout';
 import SuperAdminLayout from './components/layouts/SuperAdminLayout';
+import SuperAdminRoutes from './modules/superadmin/routes/SuperAdminRoutes';
 
 // Customer Pages
 import HomePage from './pages/customer/HomePage';
@@ -108,6 +109,9 @@ export default function App() {
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
           </Route>
+
+          {/* Dedicated Super Admin Portal (/sd) */}
+          <Route path="/sd/*" element={<SuperAdminRoutes />} />
 
           {/* Super Admin Control Plane */}
           <Route path="/sa/login" element={<SuperAdminLoginPage />} />
