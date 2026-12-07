@@ -10,6 +10,7 @@ src/
   components/ui.js
   config/apiConfig.js
   context/AuthContext.js
+  assets/hotelImages.js
   navigation/AppNavigator.js
   screens/
     AuthScreens.js
@@ -18,9 +19,14 @@ src/
   services/
     apiClient.js
     hotelApi.js
+assets/
+  fonts/        # Bundled Playfair Display, Cormorant Garamond, Plus Jakarta Sans
+  images/       # Existing website hotel, suite, dining and spa photography
 ```
 
 `apiClient.js` centralizes Axios, secure token storage, mobile refresh-token rotation, tenant/branch headers, and API error extraction. `AuthContext.js` resolves account type and retains the backend-provided membership and branch assignments. The root navigation has mutually exclusive authentication, customer, scope-selection, and hotel staff trees.
+
+The mobile app reuses the website palette and typography (burgundy/champagne, ivory, Playfair Display, Cormorant Garamond and Plus Jakarta Sans). Website photography is bundled locally and remote property images from the public API are preferred, with city-aware image fallbacks for missing/broken URLs. Customer screens and tab bar are constrained to a phone-width layout in Expo Web for useful browser review.
 
 ## Setup And Run
 
@@ -30,7 +36,7 @@ From this directory:
 npm install
 ```
 
-Create `.env` from `.env.example` and set `EXPO_PUBLIC_API_BASE_URL` to a reachable backend URL ending in `/api`. For a physical Android device, use the development computer's LAN IP or a hosted HTTPS URL, not `localhost`. Ensure the phone and computer can reach one another and the backend is listening on the network interface.
+For local development, the API URL defaults to port `5000` and is inferred from the Expo host (or the current browser host for Expo Web). To override it, create `.env` from `.env.example` and set `EXPO_PUBLIC_API_BASE_URL` to a reachable backend URL ending in `/api`. For a physical Android device, use the development computer's LAN IP or a hosted HTTPS URL, not `localhost`. Ensure the phone and computer can reach one another and the backend is listening on the network interface.
 
 ```sh
 npm start

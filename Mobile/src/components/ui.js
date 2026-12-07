@@ -1,8 +1,8 @@
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors } from '../theme';
+import { colors, radius, space, typography } from '../theme';
+import { getPropertyImage, hotelImages, normalizeHotelImage } from '../assets/hotelImages';
 
 export function Page({ children, scroll = true, style }) {
   const content = <View style={[styles.content, style]}>{children}</View>;
@@ -36,7 +36,10 @@ export function Field({ label, value, onChangeText, placeholder, secureTextEntry
     <View style={styles.inputRow}>
       <TextInput value={displayedValue} onChangeText={(text) => onChangeText?.(isMobile ? text.replace(/\D/g, '').slice(-10) : text)} placeholder={placeholder} placeholderTextColor="#9C958B" secureTextEntry={secureTextEntry && !passwordVisible} keyboardType={keyboardType} maxLength={isMobile ? 10 : undefined} multiline={multiline} autoCapitalize={autoCapitalize} style={[styles.input, secureTextEntry && styles.passwordInput, multiline && styles.multiline]} />
       {secureTextEntry && <Pressable onPress={() => setPasswordVisible((visible) => !visible)} style={styles.eyeButton} accessibilityRole="button" accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}>
-        <MaterialCommunityIcons name={passwordVisible ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
+        <View style={styles.eyeIcon}>
+          <View style={styles.eyePupil} />
+          {passwordVisible && <View style={styles.eyeSlash} />}
+        </View>
       </Pressable>}
     </View>
   </View>;
@@ -50,9 +53,30 @@ export function Notice({ children, tone = 'normal' }) {
   return <View style={[styles.notice, tone === 'error' && styles.noticeError]}><Text style={styles.noticeText}>{children}</Text></View>;
 }
 
-export function HotelImage({ uri, style, fallback }) {
-  if (!uri) return <View style={[styles.imageFallback, style]}><Text style={styles.imageFallbackText}>{fallback || 'AURELIA'}</Text></View>;
-  return <Image source={{ uri }} style={style} resizeMode="cover" />;
+export function HotelImage({ uri, property, index = 0, style, fallback, imageStyle }) {
+  const [failed, setFailed] = React.useState(false);
+  const candidate = normalizeHotelImage(uri) || (property ? getPropertyImage(property, index) : hotelImages.jaipur);
+  const fallbackSource = property ? getPropertyImage({ ...property, images: [], heroImage: null, image: null }, index) : hotelImages.jaipur;
+  const [source, setSource] = React.useState(candidate);
+  React.useEffect(() => {
+    setFailed(false);
+    setSource(candidate);
+  }, [candidate]);
+
+  return <View style={[styles.imageFrame, style]}>
+    <View style={styles.imageLoading}>
+      <Text style={styles.imageFallbackText}>{fallback || 'AURELIA PALACES'}</Text>
+    </View>
+    {!failed && <Image
+      source={typeof source === 'string' ? { uri: source } : source}
+      style={[StyleSheet.absoluteFill, imageStyle]}
+      resizeMode="cover"
+      onError={() => {
+        if (source !== fallbackSource) setSource(fallbackSource);
+        else setFailed(true);
+      }}
+    />}
+  </View>;
 }
 
 export function LinkButton({ title, onPress }) {
@@ -60,31 +84,35 @@ export function LinkButton({ title, onPress }) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.paper },
-  scroll: { flexGrow: 1, paddingBottom: 28 },
-  content: { flex: 1, paddingHorizontal: 20, paddingTop: 16 },
-  titleWrap: { marginBottom: 20 },
-  eyebrow: { color: colors.wine, fontSize: 11, fontWeight: '700', letterSpacing: 1.4, marginBottom: 7 },
-  title: { color: colors.ink, fontSize: 27, fontWeight: '700' },
-  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 7 },
-  button: { minHeight: 50, backgroundColor: colors.wine, borderRadius: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, marginTop: 8 },
+  safe: { flex: 1, width: '100%', backgroundColor: colors.paper },
+  scroll: { flexGrow: 1, paddingBottom: 24, alignItems: 'center' },
+  content: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.md, paddingTop: space.md },
+  titleWrap: { marginBottom: space.md },
+  eyebrow: { color: colors.wine, fontFamily: typography.sans, fontSize: 10, fontWeight: '700', letterSpacing: 1.5, marginBottom: 7 },
+  title: { color: colors.ink, fontFamily: typography.heading, fontSize: 29, fontWeight: '500', lineHeight: 35 },
+  subtitle: { color: colors.muted, fontFamily: typography.sans, fontSize: 13, lineHeight: 19, marginTop: 6 },
+  button: { minHeight: 48, backgroundColor: colors.wine, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, marginTop: 8 },
   buttonSecondary: { backgroundColor: colors.sand, borderWidth: 1, borderColor: colors.line },
   buttonCompact: { minHeight: 40, paddingHorizontal: 12 },
-  buttonText: { color: colors.white, fontSize: 14, fontWeight: '700' },
+  buttonText: { color: colors.white, fontFamily: typography.sansBold, fontSize: 13, fontWeight: '700' },
   buttonTextSecondary: { color: colors.wine },
   disabled: { opacity: 0.55 },
-  fieldWrap: { marginBottom: 12 },
-  label: { color: colors.ink, fontSize: 12, fontWeight: '700', marginBottom: 6 },
-  input: { minHeight: 48, borderColor: colors.line, borderWidth: 1, borderRadius: 6, backgroundColor: colors.white, paddingHorizontal: 13, color: colors.ink, fontSize: 15 },
+  fieldWrap: { marginBottom: 10 },
+  label: { color: colors.ink, fontFamily: typography.sansStrong, fontSize: 11, fontWeight: '600', marginBottom: 5 },
+  input: { minHeight: 46, borderColor: colors.line, borderWidth: 1, borderRadius: radius.sm, backgroundColor: colors.field, paddingHorizontal: 12, color: colors.ink, fontFamily: typography.sans, fontSize: 13 },
   inputRow: { position: 'relative', justifyContent: 'center' },
   passwordInput: { paddingRight: 48 },
   eyeButton: { position: 'absolute', right: 12, height: 44, width: 30, alignItems: 'center', justifyContent: 'center' },
+  eyeIcon: { width: 19, height: 13, borderWidth: 1.5, borderColor: colors.muted, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  eyePupil: { width: 5, height: 5, backgroundColor: colors.muted, borderRadius: 3 },
+  eyeSlash: { position: 'absolute', width: 24, height: 1.5, backgroundColor: colors.muted, transform: [{ rotate: '-35deg' }] },
   multiline: { minHeight: 84, paddingTop: 12, textAlignVertical: 'top' },
-  card: { backgroundColor: colors.white, borderRadius: 6, borderWidth: 1, borderColor: colors.line, padding: 15, marginBottom: 12 },
-  notice: { backgroundColor: '#F1ECE2', borderRadius: 6, padding: 12, marginVertical: 8 },
+  card: { backgroundColor: colors.white, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, padding: 14, marginBottom: 12 },
+  notice: { backgroundColor: colors.sand, borderRadius: radius.sm, padding: 12, marginVertical: 8 },
   noticeError: { backgroundColor: '#F6E7E4' },
   noticeText: { color: colors.ink, fontSize: 13, lineHeight: 18 },
-  imageFallback: { backgroundColor: colors.wine, alignItems: 'center', justifyContent: 'center' },
-  imageFallbackText: { color: colors.brass, fontSize: 12, fontWeight: '700', letterSpacing: 2 },
-  link: { color: colors.wine, fontSize: 14, fontWeight: '700', paddingVertical: 8 },
+  imageFrame: { overflow: 'hidden', backgroundColor: colors.field, position: 'relative' },
+  imageLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.field },
+  imageFallbackText: { color: colors.wine, fontFamily: typography.display, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
+  link: { color: colors.wine, fontFamily: typography.sans, fontSize: 13, fontWeight: '700', paddingVertical: 8 },
 });

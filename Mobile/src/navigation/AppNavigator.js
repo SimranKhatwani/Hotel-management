@@ -1,9 +1,11 @@
 import React from 'react';
+import { Text } from 'react-native';
+import { CalendarDays, Heart, House, Search, UserRound } from 'lucide-react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme';
+import { colors, typography } from '../theme';
 import {
   EntryScreen,
   PasswordToolsScreen,
@@ -45,19 +47,23 @@ function AuthNavigator() {
 }
 
 function CustomerTabs() {
+  const icons = { Home: House, Explore: Search, 'My Bookings': CalendarDays, Saved: Heart, Profile: UserRound };
   const tabOptions = {
     headerShown: false,
     tabBarActiveTintColor: colors.wine,
     tabBarInactiveTintColor: colors.muted,
-    tabBarLabelStyle: { fontSize: 10, fontWeight: '700', marginBottom: 3 },
-    tabBarStyle: { height: 62, paddingTop: 7, backgroundColor: colors.white, borderTopColor: colors.line },
+    tabBarLabelStyle: { fontFamily: typography.sansStrong, fontSize: 9, fontWeight: '600', marginBottom: 5 },
+    tabBarIconStyle: { height: 24 },
+    tabBarStyle: { height: 68, maxWidth: 560, width: '100%', alignSelf: 'center', paddingTop: 6, backgroundColor: colors.white, borderTopColor: colors.line, borderTopWidth: 1, elevation: 8 },
   };
   return <Tabs.Navigator screenOptions={tabOptions}>
-    <Tabs.Screen name="Home" component={CustomerHomeScreen} />
-    <Tabs.Screen name="Explore" component={ExploreScreen} />
-    <Tabs.Screen name="My Bookings" component={BookingsScreen} />
-    <Tabs.Screen name="Saved" component={SavedHotelsScreen} options={{ tabBarLabel: 'Saved Hotels' }} />
-    <Tabs.Screen name="Profile" component={ProfileScreen} />
+    {Object.entries({ Home: CustomerHomeScreen, Explore: ExploreScreen, 'My Bookings': BookingsScreen, Saved: SavedHotelsScreen, Profile: ProfileScreen }).map(([name, component]) => {
+      const Icon = icons[name];
+      return <Tabs.Screen key={name} name={name} component={component} options={{
+        tabBarLabel: name === 'Saved' ? 'Saved Hotels' : name,
+        tabBarIcon: ({ focused, color }) => <Icon color={color} size={19} strokeWidth={focused ? 2.2 : 1.8} />,
+      }} />;
+    })}
   </Tabs.Navigator>;
 }
 
@@ -66,6 +72,7 @@ function CustomerNavigator() {
     <Customer.Screen name="CustomerTabs" component={CustomerTabs} options={{ headerShown: false }} />
     <Customer.Screen name="HotelDetail" component={HotelDetailScreen} options={{ title: 'Hotel details' }} />
     <Customer.Screen name="BookingDetail" component={BookingDetailScreen} options={{ title: 'Booking details' }} />
+    <Customer.Screen name="PasswordTools" component={PasswordToolsScreen} options={{ title: 'Account security' }} />
   </Customer.Navigator>;
 }
 

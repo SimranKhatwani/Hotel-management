@@ -40,6 +40,12 @@ export function createApp({
           if (allowedOriginSet.has(normalized)) {
             return callback(null, true);
           }
+          if (env.NODE_ENV !== 'production') {
+            const originUrl = new URL(normalized);
+            if (['localhost', '127.0.0.1'].includes(originUrl.hostname)) {
+              return callback(null, true);
+            }
+          }
         } catch {
           // Malformed Origin header falls through to 403 rejection
         }

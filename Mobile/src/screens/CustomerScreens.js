@@ -1,17 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CalendarDays, Heart, KeyRound } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
-import { colors } from '../theme';
+import { colors, radius, space, typography } from '../theme';
 import { Button, Card, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
+import { getPropertyImage, getRoomImage, hotelImages } from '../assets/hotelImages';
 
 const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
-const firstImage = (record) => {
-  const image = record?.images?.[0] || record?.heroImage || record?.image;
-  return typeof image === 'string' ? image : image?.url || image?.src || '';
-};
+const firstImage = (record, index = 0) => getPropertyImage(record, index);
 const recordName = (record) => record?.hotelName || record?.name || record?.property?.name || 'Hotel';
 const recordId = (record) => record?._id || record?.id || record?.propertyId;
 const formatDate = (value) => value ? new Date(value).toLocaleDateString() : 'Not set';
@@ -21,15 +20,19 @@ const nextDate = (days) => {
   return date.toISOString().slice(0, 10);
 };
 
-function HotelCard({ hotel, onPress }) {
+function HotelCard({ hotel, onPress, index = 0 }) {
   return <Pressable onPress={onPress}>
     <Card style={styles.hotelCard}>
-      <HotelImage uri={firstImage(hotel)} fallback={recordName(hotel)} style={styles.hotelImage} />
+      <HotelImage uri={firstImage(hotel, index)} fallback={recordName(hotel)} style={styles.hotelImage} />
       <View style={styles.hotelInfo}>
-        <Text style={styles.hotelName}>{recordName(hotel)}</Text>
-        <Text style={styles.muted}>{[hotel.city, hotel.state, hotel.country].filter(Boolean).join(', ') || 'Published property'}</Text>
+        <View style={styles.cardTitleRow}>
+          <Text style={styles.hotelName}>{recordName(hotel)}</Text>
+          {!!hotel.rating && <Text style={styles.rating}>★ {hotel.rating}</Text>}
+        </View>
+        <Text style={styles.muted}>{[hotel.city, hotel.state, hotel.country].filter(Boolean).join(', ') || 'India'}</Text>
         {!!hotel.description && <Text numberOfLines={2} style={styles.description}>{hotel.description}</Text>}
-        <Text style={styles.linkText}>View hotel  ›</Text>
+        <View style={styles.amenityRow}>{(hotel.amenities || []).slice(0, 3).map((amenity, amenityIndex) => <Text style={styles.amenity} key={`${amenity}-${amenityIndex}`}>{typeof amenity === 'string' ? amenity : amenity.name}</Text>)}</View>
+        <Text style={styles.linkText}>View hotel</Text>
       </View>
     </Card>
   </Pressable>;
@@ -51,24 +54,32 @@ export function CustomerHomeScreen({ navigation }) {
   useEffect(() => { load(); }, []);
 
   return <Page>
-    <View style={styles.homeTop}><Text style={styles.eyebrow}>AURELIA HOTEL COLLECTION</Text><Text style={styles.homeTitle}>Find your next stay.</Text></View>
-    <Card>
-      <Field label="Destination or hotel" value={destination} onChangeText={setDestination} placeholder="City, property, or landmark" />
+    <View style={styles.homeBrand}><Text style={styles.brandName}>Aurelia Palaces</Text><Text style={styles.brandCaption}>HOTEL COLLECTION</Text></View>
+    <View style={styles.homeHero}>
+      <HotelImage uri={hotelImages.jaipur} style={StyleSheet.absoluteFill} fallback="JAIPUR PALACE" />
+      <View style={styles.heroShade} />
+      <View style={styles.heroCopy}><Text style={styles.eyebrow}>A PRIVATE WORLD AWAITS</Text><Text style={styles.homeTitle}>Find your next stay.</Text><Text style={styles.heroSubtitle}>Heritage palaces. Thoughtful stays.</Text></View>
+    </View>
+    <View style={styles.searchPanel}>
+      <Text style={styles.searchHeading}>Plan your stay</Text>
+      <Field label="Destination" value={destination} onChangeText={setDestination} placeholder="City or hotel name" />
       <View style={styles.rowFields}>
         <View style={styles.halfField}><Field label="Check-in" value={dates.checkIn} onChangeText={(value) => setDates({ ...dates, checkIn: value })} placeholder="YYYY-MM-DD" /></View>
         <View style={styles.halfField}><Field label="Check-out" value={dates.checkOut} onChangeText={(value) => setDates({ ...dates, checkOut: value })} placeholder="YYYY-MM-DD" /></View>
       </View>
-      <View style={styles.rowFields}>
-        <View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View>
-        <View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View>
-      </View>
+      <View style={styles.guestControl}><View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View><View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View></View>
       <Button title="Search stays" compact onPress={() => load({ search: destination, city: destination })} />
-    </Card>
-    <Title eyebrow="Handpicked" subtitle="Properties published by participating hotels.">Featured stays</Title>
+    </View>
+    <Title eyebrow="The collection" subtitle="A considered selection of India's most remarkable stays.">Featured palaces</Title>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {!hotels.length && !busy ? <Notice>No published stays matched yet.</Notice> : null}
-    {hotels.slice(0, 4).map((hotel) => <HotelCard key={recordId(hotel)} hotel={hotel} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: dates })} />)}
-    <Button title={busy ? 'Loading stays…' : 'Explore all hotels'} secondary onPress={() => navigation.navigate('Explore', { bookingSearch: dates })} />
+    {hotels.slice(0, 4).map((hotel, index) => <HotelCard key={recordId(hotel)} hotel={hotel} index={index} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: dates })} />)}
+    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>The art of staying</Text><Text style={styles.muted}>Dining, wellness and quiet moments.</Text></View>
+    <View style={styles.experienceRow}>
+      <View style={styles.experienceCard}><HotelImage uri={hotelImages.dining} style={styles.experienceImage} /><Text style={styles.experienceLabel}>Fine dining</Text></View>
+      <View style={styles.experienceCard}><HotelImage uri={hotelImages.spa} style={styles.experienceImage} /><Text style={styles.experienceLabel}>Restorative wellness</Text></View>
+    </View>
+    <Button title={busy ? 'Loading stays…' : 'Explore the collection'} secondary onPress={() => navigation.navigate('Explore', { bookingSearch: dates })} />
   </Page>;
 }
 
@@ -77,22 +88,29 @@ export function ExploreScreen({ navigation, route }) {
   const [hotels, setHotels] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [city, setCity] = useState('');
 
-  async function search() {
+  async function search(nextCity = city) {
+    setCity(nextCity);
     setBusy(true); setError('');
-    try { const result = await hotelApi.hotels({ search: query, limit: 30 }); setHotels(result.hotels || []); }
+    try { const result = await hotelApi.hotels({ search: query, city: nextCity || undefined, limit: 30 }); setHotels(result.hotels || []); }
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
   useEffect(() => { search(); }, []);
 
   return <Page>
-    <Title eyebrow="Explore">Stays worth the journey</Title>
-    <Field label="Search hotels or destinations" value={query} onChangeText={setQuery} placeholder="Try Jaipur or a hotel name" />
-    <Button title={busy ? 'Searching…' : 'Search'} onPress={search} disabled={busy} />
+    <Title eyebrow="Explore the collection" subtitle="Find a sanctuary for your next journey.">Remarkable stays</Title>
+    <View style={styles.exploreSearch}>
+      <View style={styles.exploreSearchField}><Field label="Destination or property" value={query} onChangeText={setQuery} placeholder="Search hotels and cities" /></View>
+      <Button title={busy ? 'Searching…' : 'Search'} compact onPress={search} disabled={busy} />
+    </View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+      {['All stays', 'Jaipur', 'Udaipur', 'Mumbai'].map((filter) => <Pressable key={filter} onPress={() => search(filter === 'All stays' ? '' : filter)} style={[styles.filterChip, (city === filter || (!city && filter === 'All stays')) && styles.filterChipActive]}><Text style={[styles.filterLabel, (city === filter || (!city && filter === 'All stays')) && styles.filterLabelActive]}>{filter}</Text></Pressable>)}
+    </ScrollView>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {!hotels.length && !busy && <Notice>No published properties found.</Notice>}
-    {hotels.map((hotel) => <HotelCard key={recordId(hotel)} hotel={hotel} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: route.params?.bookingSearch })} />)}
+    {hotels.map((hotel, index) => <HotelCard key={recordId(hotel)} hotel={hotel} index={index} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: route.params?.bookingSearch })} />)}
   </Page>;
 }
 
@@ -100,6 +118,7 @@ export function HotelDetailScreen({ route }) {
   const initialHotel = route.params?.hotel;
   const [hotel, setHotel] = useState(initialHotel || null);
   const [categories, setCategories] = useState([]);
+  const [services, setServices] = useState([]);
   const [availability, setAvailability] = useState(null);
   const [dates, setDates] = useState({ checkIn: route.params?.bookingSearch?.checkIn || nextDate(3), checkOut: route.params?.bookingSearch?.checkOut || nextDate(5), adults: route.params?.bookingSearch?.adults || '2', children: route.params?.bookingSearch?.children || '0' });
   const [guest, setGuest] = useState({ name: '', phone: '', email: '' });
@@ -122,6 +141,7 @@ export function HotelDetailScreen({ route }) {
   useEffect(() => {
     if (!propertyId) return;
     hotelApi.categories(propertyId).then((result) => setCategories(result.categories || [])).catch((e) => setError(getErrorMessage(e)));
+    hotelApi.services(propertyId).then((result) => setServices(result.services || [])).catch(() => setServices([]));
   }, [propertyId]);
 
   async function checkAvailability() {
@@ -168,18 +188,34 @@ export function HotelDetailScreen({ route }) {
     finally { setBusy(false); }
   }
 
-  const hotelServices = hotel?.services || [];
   const selectableCategories = availability?.categories || categories;
   const stayDates = `${dates.checkIn}  →  ${dates.checkOut}`;
 
   return <Page>
-    <HotelImage uri={firstImage(hotel)} style={styles.detailImage} fallback={recordName(hotel)} />
+    <View style={styles.galleryWrap}>
+      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+        {[firstImage(hotel), hotelImages.suite, hotelImages.dining, hotelImages.spa].map((image, index) => <HotelImage key={`${propertyId}-gallery-${index}`} uri={image} property={hotel} index={index} style={styles.detailImage} fallback={recordName(hotel)} />)}
+      </ScrollView>
+      <View style={styles.galleryLabel}><Text style={styles.galleryLabelText}>THE AURELIA COLLECTION</Text></View>
+    </View>
     <Title eyebrow={hotel?.city || 'Published hotel'} subtitle={[hotel?.city, hotel?.state, hotel?.country].filter(Boolean).join(', ')}>{recordName(hotel)}</Title>
     {!!hotel?.description && <Text style={styles.description}>{hotel.description}</Text>}
     {!!hotel?.address && <Text style={styles.muted}>{hotel.address}</Text>}
     {!!hotel?.phone && <Text style={styles.muted}>Contact {hotel.phone}</Text>}
-    {!!hotel?.amenities?.length && <Card><Text style={styles.sectionLabel}>AMENITIES</Text><Text style={styles.bodyText}>{hotel.amenities.join('  ·  ')}</Text></Card>}
+    {!!hotel?.amenities?.length && <Card><Text style={styles.sectionLabel}>THE EXPERIENCE</Text><View style={styles.amenityRow}>{hotel.amenities.map((amenity, index) => <Text style={styles.amenity} key={`${amenity}-${index}`}>{typeof amenity === 'string' ? amenity : amenity.name}</Text>)}</View></Card>}
     {!!hotel?.policies?.length && <Card><Text style={styles.sectionLabel}>PROPERTY POLICIES</Text>{hotel.policies.map((policy, index) => <Text style={styles.bodyText} key={index}>{typeof policy === 'string' ? policy : policy.name || policy.description}</Text>)}</Card>}
+    {!!services.length && <>
+      <Title eyebrow="At the palace">Dining & experiences</Title>
+      <View style={styles.serviceList}>{services.map((service, index) => {
+        const visual = `${service.name || ''} ${service.description || ''}`.toLowerCase().includes('spa') ? hotelImages.spa : hotelImages.dining;
+        return <Card key={service._id || index} style={styles.serviceCard}>
+          <HotelImage uri={visual} style={styles.serviceImage} fallback="AURELIA EXPERIENCE" />
+          <Text style={styles.hotelName}>{service.name}</Text>
+          {!!service.description && <Text style={styles.muted}>{service.description}</Text>}
+          <Text style={styles.price}>{money(service.price)}{service.chargeType ? ` · ${String(service.chargeType).toLowerCase()}` : ''}</Text>
+        </Card>;
+      })}</View>
+    </>}
     <Title eyebrow="Your stay">Check dates and availability</Title>
     <View style={styles.rowFields}>
       <View style={styles.halfField}><Field label="Check-in" value={dates.checkIn} onChangeText={(value) => setDates({ ...dates, checkIn: value })} placeholder="YYYY-MM-DD" /></View>
@@ -191,18 +227,23 @@ export function HotelDetailScreen({ route }) {
     </View>
     <Button title={busy ? 'Checking…' : 'Check availability'} onPress={checkAvailability} busy={busy} />
     {error ? <Notice tone="error">{error}</Notice> : null}
-    {!!availability && <Notice>Availability checked for {stayDates}. Pricing and taxes come from the backend.</Notice>}
-    {selectableCategories.map((availabilityEntry) => {
+    {!!availability && <Notice>Available for {stayDates}. Rates and taxes are confirmed by the hotel.</Notice>}
+    {selectableCategories.map((availabilityEntry, index) => {
       const category = availabilityEntry.category || availabilityEntry;
       const categoryId = category._id || category.categoryId;
       const canBook = Boolean(availability) && availabilityEntry.availableCount > 0 && availabilityEntry.meetsOccupancyRequest !== false && availabilityEntry.meetsRoomCountRequest !== false;
       const isSelected = (selectedCategory?.category?._id || selectedCategory?._id) === categoryId;
       return <Pressable key={categoryId} disabled={!canBook} onPress={() => setSelectedCategory(availabilityEntry)}>
-        <Card style={isSelected ? styles.selectedCard : null}>
-          <Text style={styles.hotelName}>{category.name || 'Room category'}</Text>
-          <Text style={styles.muted}>{availability ? `${availabilityEntry.availableCount} room(s) available` : category.description || 'Check dates to see availability'}</Text>
-          {availabilityEntry.minStayTotal !== undefined && <Text style={styles.price}>From {money(availabilityEntry.minStayTotal)} for {availabilityEntry.numberOfNights} night(s)</Text>}
-          {!availability && category.basePrice !== undefined && <Text style={styles.price}>Base rate {money(category.basePrice)} / night</Text>}
+        <Card style={[styles.roomCard, isSelected && styles.selectedCard]}>
+          <HotelImage uri={getRoomImage(category, index)} style={styles.roomImage} fallback={category.name || 'AURELIA SUITE'} />
+          <View style={styles.roomInfo}>
+            <Text style={styles.sectionLabel}>THE RESIDENCES</Text>
+            <Text style={styles.hotelName}>{category.name || 'Room category'}</Text>
+            <Text style={styles.muted}>{category.description || `${category.maxOccupancy || 2} guests · ${category.bedConfiguration || 'Palace accommodation'}`}</Text>
+            <Text style={styles.muted}>{availability ? `${availabilityEntry.availableCount} room(s) available` : 'Check dates for availability'}</Text>
+            {availabilityEntry.minStayTotal !== undefined && <Text style={styles.price}>From {money(availabilityEntry.minStayTotal)} · {availabilityEntry.numberOfNights} nights</Text>}
+            {!availability && category.basePrice !== undefined && <Text style={styles.price}>From {money(category.basePrice)} / night</Text>}
+          </View>
           <Text style={styles.linkText}>{!availability ? 'Availability required' : !canBook ? 'Does not meet this stay' : isSelected ? 'Selected' : 'Select room'}</Text>
         </Card>
       </Pressable>;
@@ -225,7 +266,6 @@ export function HotelDetailScreen({ route }) {
       <Button title={busy ? 'Saving…' : 'Pay at Hotel'} secondary onPress={payAtHotel} busy={busy} />
     </Card>}
     {message ? <Notice>{message}</Notice> : null}
-    {!!hotelServices.length && <Text style={styles.muted}>Services can be requested after booking where supported by hotel operations.</Text>}
   </Page>;
 }
 
@@ -259,13 +299,18 @@ export function BookingsScreen({ navigation }) {
     {error ? <Notice tone="error">{error}</Notice> : null}
     {busy && <Notice>Loading your reservations…</Notice>}
     {!visible.length && !busy && <Notice>No {activeGroup.toLowerCase()} bookings found.</Notice>}
-    {visible.map((booking) => <Pressable key={booking._id} onPress={() => navigation.navigate('BookingDetail', { bookingId: booking._id })}>
+    {visible.map((booking, index) => <Pressable key={booking._id} onPress={() => navigation.navigate('BookingDetail', { bookingId: booking._id })}>
       <Card style={styles.bookingCard}>
-        <Text style={styles.sectionLabel}>{booking.bookingNumber || 'RESERVATION'}</Text>
-        <Text style={styles.hotelName}>{booking.property?.name || booking.hotelName || 'Hotel stay'}</Text>
-        <Text style={styles.muted}>{formatDate(booking.checkIn)}  →  {formatDate(booking.checkOut)}</Text>
-        <View style={styles.rowBetween}><Text style={styles.status}>{booking.bookingStatus || booking.status}</Text><Text style={styles.price}>{money(booking.totalAmount)}</Text></View>
-        <Text style={styles.muted}>Payment: {booking.paymentStatus || 'Not available'}  ·  View details ›</Text>
+        <HotelImage uri={getPropertyImage(booking.property || booking, index)} style={styles.bookingImage} fallback="AURELIA PALACES" />
+        <View style={styles.bookingInfo}>
+          <Text style={styles.sectionLabel}>{booking.bookingNumber || 'RESERVATION'}</Text>
+          <Text style={styles.hotelName}>{booking.property?.name || booking.hotelName || 'Hotel stay'}</Text>
+          <Text style={styles.muted}>{[booking.property?.city, booking.property?.state].filter(Boolean).join(', ') || 'India'}</Text>
+          <Text style={styles.dateText}>{formatDate(booking.checkIn)}  —  {formatDate(booking.checkOut)}</Text>
+          <View style={styles.rowBetween}><Text style={styles.statusPill}>{String(booking.bookingStatus || booking.status || 'CONFIRMED').replaceAll('_', ' ')}</Text><Text style={styles.price}>{money(booking.totalAmount)}</Text></View>
+          <Text style={styles.muted}>Payment · {booking.paymentStatus || 'Not available'}</Text>
+          <Text style={styles.linkText}>Booking details</Text>
+        </View>
       </Card>
     </Pressable>)}
     <Button title={busy ? 'Refreshing…' : 'Refresh bookings'} secondary onPress={load} busy={busy} />
@@ -340,7 +385,7 @@ export function SavedHotelsScreen() {
   </Page>;
 }
 
-export function ProfileScreen() {
+export function ProfileScreen({ navigation }) {
   const { session, logout } = useAuth();
   const [profile, setProfile] = useState({ name: session?.user?.name || '', phone: session?.user?.phone || '' });
   const [message, setMessage] = useState('');
@@ -368,8 +413,19 @@ export function ProfileScreen() {
   }
 
   return <Page>
-    <Title eyebrow="Your account">Profile</Title>
-    <Card><Text style={styles.sectionLabel}>ACCOUNT</Text><Text style={styles.bodyText}>{session?.user?.email || ''}</Text></Card>
+    <View style={styles.profileHero}>
+      <View style={styles.profileMonogram}><Text style={styles.profileInitial}>{(profile.name || session?.user?.name || 'G').slice(0, 1).toUpperCase()}</Text></View>
+      <Text style={styles.profileName}>{profile.name || session?.user?.name || 'Guest'}</Text>
+      <Text style={styles.profileEmail}>{session?.user?.email || ''}</Text>
+      <Text style={styles.profileCaption}>GUEST CIRCLE MEMBER</Text>
+    </View>
+    <Title eyebrow="Your account">My profile</Title>
+    <View style={styles.accountMenu}>
+      <Pressable style={styles.accountRow} onPress={() => navigation.navigate('My Bookings')}><CalendarDays size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>My bookings</Text><Text style={styles.accountHint}>Upcoming, completed and cancelled stays</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
+      <Pressable style={styles.accountRow} onPress={() => navigation.navigate('Saved')}><Heart size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Saved hotels</Text><Text style={styles.accountHint}>Your bookmarked collection</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
+      <Pressable style={styles.accountRow} onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })}><KeyRound size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Change password</Text><Text style={styles.accountHint}>Secure your guest account</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
+    </View>
+    <Text style={styles.unavailableNote}>Payment history and reviews are not currently available through the customer API.</Text>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {message ? <Notice>{message}</Notice> : null}
     <Field label="Name" value={profile.name} onChangeText={(value) => setProfile({ ...profile, name: value })} />
@@ -381,29 +437,82 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  homeTop: { backgroundColor: colors.wine, padding: 22, marginHorizontal: -20, marginTop: -16, marginBottom: 18 },
-  eyebrow: { color: colors.brass, fontSize: 10, fontWeight: '700', letterSpacing: 1.5 },
-  homeTitle: { color: colors.white, fontSize: 28, fontWeight: '700', marginTop: 8 },
-  hotelCard: { padding: 0, overflow: 'hidden' },
-  hotelImage: { width: '100%', height: 172 },
+  homeBrand: { alignItems: 'center', paddingBottom: 14 },
+  brandName: { color: colors.wine, fontFamily: typography.display, fontSize: 25, fontWeight: '600' },
+  brandCaption: { color: colors.brass, fontFamily: typography.sans, fontSize: 8, fontWeight: '700', letterSpacing: 2.3, marginTop: -1 },
+  homeHero: { height: 258, overflow: 'hidden', borderRadius: radius.md, justifyContent: 'flex-end', marginBottom: 14 },
+  heroShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(25, 16, 14, 0.34)' },
+  heroCopy: { padding: 20 },
+  eyebrow: { color: colors.brass, fontFamily: typography.sans, fontSize: 9, fontWeight: '700', letterSpacing: 1.6 },
+  homeTitle: { color: colors.white, fontFamily: typography.heading, fontSize: 30, fontWeight: '500', lineHeight: 36, marginTop: 5 },
+  heroSubtitle: { color: colors.white, fontFamily: typography.sans, fontSize: 12, marginTop: 5 },
+  searchPanel: { padding: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, marginBottom: 24 },
+  searchHeading: { color: colors.ink, fontFamily: typography.display, fontSize: 21, fontWeight: '600', marginBottom: 10 },
+  guestControl: { flexDirection: 'row', gap: 10 },
+  guestLabel: { display: 'none' },
+  hotelCard: { padding: 0, overflow: 'hidden', borderRadius: radius.md },
+  hotelImage: { width: '100%', height: 188 },
   hotelInfo: { padding: 14 },
-  hotelName: { color: colors.ink, fontSize: 17, fontWeight: '700', marginBottom: 5 },
-  muted: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
-  description: { color: colors.ink, fontSize: 14, lineHeight: 20, marginTop: 9 },
-  linkText: { color: colors.wine, fontWeight: '700', marginTop: 10, fontSize: 13 },
+  cardTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  hotelName: { color: colors.ink, fontFamily: typography.display, fontSize: 21, fontWeight: '600', flexShrink: 1, marginBottom: 3 },
+  rating: { color: colors.wine, fontFamily: typography.sans, fontSize: 11, fontWeight: '700' },
+  muted: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, lineHeight: 18, marginTop: 3 },
+  description: { color: colors.ink, fontFamily: typography.sans, fontSize: 12, lineHeight: 18, marginTop: 8 },
+  linkText: { color: colors.wine, fontFamily: typography.sans, fontWeight: '700', marginTop: 9, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.8 },
+  amenityRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  amenity: { color: colors.wine, backgroundColor: colors.paper, borderColor: colors.line, borderWidth: 1, borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 9, overflow: 'hidden', fontFamily: typography.sans, fontSize: 10 },
   rowFields: { flexDirection: 'row', gap: 10 },
   halfField: { flex: 1 },
-  detailImage: { width: '100%', height: 220, marginBottom: 20, borderRadius: 6 },
-  sectionLabel: { color: colors.wine, fontWeight: '700', letterSpacing: 1.2, fontSize: 10, marginBottom: 7 },
-  bodyText: { color: colors.ink, fontSize: 14, lineHeight: 21, marginTop: 3 },
+  sectionHeader: { marginTop: 10, marginBottom: 12 },
+  sectionTitle: { color: colors.ink, fontFamily: typography.display, fontSize: 24, fontWeight: '600' },
+  experienceRow: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  experienceCard: { flex: 1, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1 },
+  experienceImage: { height: 112, width: '100%' },
+  experienceLabel: { color: colors.ink, fontFamily: typography.display, fontSize: 15, fontWeight: '600', padding: 10 },
+  exploreSearch: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.white, marginBottom: 12 },
+  exploreSearchField: { flex: 1 },
+  filterRow: { gap: 7, paddingBottom: 12 },
+  filterChip: { borderColor: colors.line, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: colors.white },
+  filterChipActive: { backgroundColor: colors.wine, borderColor: colors.wine },
+  filterLabel: { color: colors.muted, fontFamily: typography.sans, fontSize: 11, fontWeight: '600' },
+  filterLabelActive: { color: colors.white },
+  galleryWrap: { position: 'relative', marginBottom: 18 },
+  detailImage: { width: 520, maxWidth: '100%', height: 250, borderRadius: radius.md, marginRight: 8 },
+  galleryLabel: { position: 'absolute', left: 12, bottom: 12, backgroundColor: 'rgba(31, 22, 18, 0.7)', borderRadius: radius.pill, paddingVertical: 7, paddingHorizontal: 10 },
+  galleryLabelText: { color: colors.white, fontFamily: typography.sans, fontWeight: '700', fontSize: 9, letterSpacing: 1.2 },
+  sectionLabel: { color: colors.wine, fontFamily: typography.sans, fontWeight: '700', letterSpacing: 1.2, fontSize: 9, marginBottom: 6 },
+  bodyText: { color: colors.ink, fontFamily: typography.sans, fontSize: 13, lineHeight: 20, marginTop: 3 },
+  serviceList: { gap: 2 },
+  serviceCard: { padding: 0, overflow: 'hidden' },
+  serviceImage: { width: '100%', height: 126, marginBottom: 11 },
+  roomCard: { padding: 0, overflow: 'hidden' },
+  roomImage: { width: '100%', height: 150 },
+  roomInfo: { padding: 13 },
   selectedCard: { borderColor: colors.wine, borderWidth: 2 },
-  price: { color: colors.wine, fontSize: 17, fontWeight: '700', marginTop: 8 },
-  segmentRow: { flexDirection: 'row', gap: 4, marginBottom: 16 },
-  segment: { flex: 1, minHeight: 38, borderRadius: 4, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3, backgroundColor: colors.sand },
+  price: { color: colors.wine, fontFamily: typography.sans, fontSize: 14, fontWeight: '700', marginTop: 7 },
+  segmentRow: { flexDirection: 'row', gap: 5, marginBottom: 16 },
+  segment: { flex: 1, minHeight: 38, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3, backgroundColor: colors.sand },
   segmentActive: { backgroundColor: colors.wine },
-  segmentText: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  segmentText: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, fontWeight: '700' },
   segmentTextActive: { color: colors.white },
-  bookingCard: { padding: 14 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  status: { color: colors.green, fontWeight: '700', fontSize: 12, marginTop: 10 },
+  bookingCard: { padding: 0, overflow: 'hidden' },
+  bookingImage: { width: '100%', height: 145 },
+  bookingInfo: { padding: 14 },
+  dateText: { color: colors.ink, fontFamily: typography.sans, fontSize: 12, marginTop: 10 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 3 },
+  statusPill: { color: colors.green, fontFamily: typography.sans, fontWeight: '700', fontSize: 9, textTransform: 'uppercase', backgroundColor: '#E8F0EB', overflow: 'hidden', borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 8 },
+  status: { color: colors.green, fontFamily: typography.sans, fontWeight: '700', fontSize: 10, marginTop: 10 },
+  profileHero: { alignItems: 'center', backgroundColor: colors.white, borderBottomWidth: 1, borderColor: colors.line, marginHorizontal: -space.md, marginTop: -space.md, paddingHorizontal: 20, paddingTop: 27, paddingBottom: 22, marginBottom: 22 },
+  profileMonogram: { width: 62, height: 62, borderRadius: 31, backgroundColor: colors.wine, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+  profileInitial: { color: colors.brass, fontFamily: typography.display, fontSize: 34 },
+  profileName: { color: colors.ink, fontFamily: typography.display, fontSize: 25, fontWeight: '600' },
+  profileEmail: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, marginTop: 2 },
+  profileCaption: { color: colors.brass, fontFamily: typography.sans, fontWeight: '700', fontSize: 9, letterSpacing: 1.5, marginTop: 10 },
+  accountMenu: { backgroundColor: colors.white, borderColor: colors.line, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 13, marginBottom: 10 },
+  accountRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', borderBottomColor: colors.line, borderBottomWidth: 1, gap: 12 },
+  accountCopy: { flex: 1 },
+  accountTitle: { color: colors.ink, fontFamily: typography.sans, fontSize: 12, fontWeight: '700' },
+  accountHint: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, marginTop: 3 },
+  accountChevron: { color: colors.brass, fontSize: 23 },
+  unavailableNote: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, lineHeight: 16, marginBottom: 16 },
 });

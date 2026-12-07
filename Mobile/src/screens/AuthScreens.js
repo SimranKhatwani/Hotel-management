@@ -4,14 +4,14 @@ import { authApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { useAuth } from '../context/AuthContext';
-import { colors } from '../theme';
+import { colors, radius, typography } from '../theme';
 import { Button, Card, Field, LinkButton, Notice, Page, Title } from '../components/ui';
 
 export function EntryScreen({ navigation }) {
   return <Page style={styles.entry}>
     <View style={styles.brandBlock}>
       <Text style={styles.brandMark}>A</Text>
-      <Text style={styles.brandName}>AURELIA</Text>
+      <Text style={styles.brandName}>Aurelia Palaces</Text>
       <Text style={styles.brandCaption}>HOTEL COLLECTION</Text>
     </View>
     <View>
@@ -158,12 +158,12 @@ export function ScopeSelectScreen() {
 const styles = StyleSheet.create({
   entry: { justifyContent: 'space-between', paddingTop: 32, paddingBottom: 22 },
   brandBlock: { alignItems: 'center', marginVertical: 28 },
-  brandMark: { color: colors.brass, backgroundColor: colors.wine, width: 58, height: 58, textAlign: 'center', textAlignVertical: 'center', fontSize: 33, fontWeight: '400', marginBottom: 12 },
-  brandName: { color: colors.wine, fontSize: 20, fontWeight: '800', letterSpacing: 4 },
-  brandCaption: { color: colors.muted, fontSize: 9, letterSpacing: 2, marginTop: 5 },
-  entryFoot: { color: colors.muted, fontSize: 12, textAlign: 'center', paddingTop: 20 },
+  brandMark: { color: colors.brass, backgroundColor: colors.wine, width: 58, height: 58, textAlign: 'center', textAlignVertical: 'center', fontFamily: typography.display, fontSize: 34, marginBottom: 12, borderRadius: radius.pill },
+  brandName: { color: colors.wine, fontFamily: typography.display, fontSize: 27, fontWeight: '600' },
+  brandCaption: { color: colors.brass, fontFamily: typography.sans, fontSize: 9, fontWeight: '700', letterSpacing: 2, marginTop: 2 },
+  entryFoot: { color: colors.muted, fontFamily: typography.sans, fontSize: 11, textAlign: 'center', paddingTop: 20 },
   inlineLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16 },
-  bodyText: { color: colors.muted, fontSize: 14, lineHeight: 20 },
-  cardTitle: { color: colors.ink, fontSize: 16, fontWeight: '700', marginBottom: 5 },
+  bodyText: { color: colors.muted, fontFamily: typography.sans, fontSize: 13, lineHeight: 20 },
+  cardTitle: { color: colors.ink, fontFamily: typography.display, fontSize: 19, fontWeight: '600', marginBottom: 5 },
   modeLinks: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 12 },
 });

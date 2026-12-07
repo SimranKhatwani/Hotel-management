@@ -4,8 +4,9 @@ import { useAuth } from '../context/AuthContext';
 import { staffApi, hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
-import { colors } from '../theme';
-import { Button, Card, Field, LinkButton, Notice, Page, Title } from '../components/ui';
+import { colors, radius, space, typography } from '../theme';
+import { Button, Card, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
+import { hotelImages } from '../assets/hotelImages';
 
 const modules = [
   { id: 'bookings', label: 'Bookings', permission: 'booking.view', load: () => staffApi.bookings(), rows: ['bookings'] },
@@ -51,6 +52,8 @@ export function AdminHomeScreen({ navigation }) {
 
   return <Page>
     <View style={styles.adminMasthead}>
+      <HotelImage uri={hotelImages.jaipur} style={StyleSheet.absoluteFill} fallback="AURELIA PALACES" />
+      <View style={styles.adminShade} />
       <Text style={styles.adminEyebrow}>{session?.activeMembership?.tenant?.name || 'HOTEL OPERATIONS'}</Text>
       <Text style={styles.adminTitle}>Good day, {session?.user?.name?.split(' ')[0] || 'Team'}.</Text>
       <Text style={styles.adminSubtitle}>{session?.activeBranch?.name || session?.activeMembership?.role?.name || 'Authorized workspace'}</Text>
@@ -198,25 +201,26 @@ export function LoadingScreen() {
 }
 
 const styles = StyleSheet.create({
-  adminMasthead: { backgroundColor: colors.wine, padding: 20, marginHorizontal: -20, marginTop: -16, marginBottom: 22 },
-  adminEyebrow: { color: colors.brass, fontSize: 10, fontWeight: '700', letterSpacing: 1.4 },
-  adminTitle: { color: colors.white, fontSize: 25, fontWeight: '700', marginTop: 10 },
-  adminSubtitle: { color: '#E8DCCB', fontSize: 13, marginTop: 5 },
+  adminMasthead: { minHeight: 178, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.wine, padding: 19, marginHorizontal: -space.md, marginTop: -space.md, marginBottom: 22 },
+  adminShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(40, 20, 23, 0.6)' },
+  adminEyebrow: { color: colors.brass, fontFamily: typography.sans, fontSize: 9, fontWeight: '700', letterSpacing: 1.4 },
+  adminTitle: { color: colors.white, fontFamily: typography.display, fontSize: 29, fontWeight: '600', marginTop: 6 },
+  adminSubtitle: { color: '#F1E8DE', fontFamily: typography.sans, fontSize: 11, marginTop: 4 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  kpi: { width: '48%', marginBottom: 0 },
-  kpiValue: { color: colors.wine, fontSize: 21, fontWeight: '700' },
-  kpiLabel: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  kpi: { width: '48%', marginBottom: 0, borderTopColor: colors.brass, borderTopWidth: 2 },
+  kpiValue: { color: colors.wine, fontFamily: typography.display, fontSize: 24, fontWeight: '600' },
+  kpiLabel: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, marginTop: 4 },
   moduleGrid: { gap: 8, marginBottom: 12 },
-  moduleButton: { minHeight: 52, borderRadius: 5, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  moduleLabel: { color: colors.ink, fontSize: 14, fontWeight: '700' },
-  moduleArrow: { color: colors.wine, fontSize: 23 },
-  cardHeading: { color: colors.ink, fontSize: 15, fontWeight: '700', marginBottom: 5 },
-  bodyText: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 3 },
-  recordStatus: { color: colors.green, fontWeight: '700', fontSize: 11, marginTop: 10 },
+  moduleButton: { minHeight: 52, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  moduleLabel: { color: colors.ink, fontFamily: typography.sans, fontSize: 12, fontWeight: '700' },
+  moduleArrow: { color: colors.wine, fontFamily: typography.display, fontSize: 24 },
+  cardHeading: { color: colors.ink, fontFamily: typography.display, fontSize: 19, fontWeight: '600', marginBottom: 5 },
+  bodyText: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, lineHeight: 19, marginTop: 3 },
+  recordStatus: { color: colors.green, fontFamily: typography.sans, fontWeight: '700', fontSize: 10, marginTop: 10 },
   moduleTabs: { flexDirection: 'row', marginBottom: 12, gap: 8 },
-  moduleTab: { flex: 1, minHeight: 40, backgroundColor: colors.sand, justifyContent: 'center', alignItems: 'center', borderRadius: 4 },
+  moduleTab: { flex: 1, minHeight: 40, backgroundColor: colors.sand, justifyContent: 'center', alignItems: 'center', borderRadius: radius.sm },
   moduleTabActive: { backgroundColor: colors.wine },
-  moduleTabText: { color: colors.ink, fontWeight: '700', fontSize: 12 },
+  moduleTabText: { color: colors.ink, fontFamily: typography.sans, fontWeight: '700', fontSize: 11 },
   splash: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
   splashMark: { color: colors.brass, backgroundColor: colors.wine, width: 64, height: 64, textAlign: 'center', textAlignVertical: 'center', fontSize: 38, marginBottom: 12 },
   splashName: { color: colors.wine, fontSize: 19, fontWeight: '800', letterSpacing: 4 },
