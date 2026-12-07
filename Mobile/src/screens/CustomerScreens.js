@@ -68,7 +68,7 @@ export function CustomerHomeScreen({ navigation }) {
         <View style={styles.halfField}><Field label="Check-out" value={dates.checkOut} onChangeText={(value) => setDates({ ...dates, checkOut: value })} placeholder="YYYY-MM-DD" /></View>
       </View>
       <View style={styles.guestControl}><View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View><View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View></View>
-      <Button title="Search stays" compact onPress={() => load({ search: destination, city: destination })} />
+      <Button title="Search stays" compact onPress={() => load({ search: destination.trim() || undefined })} />
     </View>
     <Title eyebrow="The collection" subtitle="A considered selection of India's most remarkable stays.">Featured palaces</Title>
     {error ? <Notice tone="error">{error}</Notice> : null}
