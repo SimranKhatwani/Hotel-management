@@ -81,7 +81,7 @@ export default function SuperAdminLayout() {
   return (
     <div className="min-h-screen flex bg-[#F8F5EF] text-[#1C1917]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 bg-[#181512] text-white shrink-0 border-r border-[#2E2924] no-print">
+      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen flex-col w-64 bg-[#181512] text-white shrink-0 border-r border-[#2E2924] no-print">
         <div className="h-16 px-5 border-b border-[#2E2924] flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-[#C4A46A] text-[#181512] flex items-center justify-center shrink-0">
             <ShieldCheck className="w-4 h-4" />

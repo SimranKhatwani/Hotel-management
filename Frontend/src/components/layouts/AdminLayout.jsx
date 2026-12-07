@@ -174,7 +174,7 @@ export default function AdminLayout() {
     <div className="min-h-screen flex bg-[#F7F5F0] text-[#1C1917]">
       {/* Desktop Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col bg-white border-r border-[#E6E0D4] transition-all duration-200 shrink-0 ${
+        className={`hidden lg:flex lg:sticky lg:top-0 lg:h-screen flex-col bg-white border-r border-[#E6E0D4] transition-all duration-200 shrink-0 ${
           collapsed ? 'w-[76px]' : 'w-64'
         } no-print`}
       >

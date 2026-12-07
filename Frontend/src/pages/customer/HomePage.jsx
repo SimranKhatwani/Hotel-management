@@ -383,7 +383,7 @@ export default function HomePage() {
               Notes from Our Patrons
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {state.reviews.slice(0, 3).map((rev) => (
+              {(state.reviews || []).slice(0, 3).map((rev) => (
                 <blockquote
                   key={rev.id}
                   className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-4"
@@ -413,7 +413,7 @@ export default function HomePage() {
               </Link>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              {state.galleryItems.slice(0, 6).map((item, idx) => (
+              {(state.galleryItems || []).slice(0, 6).map((item, idx) => (
                 <Link
                   key={idx}
                   to="/gallery"

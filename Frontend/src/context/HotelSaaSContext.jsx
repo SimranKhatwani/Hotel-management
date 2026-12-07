@@ -38,6 +38,7 @@ import {
   mapStaffMember,
 } from '../services/mappers';
 import { TODAY, addDays } from '../utils/hotelLogic';
+import { HOTEL_GALLERY_DEFAULTS } from '../data/assets';
 
 const WISHLIST_KEY = 'aurelia_wishlist_v1';
 
@@ -79,6 +80,7 @@ export function HotelSaaSProvider({ children }) {
     notifications: [],
     wishlist: loadWishlist(),
     reviews: [],
+    galleryItems: HOTEL_GALLERY_DEFAULTS,
     platformSettings: {
       brandName: 'Aurelia Hospitality Cloud',
       supportEmail: 'concierge@grandheritage.com',
