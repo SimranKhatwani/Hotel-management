@@ -40,7 +40,7 @@ export default function BookingConfirmationPage() {
     return (
       <div className="max-w-2xl mx-auto px-4 py-24 text-center space-y-4">
         <h1 className="font-serif text-3xl">Reservation Reference Not Found</h1>
-        <Link to="/" className="text-sm font-medium text-[#542B32] underline">
+        <Link to="/hotels" className="text-sm font-medium text-[#542B32] underline">
           Return to Homepage
         </Link>
       </div>

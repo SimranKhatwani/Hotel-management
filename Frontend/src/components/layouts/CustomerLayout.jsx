@@ -64,7 +64,7 @@ export default function CustomerLayout() {
       <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E8E0D2] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           <Link
-            to="/"
+            to={hotel?.slug ? `/${hotel.slug}` : '/hotels'}
             className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#542B32] whitespace-nowrap shrink-0"
           >
             {hotel?.name || 'Hotel Website'}

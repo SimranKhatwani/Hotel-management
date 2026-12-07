@@ -77,10 +77,10 @@ export default function HotelDetailsPage() {
           The property is currently undergoing seasonal restoration and is not accepting online reservations.
         </p>
         <Link
-          to="/"
+          to="/hotels"
           className="inline-block px-6 py-2.5 bg-[#542B32] text-white text-xs font-semibold rounded-lg"
         >
-          Return to Palace Home
+          Browse Hotels
         </Link>
       </div>
     );

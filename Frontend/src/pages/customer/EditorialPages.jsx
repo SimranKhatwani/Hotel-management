@@ -606,10 +606,10 @@ export function NotFoundPage() {
           The palace wing or route you requested could not be located.
         </p>
         <Link
-          to="/"
+          to="/hotels"
           className="inline-block px-6 py-2.5 bg-[#542B32] text-white text-xs font-semibold rounded-lg"
         >
-          Return Home
+          Browse Hotels
         </Link>
       </div>
     </div>

@@ -8,7 +8,6 @@ import AdminLayout from './components/layouts/AdminLayout';
 import SuperAdminRoutes from './modules/superadmin/routes/SuperAdminRoutes';
 
 // Customer Pages
-import HomePage from './pages/customer/HomePage';
 import HotelsPage from './pages/customer/HotelsPage';
 import HotelDetailsPage from './pages/customer/HotelDetailsPage';
 import RoomDetailsPage from './pages/customer/RoomDetailsPage';
@@ -53,6 +52,7 @@ import RestaurantPage from './pages/admin/RestaurantPage';
 import ServicesAmenitiesPage from './pages/admin/ServicesAmenitiesPage';
 import ReportsPage from './pages/admin/ReportsPage';
 import WebsiteCmsPage from './pages/admin/WebsiteCmsPage';
+import MarketingLandingPage from './pages/MarketingLandingPage';
 // Notifications & Settings
 import NotificationsPage from './pages/admin/NotificationsPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
@@ -72,6 +72,8 @@ export default function App() {
         <ScrollToTop />
         <ToastContainer />
         <Routes>
+          <Route path="/" element={<MarketingLandingPage />} />
+
           {/* Hotel Admin Portal */}
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/admin" element={<AdminLayout />}>
@@ -103,7 +105,6 @@ export default function App() {
 
           {/* Customer Luxury Hospitality Website & Tenant Public Microsites */}
           <Route element={<CustomerLayout />}>
-            <Route path="/" element={<HomePage />} />
             <Route path="/hotels" element={<HotelsPage />} />
             <Route path="/hotels/:slug" element={<HotelDetailsPage />} />
             <Route path="/rooms/:hotelSlug/:categoryId" element={<RoomDetailsPage />} />

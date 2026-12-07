@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink, Navigate, useParams, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, useParams, useNavigate, useOutletContext } from 'react-router-dom';
 import {
   LayoutDashboard,
   User,
@@ -37,6 +37,7 @@ export default function CustomerAccountPage() {
   const { section } = useParams();
   const activeTab = section || 'overview';
   const navigate = useNavigate();
+  const { hotel } = useOutletContext();
   const {
     auth,
     state,
@@ -210,7 +211,7 @@ export default function CustomerAccountPage() {
             type="button"
             onClick={() => {
               logoutCustomer();
-              navigate('/');
+              navigate(hotel?.slug ? `/${hotel.slug}` : '/hotels');
             }}
             className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 rounded-lg border-t border-[#E6DEC8] pt-4 cursor-pointer"
           >
