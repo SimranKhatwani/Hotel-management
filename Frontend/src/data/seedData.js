@@ -602,7 +602,7 @@ export function buildSeedData() {
   const wishlist = ['tenant-jaipur'];
 
   const platformSettings = {
-    brandName: 'Aurelia Hospitality Cloud',
+    brandName: 'WESTAYS Hospitality Cloud',
     supportEmail: 'enterprise@aureliacloud.demo',
     defaultCurrency: 'INR',
     defaultGstRate: 18,

@@ -1,5 +1,5 @@
 {
-  "name": "Aurelia Hospitality Cloud",
+  "name": "WESTAYS Hospitality Cloud",
   "description": "Multi-tenant luxury hotel management SaaS platform with a luxury customer booking website, hotel operations admin dashboard, and super admin control plane.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

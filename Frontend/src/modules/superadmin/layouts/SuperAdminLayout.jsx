@@ -88,7 +88,7 @@ export default function SuperAdminLayout() {
           </div>
           <div className="min-w-0">
             <div className="font-serif text-base font-semibold tracking-tight text-white truncate">
-              Aurelia Cloud
+              WESTAYS Cloud
             </div>
             <div className="text-[10px] uppercase tracking-[0.16em] text-[#C4A46A] font-semibold">
               Super Admin Console

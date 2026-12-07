@@ -265,7 +265,7 @@ export default function CustomerLayout() {
           </div>
 
           <div className="mt-12 pt-6 border-t border-[#2E2924] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#EAE3D7]/60">
-            <span>© 2026 {hotel?.name || 'Hotel Website'} · Powered by Aurelia Hospitality Cloud</span>
+            <span>© 2026 {hotel?.name || 'Hotel Website'} · Powered by WESTAYS Hospitality Cloud</span>
             <div className="flex items-center gap-5">
               <Link to="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
               <Link to="/terms" className="hover:text-white">Terms &amp; Conditions</Link>

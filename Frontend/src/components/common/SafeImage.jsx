@@ -13,7 +13,7 @@ export default function SafeImage({ src, alt, className = '', fallbackTitle = ''
       >
         <Building2 className="w-8 h-8 opacity-60 mb-2" />
         <span className="font-serif text-sm tracking-wide text-center opacity-80">
-          {fallbackTitle || alt || 'Aurelia Heritage'}
+          {fallbackTitle || alt || 'WESTAYS Hospitality'}
         </span>
       </div>
     );

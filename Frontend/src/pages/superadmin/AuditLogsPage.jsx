@@ -20,7 +20,7 @@ export default function AuditLogsPage() {
   });
 
   const handleExport = () => {
-    exportToCSV('aurelia-audit-logs.csv', filtered);
+    exportToCSV('westays-audit-logs.csv', filtered);
     showToast('Audit log exported to CSV.');
   };
 

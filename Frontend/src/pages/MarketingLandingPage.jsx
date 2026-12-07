@@ -110,7 +110,7 @@ function Brand({ compact = false }) {
       </span>
       <span className="min-w-0">
         <span className="block font-serif text-lg font-semibold leading-tight tracking-tight text-[#542B32]">
-          Aurelia
+          WESTAYS
         </span>
         {!compact && (
           <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-[#777064]">
@@ -139,7 +139,7 @@ function WorkspacePreview() {
               <Building2 className="h-4 w-4" />
             </span>
             <span>
-              <span className="block text-xs font-semibold text-[#302B25]">Aurelia workspace</span>
+              <span className="block text-xs font-semibold text-[#302B25]">WESTAYS workspace</span>
               <span className="block text-[10px] text-[#8B8377]">Illustrative interface preview</span>
             </span>
           </div>
@@ -363,7 +363,7 @@ export default function MarketingLandingPage() {
     <div className="min-h-screen overflow-hidden bg-[#FBF9F5] text-[#262522]">
       <header className="sticky top-0 z-50 border-b border-[#E8E0D2] bg-[#FBF9F5]/95 backdrop-blur-md">
         <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <a href="#top" aria-label="Aurelia Hospitality Cloud home" className="shrink-0">
+          <a href="#top" aria-label="WESTAYS Hospitality Cloud home" className="shrink-0">
             <Brand />
           </a>
           <nav aria-label="Main navigation" className="hidden items-center gap-6 xl:flex">
@@ -576,9 +576,9 @@ export default function MarketingLandingPage() {
               <p className="mt-5 text-xs font-semibold uppercase tracking-[0.16em] text-[#967541]">Hotel operations, brought together.</p>
             </div>
             <div className="max-w-2xl">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#967541]">About Aurelia</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#967541]">About WESTAYS</p>
               <h2 className="mt-3 font-serif text-3xl leading-tight text-[#302823] sm:text-4xl">A calmer way to run a modern hotel business.</h2>
-              <p className="mt-5 text-sm leading-7 text-[#71695F]">Aurelia Hospitality Cloud brings essential hotel operations into one platform, helping operators simplify daily work, support their teams and manage growing property portfolios with greater clarity.</p>
+              <p className="mt-5 text-sm leading-7 text-[#71695F]">WESTAYS Hospitality Cloud brings essential hotel operations into one platform, helping operators simplify daily work, support their teams and manage growing property portfolios with greater clarity.</p>
             </div>
           </div>
         </section>
@@ -626,7 +626,7 @@ export default function MarketingLandingPage() {
             <div>
               <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#D8BD87]">Company</h3>
               <div className="mt-4 space-y-3">
-                <a href="#about" className="block text-xs text-[#C8C0B5] hover:text-white">About Aurelia</a>
+                <a href="#about" className="block text-xs text-[#C8C0B5] hover:text-white">About WESTAYS</a>
               </div>
             </div>
             <div>
@@ -641,7 +641,7 @@ export default function MarketingLandingPage() {
           </div>
         </div>
         <div className="mx-auto mt-10 flex max-w-7xl flex-col gap-2 border-t border-white/10 px-4 pt-5 text-[10px] text-[#9D958A] sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <span>© {new Date().getFullYear()} Aurelia Hospitality Cloud. All rights reserved.</span>
+          <span>© {new Date().getFullYear()} WESTAYS Hospitality Cloud. All rights reserved.</span>
           <span>Made for the people behind exceptional stays.</span>
         </div>
       </footer>

@@ -82,7 +82,7 @@ export function HotelSaaSProvider({ children }) {
     reviews: [],
     galleryItems: HOTEL_GALLERY_DEFAULTS,
     platformSettings: {
-      brandName: 'Aurelia Hospitality Cloud',
+      brandName: 'WESTAYS Hospitality Cloud',
       supportEmail: 'concierge@grandheritage.com',
       defaultCurrency: 'INR',
       defaultGstRate: 12,
