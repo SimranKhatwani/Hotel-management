@@ -439,6 +439,17 @@ export default function MarketingLandingPage() {
                 <span className="inline-flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#6F846E]" /> Tenant-scoped workspaces</span>
                 <span className="inline-flex items-center gap-2"><Building2 className="h-4 w-4 text-[#9A7546]" /> Built for multi-property teams</span>
               </div>
+              <p className="mt-4 text-sm text-[#71695F]">
+                Designed &amp; Developed by ❤️{' '}
+                <a
+                  href="https://www.requingroup.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 transition-colors hover:text-[#542B32]"
+                >
+                  Requin Solutions Pvt. Ltd
+                </a>
+              </p>
             </div>
             <WorkspacePreview hotelName={demoHotelName} heroImage={demoHotelImage} />
           </div>

@@ -188,6 +188,17 @@ export default function AdminLoginPage() {
                   {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                   {submitting ? 'Signing In...' : 'Sign In to Hotel Admin'}
                 </button>
+                <p className="text-center text-sm text-[#6B655C]">
+                  Designed &amp; Developed by ❤️{' '}
+                  <a
+                    href="https://www.requingroup.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 transition-colors hover:text-[#542B32]"
+                  >
+                    Requin Solutions Pvt. Ltd
+                  </a>
+                </p>
               </form>
             </>
           )}
