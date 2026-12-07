@@ -199,6 +199,48 @@ export function HotelSaaSProvider({ children }) {
     }
   }, []);
 
+  const loadPublicHotelBySlug = useCallback(async (slug) => {
+    const response = await publicApi.getHotelBySlug(slug);
+    const hotel = mapPropertyToHotel(response?.hotel);
+    if (!hotel) {
+      throw new Error('The public hotel response did not include a hotel.');
+    }
+
+    const [categoryResponse, serviceResponse] = await Promise.all([
+      publicApi
+        .getRoomCategories(hotel.id)
+        .catch(() => ({ categories: [] })),
+      publicApi
+        .getServices(hotel.id)
+        .catch(() => ({ services: [] })),
+    ]);
+    const roomCategories = (categoryResponse?.categories || []).map((category) =>
+      mapRoomCategory(category, hotel.id)
+    );
+    const services = (serviceResponse?.services || []).map((service) =>
+      mapService(service, hotel.id)
+    );
+
+    setState((prev) => {
+      return {
+        ...prev,
+        hotels: prev.hotels.some((item) => item.id === hotel.id)
+          ? prev.hotels
+          : [...prev.hotels, hotel],
+        roomCategories: [
+          ...prev.roomCategories.filter((category) => category.tenantId !== hotel.id),
+          ...roomCategories,
+        ],
+        services: [
+          ...prev.services.filter((service) => service.tenantId !== hotel.id),
+          ...services,
+        ],
+      };
+    });
+
+    return hotel;
+  }, []);
+
   // ==================== CUSTOMER HYDRATION ====================
   const loadCustomerData = useCallback(async () => {
     const token = getStorageItem(CUSTOMER_TOKEN_KEY);
@@ -1427,6 +1469,7 @@ export function HotelSaaSProvider({ children }) {
     dismissToast,
     resetDemoData,
     reloadPublicCatalog: loadPublicCatalog,
+    loadPublicHotelBySlug,
     reloadCustomerData: loadCustomerData,
     reloadAdminWorkspace: loadAdminWorkspace,
     getTenantPlan,

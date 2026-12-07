@@ -5,7 +5,7 @@ import { isValidObjectId, parsePagination } from '../utils/rbacHelpers.js';
 import { checkAvailability } from './availability.service.js';
 
 const PUBLIC_HOTEL_PROJECTION =
-  'name hotelName slug description city state country pincode checkInTime checkOutTime amenities policies images';
+  'name hotelName slug description city state country pincode checkInTime checkOutTime amenities policies images status isPublished';
 
 async function getActivePublishedPropertyOrThrow(propertyId) {
   if (!isValidObjectId(propertyId)) {

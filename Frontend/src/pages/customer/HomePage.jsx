@@ -1,5 +1,5 @@
-import React, { useMemo } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import {
   ArrowRight,
   Star,
@@ -18,11 +18,42 @@ import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent'
 import { websiteImageUrl } from '../../services/hotelBackendApi';
 import { formatINR } from '../../utils/hotelLogic';
 import { HOTEL_GALLERY_DEFAULTS, IMAGES } from '../../data/assets';
+import { NotFoundPage } from './EditorialPages';
 
 export default function HomePage() {
-  const { state, toggleWishlist } = useHotelSaaS();
+  const { state, toggleWishlist, loadPublicHotelBySlug } = useHotelSaaS();
   const { hotel: selectedHotel } = useOutletContext();
-  const hotel = selectedHotel || state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
+  const { slug } = useParams();
+  const routeHotel = state.hotels.find((candidate) => candidate.slug === slug);
+  const hotel = slug
+    ? routeHotel
+    : selectedHotel || state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
+  const [hotelLookupLoading, setHotelLookupLoading] = useState(false);
+  const [hotelLookupError, setHotelLookupError] = useState('');
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!slug || routeHotel || state.loadingPublic) return undefined;
+
+    let active = true;
+    setHotelLookupError('');
+    setHotelLookupLoading(true);
+
+    loadPublicHotelBySlug(slug)
+      .catch((error) => {
+        if (active && error?.response?.status !== 404) {
+          setHotelLookupError('The hotel website could not be loaded. Please try again.');
+        }
+      })
+      .finally(() => {
+        if (active) setHotelLookupLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [loadPublicHotelBySlug, lookupAttempt, routeHotel, slug, state.loadingPublic]);
+
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
   const isWished = state.wishlist.includes(hotel?.id);
   const { items: websiteItems, loading: contentLoading, error: contentError } = usePublicWebsiteContent(hotel?.id);
@@ -67,6 +98,31 @@ export default function HomePage() {
 
   const primaryColor = hotel?.cms?.primaryColor || '#542B32';
   const accentColor = hotel?.cms?.accentColor || '#C4A46A';
+
+  if (!hotel) {
+    if (state.loadingPublic || hotelLookupLoading) {
+      return (
+        <div role="status" className="max-w-3xl mx-auto px-4 py-24 text-center text-sm text-[#57534E]">
+          Loading hotel website…
+        </div>
+      );
+    }
+    if (hotelLookupError) {
+      return (
+        <div className="max-w-3xl mx-auto px-4 py-24 text-center space-y-4">
+          <p role="alert" className="text-sm text-[#57534E]">{hotelLookupError}</p>
+          <button
+            type="button"
+            onClick={() => setLookupAttempt((attempt) => attempt + 1)}
+            className="inline-block px-6 py-2.5 bg-[#542B32] text-white text-xs font-semibold rounded-lg"
+          >
+            Try Again
+          </button>
+        </div>
+      );
+    }
+    return <NotFoundPage />;
+  }
 
   return (
     <div className="bg-[#FBF9F5] text-[#262522]">

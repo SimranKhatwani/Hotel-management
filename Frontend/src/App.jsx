@@ -8,6 +8,7 @@ import AdminLayout from './components/layouts/AdminLayout';
 import SuperAdminRoutes from './modules/superadmin/routes/SuperAdminRoutes';
 
 // Customer Pages
+import HomePage from './pages/customer/HomePage';
 import HotelsPage from './pages/customer/HotelsPage';
 import HotelDetailsPage from './pages/customer/HotelDetailsPage';
 import RoomDetailsPage from './pages/customer/RoomDetailsPage';
@@ -132,7 +133,7 @@ export default function App() {
             <Route path="/cancellation-policy" element={<PolicyPage type="cancellation" />} />
 
             {/* Tenant Public Microsites e.g. /royal-palace-jaipur */}
-            <Route path="/:slug" element={<HotelDetailsPage />} />
+            <Route path="/:slug" element={<HomePage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

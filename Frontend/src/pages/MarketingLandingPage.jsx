@@ -20,9 +20,10 @@ import {
 } from 'lucide-react';
 import { useHotelSaaS } from '../context/HotelSaaSContext';
 import { IMAGES } from '../data/assets';
+import { websiteImageUrl } from '../services/hotelBackendApi';
 
 const ADMIN_LOGIN_PATH = '/admin/login';
-const DEMO_STOREFRONT_PATH = '/royal-palace-jaipur';
+const STOREFRONT_FALLBACK_PATH = '/grand-heritage-jaipur';
 
 const navigation = [
   { label: 'Key Features', href: '#features' },
@@ -89,16 +90,11 @@ const previews = [
   { label: 'Customer Booking Website', type: 'storefront', description: 'Present your hotel and guide guests to book direct.' },
 ];
 
-function StorefrontLink({ children, className = '', href = DEMO_STOREFRONT_PATH }) {
+function StorefrontLink({ children, className = '', href = STOREFRONT_FALLBACK_PATH }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className={className}
-    >
+    <Link to={href} className={className}>
       {children}
-    </a>
+    </Link>
   );
 }
 
@@ -127,7 +123,7 @@ function Brand({ compact = false }) {
   );
 }
 
-function WorkspacePreview() {
+function WorkspacePreview({ hotelName, heroImage }) {
   return (
     <div className="relative mx-auto w-full max-w-[620px]">
       <div className="absolute -left-7 top-12 h-32 w-32 rounded-full bg-[#D9C394]/25 blur-3xl" />
@@ -180,12 +176,12 @@ function WorkspacePreview() {
             </div>
 
             <div className="relative h-36 overflow-hidden rounded-xl sm:h-40">
-              <img src={IMAGES.jaipurHero} alt="Heritage hotel exterior" className="h-full w-full object-cover" />
+              <img src={websiteImageUrl(heroImage)} alt={`${hotelName} exterior`} className="h-full w-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#17120F]/75 via-transparent to-transparent" />
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-3 sm:p-4">
                 <div>
                   <span className="block text-[9px] uppercase tracking-[0.16em] text-[#E7CFA0]">Demo property</span>
-                  <span className="mt-1 block font-serif text-base text-white sm:text-lg">Royal Palace Jaipur</span>
+                  <span className="mt-1 block font-serif text-base text-white sm:text-lg">{hotelName}</span>
                 </div>
                 <span className="rounded-full border border-white/40 bg-black/15 px-2.5 py-1 text-[9px] text-white">
                   Property profile
@@ -216,15 +212,15 @@ function WorkspacePreview() {
   );
 }
 
-function PreviewIllustration({ type }) {
+function PreviewIllustration({ type, hotelName, heroImage }) {
   if (type === 'storefront') {
     return (
       <div className="relative h-full min-h-40 overflow-hidden rounded-xl">
-        <img src={IMAGES.jaipurHero} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        <img src={websiteImageUrl(heroImage)} alt="" className="absolute inset-0 h-full w-full object-cover" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#17120F]/80 via-[#17120F]/10 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 p-4 text-white">
           <span className="text-[9px] uppercase tracking-[0.16em] text-[#E7CFA0]">Live demo storefront</span>
-          <span className="mt-1 block font-serif text-lg">Royal Palace Jaipur</span>
+          <span className="mt-1 block font-serif text-lg">{hotelName}</span>
           <span className="mt-2 inline-flex items-center gap-1 text-[10px] font-medium">Explore the hotel <ArrowUpRight className="h-3 w-3" /></span>
         </div>
       </div>
@@ -330,7 +326,7 @@ function PreviewIllustration({ type }) {
   );
 }
 
-function PreviewCard({ item }) {
+function PreviewCard({ item, hotelName, heroImage }) {
   return (
     <article className="rounded-2xl border border-[#E8E1D5] bg-white p-4 shadow-[0_8px_28px_rgba(47,37,29,0.04)] sm:p-5">
       <div className="mb-4 flex items-start justify-between gap-4">
@@ -342,7 +338,7 @@ function PreviewCard({ item }) {
           Preview
         </span>
       </div>
-      <PreviewIllustration type={item.type} />
+      <PreviewIllustration type={item.type} hotelName={hotelName} heroImage={heroImage} />
     </article>
   );
 }
@@ -350,13 +346,16 @@ function PreviewCard({ item }) {
 export default function MarketingLandingPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { state } = useHotelSaaS();
-  const demoHotel = state.hotels.find((hotel) =>
-    hotel.slug?.toLowerCase() === 'royal-palace-jaipur' ||
-    hotel.name?.trim().toLowerCase() === 'royal palace jaipur'
+  const publicHotels = state.hotels.filter((hotel) =>
+    hotel.status === 'Active' && hotel.isPublished && hotel.slug && !/^[a-f\d]{24}$/i.test(hotel.slug)
   );
-  const storefrontPath = demoHotel?.slug && !/^[a-f\d]{24}$/i.test(demoHotel.slug)
-    ? `/${demoHotel.slug}`
-    : DEMO_STOREFRONT_PATH;
+  const demoHotel = publicHotels.find((hotel) =>
+    hotel.slug.toLowerCase() === 'royal-palace-jaipur' ||
+    hotel.name?.trim().toLowerCase() === 'royal palace jaipur'
+  ) || publicHotels[0];
+  const demoHotelName = demoHotel?.name || 'Your demo property';
+  const demoHotelImage = demoHotel?.heroImage || IMAGES.jaipurHero;
+  const storefrontPath = demoHotel?.slug ? `/${demoHotel.slug}` : STOREFRONT_FALLBACK_PATH;
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
@@ -375,7 +374,7 @@ export default function MarketingLandingPage() {
           </nav>
           <div className="hidden items-center gap-5 xl:flex">
             <StorefrontLink href={storefrontPath} className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5C554B] transition-colors hover:text-[#542B32]">
-              Live Storefront <ExternalLink className="h-3.5 w-3.5" />
+              Website <ExternalLink className="h-3.5 w-3.5" />
             </StorefrontLink>
             <Link to={ADMIN_LOGIN_PATH} className="inline-flex items-center gap-2 rounded-full bg-[#542B32] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#3F1F25]">
               Sign In <ArrowRight className="h-3.5 w-3.5" />
@@ -402,7 +401,7 @@ export default function MarketingLandingPage() {
               ))}
               <div className="grid grid-cols-2 gap-3 border-t border-[#E8E0D2] pt-4">
                 <StorefrontLink href={storefrontPath} className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#D8CCB8] px-3 py-2.5 text-xs font-semibold text-[#542B32]">
-                  Live Storefront <ExternalLink className="h-3.5 w-3.5" />
+                  Website<ExternalLink className="h-3.5 w-3.5" />
                 </StorefrontLink>
                 <Link to={ADMIN_LOGIN_PATH} onClick={closeMobileMenu} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#542B32] px-3 py-2.5 text-xs font-semibold text-white">
                   Sign In <ArrowRight className="h-3.5 w-3.5" />
@@ -419,8 +418,8 @@ export default function MarketingLandingPage() {
           <div className="mx-auto grid max-w-7xl items-center gap-14 px-4 pb-20 pt-16 sm:px-6 md:pt-24 lg:grid-cols-[.95fr_1.05fr] lg:gap-12 lg:px-8 lg:pb-28 lg:pt-24">
             <div className="relative z-10 max-w-2xl">
               <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#DCCFB9] bg-white/70 px-3.5 py-2 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#755B36] sm:text-[10px]">
-                <Sparkles className="h-3.5 w-3.5" />
-                One platform. Multiple properties. Unified hotel management.
+                
+                One platform. Multiple properties. Unified hotel management
               </div>
               <h1 className="font-serif text-[2.8rem] leading-[1.06] tracking-[-0.035em] text-[#302823] sm:text-5xl lg:text-[4.15rem]">
                 Everything You Need to Manage, Operate &amp; Grow Your Hotel Business.
@@ -441,7 +440,7 @@ export default function MarketingLandingPage() {
                 <span className="inline-flex items-center gap-2"><Building2 className="h-4 w-4 text-[#9A7546]" /> Built for multi-property teams</span>
               </div>
             </div>
-            <WorkspacePreview />
+            <WorkspacePreview hotelName={demoHotelName} heroImage={demoHotelImage} />
           </div>
         </section>
 
@@ -482,7 +481,14 @@ export default function MarketingLandingPage() {
               </Link>
             </div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {previews.map((item) => <PreviewCard key={item.type} item={item} />)}
+              {previews.map((item) => (
+                <PreviewCard
+                  key={item.type}
+                  item={item}
+                  hotelName={demoHotelName}
+                  heroImage={demoHotelImage}
+                />
+              ))}
             </div>
           </div>
         </section>
@@ -595,7 +601,7 @@ export default function MarketingLandingPage() {
                 Launch Your Workspace <ArrowRight className="h-4 w-4" />
               </Link>
               <StorefrontLink href={storefrontPath} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/35 px-6 text-sm font-semibold text-white transition hover:bg-white/10">
-                Explore Live Storefront <ExternalLink className="h-4 w-4" />
+                Explore Website <ExternalLink className="h-4 w-4" />
               </StorefrontLink>
             </div>
           </div>
@@ -634,7 +640,7 @@ export default function MarketingLandingPage() {
               <div className="mt-4 space-y-3">
                 <Link to={ADMIN_LOGIN_PATH} className="block text-xs text-[#C8C0B5] hover:text-white">Sign In</Link>
                 <StorefrontLink href={storefrontPath} className="inline-flex items-center gap-1.5 text-xs text-[#C8C0B5] hover:text-white">
-                  Live Storefront <ExternalLink className="h-3 w-3" />
+                  Website <ExternalLink className="h-3 w-3" />
                 </StorefrontLink>
               </div>
             </div>
