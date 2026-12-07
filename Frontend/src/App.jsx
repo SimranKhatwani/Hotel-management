@@ -91,7 +91,8 @@ export default function App() {
             <Route path="restaurant" element={<RestaurantPage />} />
             <Route path="services" element={<ServicesAmenitiesPage />} />
             <Route path="reports" element={<ReportsPage />} />
-            <Route path="cms" element={<WebsiteCmsPage />} />
+            <Route path="cms" element={<Navigate to="/admin/cms/overview" replace />} />
+            <Route path="cms/:section" element={<WebsiteCmsPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
           </Route>
@@ -121,6 +122,7 @@ export default function App() {
             <Route path="/destinations" element={<DestinationsPage />} />
             <Route path="/offers" element={<OffersPage />} />
             <Route path="/experiences" element={<ExperiencesPage />} />
+            <Route path="/spa" element={<ExperiencesPage spaOnly />} />
             <Route path="/dining" element={<DiningPage />} />
             <Route path="/gallery" element={<GalleryPage />} />
             <Route path="/faq" element={<FaqPage />} />

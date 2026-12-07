@@ -27,3 +27,4 @@ export { HotelService } from './hotelService.model.js';
 export { ServiceOrder } from './serviceOrder.model.js';
 export { HousekeepingTask } from './housekeepingTask.model.js';
 export { MaintenanceRequest } from './maintenanceRequest.model.js';
+export { WebsiteContent } from './websiteContent.model.js';

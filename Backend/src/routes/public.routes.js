@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { param, query } from 'express-validator';
 import { validateRequest } from '../middleware/validateRequest.js';
 import * as publicController from '../controllers/public.controller.js';
+import * as websiteContentController from '../controllers/websiteContent.controller.js';
 
 const router = Router();
 
@@ -14,6 +15,11 @@ const listHotelsValidation = [
 
 const propertyIdValidation = [
   param('propertyId').isMongoId().withMessage('Invalid propertyId format'),
+];
+
+const websiteContentValidation = [
+  ...propertyIdValidation,
+  query('type').optional().isIn(['DINING', 'SPA', 'EXPERIENCE', 'OFFER', 'BANNER', 'PAGE']),
 ];
 
 const availabilityValidation = [
@@ -41,6 +47,13 @@ const availabilityValidation = [
 
 router.get('/hotels', listHotelsValidation, validateRequest, publicController.getHotels);
 router.get('/hotels/:slug', publicController.getHotelBySlug);
+router.get(
+  '/hotels/:propertyId/website-content',
+  websiteContentValidation,
+  validateRequest,
+  websiteContentController.getPublicWebsiteContent
+);
+router.get('/website-assets/:filename', websiteContentController.getPublicWebsiteAsset);
 router.get(
   '/hotels/:propertyId/room-categories',
   propertyIdValidation,

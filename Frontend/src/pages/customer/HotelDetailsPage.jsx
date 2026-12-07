@@ -6,7 +6,6 @@ import {
   Clock,
   Utensils,
   Flower2,
-  Waves,
   CheckCircle2,
   Phone,
   Mail,
@@ -15,7 +14,10 @@ import {
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
+import WebsiteContentLink from '../../components/common/WebsiteContentLink';
 import { NotFoundPage } from './EditorialPages';
+import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent';
+import { websiteImageUrl } from '../../services/hotelBackendApi';
 import {
   TODAY,
   addDays,
@@ -30,6 +32,21 @@ export default function HotelDetailsPage() {
   const { state, bookingDraft, setBookingDraft, toggleWishlist } = useHotelSaaS();
 
   const hotel = state.hotels.find((h) => h.slug === slug);
+  const { items: websiteItems, loading: contentLoading, error: contentError } = usePublicWebsiteContent(hotel?.id);
+  const banners = websiteItems.filter((item) => item.type === 'BANNER');
+  const heroBanner = banners.find((item) =>
+    ['hero', 'home hero', 'homepage hero'].includes((item.category || '').trim().toLowerCase())
+  ) || banners[0];
+  const aboutPage = websiteItems.find((item) => item.type === 'PAGE' && item.pageKey === 'about');
+  const restaurants = websiteItems.filter((item) => item.type === 'DINING');
+  const spas = websiteItems.filter((item) => item.type === 'SPA');
+  const experiences = websiteItems.filter((item) => item.type === 'EXPERIENCE');
+  const offers = websiteItems.filter((item) => item.type === 'OFFER');
+  const contentGallery = websiteItems.flatMap((item) => [
+    ...(item.coverImage ? [item.coverImage] : []),
+    ...(item.galleryImages || []),
+  ]);
+  const hotelGallery = contentGallery.length ? contentGallery : hotel?.gallery || [];
 
   const [checkIn, setCheckIn] = useState(
     searchParams.get('checkIn') || bookingDraft.checkIn || addDays(TODAY, 1)
@@ -89,24 +106,27 @@ export default function HotelDetailsPage() {
 
   return (
     <div className="bg-[#FBF9F5] text-[#1C1917]">
-      {/* CMS Offer Banner */}
-      {hotel.cms?.featuredOfferBanner && (
+      {/* Website Hero Banner */}
+      {heroBanner?.subheading && (
         <div
           className="text-center py-2.5 px-4 text-xs font-medium text-white"
           style={{ backgroundColor: primaryColor }}
         >
-          {hotel.cms.featuredOfferBanner}
+          {heroBanner.subheading}
         </div>
       )}
 
       {/* Property Hero */}
       <section className="relative min-h-[65vh] flex items-end pb-14 pt-24 overflow-hidden">
-        <SafeImage
-          src={hotel.heroImage}
-          alt={hotel.name}
-          className="absolute inset-0 w-full h-full object-cover"
-          fallbackTitle={hotel.name}
-        />
+        <picture className="absolute inset-0 w-full h-full">
+          {heroBanner?.mobileImage && <source media="(max-width: 767px)" srcSet={websiteImageUrl(heroBanner.mobileImage)} />}
+          <SafeImage
+            src={websiteImageUrl(heroBanner?.desktopImage || heroBanner?.coverImage || hotel.heroImage)}
+            alt={hotel.name}
+            className="w-full h-full object-cover"
+            fallbackTitle={hotel.name}
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full flex flex-col lg:flex-row lg:items-end justify-between gap-8">
@@ -132,10 +152,10 @@ export default function HotelDetailsPage() {
             </div>
 
             <h1 className="font-serif text-4xl sm:text-5xl leading-tight">
-              {hotel.cms?.heroHeadline || hotel.name}
+              {heroBanner?.heading || heroBanner?.title || hotel.cms?.heroHeadline || hotel.name}
             </h1>
             <p className="text-base text-white/85 max-w-2xl leading-relaxed">
-              {hotel.cms?.heroSubheadline || hotel.description}
+              {heroBanner?.description || heroBanner?.shortDescription || hotel.cms?.heroSubheadline || hotel.description}
             </p>
           </div>
 
@@ -156,6 +176,15 @@ export default function HotelDetailsPage() {
             >
               Check Availability &amp; Book
             </button>
+            {heroBanner?.ctaLabel && (
+              <WebsiteContentLink
+                content={heroBanner}
+                defaultTo="/booking"
+                className="px-6 py-3 bg-white/90 text-[#262522] text-sm font-semibold rounded-md"
+              >
+                {heroBanner.ctaLabel}
+              </WebsiteContentLink>
+            )}
           </div>
         </div>
       </section>
@@ -215,13 +244,17 @@ export default function HotelDetailsPage() {
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-6 space-y-4">
             <div className="text-xs tracking-[0.16em] uppercase font-semibold" style={{ color: primaryColor }}>
-              {hotel.cms?.aboutHeading || 'The Sanctuary'}
+              {aboutPage?.category || 'About the Hotel'}
             </div>
-            <h2 className="font-serif text-3xl text-[#262522]">{hotel.name}</h2>
-            <p className="text-sm text-[#262522]/80 leading-relaxed">{hotel.description}</p>
-            {hotel.cms?.aboutCopy && (
-              <p className="text-sm text-[#262522]/75 leading-relaxed">{hotel.cms.aboutCopy}</p>
-            )}
+            <h2 className="font-serif text-3xl text-[#262522]">{aboutPage?.heading || aboutPage?.title || hotel.name}</h2>
+            <p className="text-sm text-[#262522]/80 leading-relaxed">{aboutPage?.description || aboutPage?.shortDescription || hotel.description}</p>
+            {(aboutPage?.contentBlocks || []).map((block, index) => (
+              <div key={`${block.heading}-${index}`} className="space-y-2">
+                {block.image && <SafeImage src={websiteImageUrl(block.image)} alt={block.heading} className="w-full aspect-[16/9] rounded-lg object-cover" />}
+                {block.heading && <h3 className="font-serif text-xl text-[#262522]">{block.heading}</h3>}
+                <p className="text-sm text-[#262522]/75 leading-relaxed">{block.body}</p>
+              </div>
+            ))}
 
             <div className="pt-4 grid grid-cols-2 gap-4 border-t border-[#EAE3D7] text-sm">
               <div className="flex items-center gap-2 text-[#262522]/80">
@@ -240,9 +273,9 @@ export default function HotelDetailsPage() {
           </div>
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-3">
-            {(hotel.gallery || []).slice(0, 4).map((imgUrl, idx) => (
+            {hotelGallery.slice(0, 4).map((imgUrl, idx) => (
               <div key={idx} className="aspect-[4/3] rounded-lg overflow-hidden border border-[#EAE3D7]">
-                <SafeImage src={imgUrl} alt={`${hotel.name} view ${idx + 1}`} className="w-full h-full object-cover" />
+                <SafeImage src={websiteImageUrl(imgUrl)} alt={`${hotel.name} view ${idx + 1}`} className="w-full h-full object-cover" />
               </div>
             ))}
           </div>
@@ -327,21 +360,32 @@ export default function HotelDetailsPage() {
           </div>
         </section>
 
-        {/* Dining, Spa, Pool & Amenities */}
+        {contentError && <p role="alert" className="text-sm text-red-700">{contentError}</p>}
+        {contentLoading && <p className="text-sm text-[#57534E]">Loading hotel content…</p>}
+
+        {/* Dining, Spa & Experiences */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="bg-white border border-[#EAE3D7] rounded-lg p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: primaryColor }}>
               <Utensils className="w-4 h-4" />
-              Signature Restaurants
+              Dining &amp; Restaurants
             </div>
             <div className="space-y-4">
-              {(hotel.restaurants || []).map((r, i) => (
-                <div key={i} className="pb-3 border-b border-[#EAE3D7] last:border-none last:pb-0">
-                  <div className="font-serif text-lg text-[#262522]">{r.name}</div>
-                  <div className="text-xs text-[#262522]/70">
-                    {r.cuisine} · {r.timing}
-                  </div>
-                </div>
+              {!restaurants.length && !contentLoading && <p className="text-xs text-[#262522]/70">No published dining content is available.</p>}
+              {restaurants.map((restaurant) => (
+                <article key={restaurant._id} className="pb-3 border-b border-[#EAE3D7] last:border-none last:pb-0 space-y-2">
+                  {restaurant.coverImage && <SafeImage src={websiteImageUrl(restaurant.coverImage)} alt={restaurant.title} className="w-full aspect-[4/3] rounded object-cover" />}
+                  <div className="font-serif text-lg text-[#262522]">{restaurant.title}</div>
+                  <p className="text-xs text-[#262522]/70">{restaurant.shortDescription || restaurant.description}</p>
+                  {(restaurant.cuisineType || restaurant.openingHours) && (
+                    <div className="text-xs text-[#262522]/70">
+                      {[restaurant.cuisineType, restaurant.openingHours].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                  <WebsiteContentLink content={restaurant} defaultTo="/dining" className="inline-block text-xs font-semibold text-[#542B32] hover:underline">
+                    {restaurant.ctaLabel || 'Discover Dining'}
+                  </WebsiteContentLink>
+                </article>
               ))}
             </div>
           </div>
@@ -349,45 +393,81 @@ export default function HotelDetailsPage() {
           <div className="bg-white border border-[#EAE3D7] rounded-lg p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: primaryColor }}>
               <Flower2 className="w-4 h-4" />
-              Spa &amp; Swimming Pool
+              Spa &amp; Wellness
             </div>
-            <div className="space-y-3 text-sm text-[#262522]/80">
-              <div>
-                <div className="font-semibold text-[#262522]">{hotel.spaName}</div>
-                <p className="text-xs text-[#262522]/70 mt-1">
-                  Bespoke Ayurvedic therapies, thermal plunge baths, and holistic mindfulness suites.
-                </p>
-              </div>
-              <div className="pt-3 border-t border-[#EAE3D7] flex items-start gap-2">
-                <Waves className="w-4 h-4 text-[#C4A46A] shrink-0 mt-0.5" />
-                <p className="text-xs text-[#262522]/75">{hotel.poolDetails}</p>
-              </div>
+            <div className="space-y-4 text-sm text-[#262522]/80">
+              {!spas.length && !contentLoading && <p className="text-xs text-[#262522]/70">No published spa content is available.</p>}
+              {spas.map((spa) => (
+                <article key={spa._id} className="space-y-2 border-b border-[#EAE3D7] last:border-none pb-3 last:pb-0">
+                  {spa.coverImage && <SafeImage src={websiteImageUrl(spa.coverImage)} alt={spa.title} className="w-full aspect-[4/3] rounded object-cover" />}
+                  <div className="font-serif text-lg text-[#262522]">{spa.title}</div>
+                  <p className="text-xs text-[#262522]/70">{spa.shortDescription || spa.description}</p>
+                  {spa.openingHours && <p className="text-xs text-[#262522]/70">Hours: {spa.openingHours}</p>}
+                  {spa.facilities?.length > 0 && <p className="text-xs text-[#262522]/70">{spa.facilities.join(' · ')}</p>}
+                  {spa.treatments?.slice(0, 3).map((treatment, index) => (
+                    <p key={`${treatment.name}-${index}`} className="text-xs text-[#262522]/70">
+                      {treatment.name}{treatment.durationMinutes ? ` · ${treatment.durationMinutes} min` : ''}
+                    </p>
+                  ))}
+                  <WebsiteContentLink content={spa} defaultTo="/spa" className="inline-block text-xs font-semibold text-[#542B32] hover:underline">
+                    {spa.ctaLabel || 'Explore Wellness'}
+                  </WebsiteContentLink>
+                </article>
+              ))}
             </div>
           </div>
 
           <div className="bg-white border border-[#EAE3D7] rounded-lg p-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: primaryColor }}>
               <Compass className="w-4 h-4" />
-              Nearby Attractions &amp; Amenities
+              Experiences &amp; Amenities
             </div>
-            <ul className="space-y-2 text-xs text-[#262522]/80">
-              {(hotel.nearbyAttractions || []).map((attr, i) => (
-                <li key={i} className="flex items-center gap-2">
-                  <MapPin className="w-3.5 h-3.5 text-[#C4A46A]" />
-                  <span>{attr}</span>
-                </li>
+            <div className="space-y-3">
+              {!experiences.length && !contentLoading && <p className="text-xs text-[#262522]/70">No published activities are available.</p>}
+              {experiences.map((experience) => (
+                <article key={experience._id} className="pb-3 border-b border-[#EAE3D7] last:border-none last:pb-0 space-y-1">
+                  <div className="font-serif text-base text-[#262522]">{experience.title}</div>
+                  <p className="text-xs text-[#262522]/70">{experience.shortDescription || experience.description}</p>
+                  {experience.durationMinutes && <p className="text-xs text-[#262522]/70">{experience.durationMinutes} minutes</p>}
+                </article>
               ))}
-            </ul>
-            <div className="pt-3 border-t border-[#EAE3D7] space-y-1.5">
-              {(hotel.amenities || []).slice(0, 4).map((am, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs text-[#262522]/75">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#173F35]" />
-                  <span>{am}</span>
-                </div>
-              ))}
+              <div className="pt-3 border-t border-[#EAE3D7] space-y-1.5">
+                {(hotel.amenities || []).slice(0, 4).map((am, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs text-[#262522]/75">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#173F35]" />
+                    <span>{am}</span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </section>
+
+        {offers.length > 0 && (
+          <section className="space-y-6">
+            <div>
+              <div className="text-xs tracking-[0.16em] uppercase font-semibold" style={{ color: primaryColor }}>Offers &amp; Promotions</div>
+              <h2 className="font-serif text-3xl text-[#262522] mt-1">Current Offers</h2>
+            </div>
+            {contentError && <p role="alert" className="text-sm text-red-700">{contentError}</p>}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {offers.map((offer) => (
+                <article key={offer._id} className="bg-white border border-[#EAE3D7] rounded-lg overflow-hidden">
+                  {offer.coverImage && <SafeImage src={websiteImageUrl(offer.coverImage)} alt={offer.title} className="w-full aspect-[16/9] object-cover" />}
+                  <div className="p-5 space-y-3">
+                    <div className="text-xs font-semibold text-[#8A6A33]">{offer.category}</div>
+                    <h3 className="font-serif text-xl text-[#262522]">{offer.title}</h3>
+                    <p className="text-xs text-[#262522]/75">{offer.shortDescription || offer.description}</p>
+                    {offer.terms && <p className="text-xs text-[#262522]/70">{offer.terms}</p>}
+                    <WebsiteContentLink content={offer} defaultTo="/booking" className="inline-block text-xs font-semibold text-[#542B32] hover:underline">
+                      {offer.ctaLabel || 'View Offer'}
+                    </WebsiteContentLink>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Policies, Location & Reviews */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">

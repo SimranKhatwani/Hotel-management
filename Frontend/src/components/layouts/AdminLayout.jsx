@@ -62,10 +62,21 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: 'Website Management',
+    items: [
+      { to: '/admin/cms/overview', label: 'Website Overview', icon: LayoutDashboard, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/dining', label: 'Dining & Restaurants', icon: UtensilsCrossed, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/spa', label: 'Spa & Wellness', icon: Sparkles, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/experiences', label: 'Experiences & Activities', icon: Briefcase, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/offers', label: 'Offers & Promotions', icon: Tag, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/banners', label: 'Website Banners', icon: Globe, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/pages', label: 'Content Pages', icon: Building, feature: 'websiteCms', permission: 'website.view' },
+    ],
+  },
+  {
     label: 'Platform & Team',
     items: [
       { to: '/admin/reports', label: 'Reports & Analytics', icon: BarChart3, feature: 'advancedReports' },
-      { to: '/admin/cms', label: 'Website CMS', icon: Globe, feature: 'websiteCms' },
       { to: '/admin/staff', label: 'Staff Management', icon: UserCog },
       { to: '/admin/notifications', label: 'Notifications', icon: Bell },
       { to: '/admin/settings', label: 'Settings', icon: Settings },
@@ -103,6 +114,7 @@ export default function AdminLayout() {
       settings: { gstRate: 12 },
     };
   const plan = getTenantPlan(tenant.id);
+  const permissions = new Set(auth.adminUser.permissions || []);
   const unreadCount = state.notifications.filter(
     (n) => (n.tenantId === tenant.id || n.tenantId === 'ALL') && !n.read
   ).length;
@@ -117,7 +129,7 @@ export default function AdminLayout() {
             </div>
           )}
           <div className="space-y-0.5">
-            {group.items.map((item) => {
+            {group.items.filter((item) => !item.permission || permissions.has(item.permission)).map((item) => {
               const Icon = item.icon;
               const locked = item.feature && !hasPlanFeature(tenant.id, item.feature);
               return (

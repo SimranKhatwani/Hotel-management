@@ -375,7 +375,7 @@ export default function CustomerAccountPage() {
               <h2 className="font-serif text-2xl text-[#1C1917]">Saved Sanctuary &amp; Wishlist</h2>
               {wishedHotels.length === 0 ? (
                 <div className="bg-white border border-[#E6DEC8] rounded-xl p-10 text-center text-sm text-[#57534E]">
-                  No bookmarked stay saved yet. Browse our suites and tap the heart icon to save Royal Palace Jaipur for quick booking.
+                  No bookmarked stay saved yet. Browse our suites and tap the heart icon to save a hotel for quick booking.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -428,7 +428,7 @@ export default function CustomerAccountPage() {
                     <div>
                       <label className="block text-xs font-semibold mb-1">Property</label>
                       <div className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#E6DEC8] rounded-lg text-[#1C1917]">
-                        {state.hotels[0]?.name || 'Royal Palace Jaipur'}
+                        {state.hotels[0]?.name || 'Hotel Website'}
                       </div>
                     </div>
                     <div>

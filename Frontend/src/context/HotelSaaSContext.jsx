@@ -458,6 +458,7 @@ export function HotelSaaSProvider({ children }) {
         branchId: activeBranchId,
         hotelName: activeBranch?.hotelName || activeBranch?.name || activeMembership.tenant.name,
         memberships,
+        permissions: activeMembership.permissions || [],
       };
 
       setAuth((prev) => ({ ...prev, adminUser }));

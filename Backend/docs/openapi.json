@@ -3,7 +3,7 @@
   "info": {
     "title": "Hotel Management SaaS API",
     "version": "1.0.0",
-    "description": "Multi-tenant Hotel Management SaaS REST API supporting RBAC, branch-level isolation, booking/frontdesk workflows, folios/invoices/GST, payment webhooks, notifications, reports CSV export, and public hotel discovery."
+    "description": "Multi-tenant Hotel Management SaaS REST API supporting RBAC, branch-level isolation, booking/frontdesk workflows, folios/invoices/GST, payment webhooks, notifications, reports CSV export, public hotel discovery, and tenant-managed website content."
   },
   "servers": [
     {
@@ -74,6 +74,47 @@
                 "message": { "type": "string" }
               }
             }
+          },
+          "WebsiteContentInput": {
+            "type": "object",
+            "required": ["type", "title"],
+            "properties": {
+              "type": { "type": "string", "enum": ["DINING", "SPA", "EXPERIENCE", "OFFER", "BANNER", "PAGE"] },
+              "title": { "type": "string", "maxLength": 180 },
+              "subtitle": { "type": "string", "maxLength": 180 },
+              "category": { "type": "string", "maxLength": 100 },
+              "pageKey": { "type": "string", "maxLength": 80 },
+              "shortDescription": { "type": "string", "maxLength": 500 },
+              "description": { "type": "string", "maxLength": 10000 },
+              "coverImage": { "type": "string" },
+              "galleryImages": { "type": "array", "items": { "type": "string" }, "maxItems": 20 },
+              "ctaLabel": { "type": "string", "maxLength": 80 },
+              "ctaDestination": { "type": "string", "description": "Site-relative path or HTTPS URL" },
+              "displayOrder": { "type": "integer", "minimum": 0 },
+              "isPublished": { "type": "boolean" },
+              "cuisineType": { "type": "string" },
+              "openingHours": { "type": "string" },
+              "location": { "type": "string" },
+              "contact": { "type": "string" },
+              "facilities": { "type": "array", "items": { "type": "string" } },
+              "menuInformation": { "type": "string" },
+              "menuFileUrl": { "type": "string" },
+              "treatments": { "type": "array", "items": { "type": "object" } },
+              "packages": { "type": "array", "items": { "type": "object" } },
+              "durationMinutes": { "type": "integer", "minimum": 0, "nullable": true },
+              "pricingType": { "type": "string", "enum": ["FIXED", "ENQUIRY"] },
+              "price": { "type": "number", "minimum": 0, "nullable": true },
+              "availability": { "type": "string" },
+              "validFrom": { "type": "string", "format": "date", "nullable": true },
+              "validUntil": { "type": "string", "format": "date", "nullable": true },
+              "terms": { "type": "string" },
+              "couponId": { "type": "string", "nullable": true },
+              "heading": { "type": "string" },
+              "subheading": { "type": "string" },
+              "desktopImage": { "type": "string" },
+              "mobileImage": { "type": "string" },
+              "contentBlocks": { "type": "array", "items": { "type": "object" } }
+            }
           }
         }
       }
@@ -133,6 +174,7 @@
     { "name": "Plans" },
     { "name": "Subscriptions" },
     { "name": "Hotel Profile" },
+    { "name": "Website CMS" },
     { "name": "Room Categories" },
     { "name": "Rooms" },
     { "name": "Rates" },
@@ -689,6 +731,100 @@
     "/reports/revenue": { "get": { "tags": ["Reports"], "summary": "Revenue report (feature: advancedReports, permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Revenue report" } } } },
     "/reports/occupancy": { "get": { "tags": ["Reports"], "summary": "Occupancy report (feature: advancedReports, permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Occupancy report" } } } },
     "/reports/gst": { "get": { "tags": ["Reports"], "summary": "GST invoice report (feature: advancedReports, permission: reports.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "GST report" } } } },
+    "/website-content": {
+      "get": {
+        "tags": ["Website CMS"],
+        "summary": "List tenant- and branch-scoped content (feature: websiteCms, permission: website.view)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "$ref": "#/components/parameters/TenantHeader" },
+          { "$ref": "#/components/parameters/BranchHeader" },
+          { "$ref": "#/components/parameters/PageQuery" },
+          { "$ref": "#/components/parameters/LimitQuery" },
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["DINING", "SPA", "EXPERIENCE", "OFFER", "BANNER", "PAGE"] } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["ACTIVE", "INACTIVE", "ALL"] } },
+          { "name": "search", "in": "query", "schema": { "type": "string", "maxLength": 100 } }
+        ],
+        "responses": { "200": { "description": "Content items and pagination" }, "403": { "$ref": "#/components/responses/ForbiddenError" } }
+      },
+      "post": {
+        "tags": ["Website CMS"],
+        "summary": "Create website content (feature: websiteCms, permission: website.manage)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantHeader" }, { "$ref": "#/components/parameters/BranchHeader" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebsiteContentInput" } } } },
+        "responses": { "201": { "description": "Created content item" }, "400": { "$ref": "#/components/responses/ValidationError" }, "403": { "$ref": "#/components/responses/ForbiddenError" } }
+      }
+    },
+    "/website-content/{id}": {
+      "get": {
+        "tags": ["Website CMS"],
+        "summary": "Get a tenant- and branch-scoped content item (permission: website.view)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantHeader" }, { "$ref": "#/components/parameters/BranchHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Content item" }, "404": { "description": "Content not found" } }
+      },
+      "put": {
+        "tags": ["Website CMS"],
+        "summary": "Update and publish/unpublish website content (permission: website.manage)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantHeader" }, { "$ref": "#/components/parameters/BranchHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WebsiteContentInput" } } } },
+        "responses": { "200": { "description": "Updated content item" }, "400": { "$ref": "#/components/responses/ValidationError" }, "403": { "$ref": "#/components/responses/ForbiddenError" } }
+      },
+      "delete": {
+        "tags": ["Website CMS"],
+        "summary": "Archive website content (permission: website.manage)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantHeader" }, { "$ref": "#/components/parameters/BranchHeader" }, { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Content archived" }, "403": { "$ref": "#/components/responses/ForbiddenError" } }
+      }
+    },
+    "/website-content/uploads": {
+      "post": {
+        "tags": ["Website CMS"],
+        "summary": "Upload up to 10 JPEG, PNG, or WebP images (5 MB each; permission: website.manage)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantHeader" }, { "$ref": "#/components/parameters/BranchHeader" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": { "type": "object", "required": ["images"], "properties": { "images": { "type": "array", "maxItems": 10, "items": { "type": "string", "format": "binary" } } } }
+            }
+          }
+        },
+        "responses": { "201": { "description": "Stored image URLs" }, "400": { "$ref": "#/components/responses/ValidationError" }, "403": { "$ref": "#/components/responses/ForbiddenError" } }
+      }
+    },
+    "/website-content/assets/{filename}": {
+      "get": {
+        "tags": ["Website CMS"],
+        "summary": "Preview an asset referenced by this tenant and branch (permission: website.view)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "$ref": "#/components/parameters/TenantHeader" }, { "$ref": "#/components/parameters/BranchHeader" }, { "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Image file", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } } } }, "404": { "description": "Image not found" } }
+      }
+    },
+    "/public/hotels/{propertyId}/website-content": {
+      "get": {
+        "tags": ["Public"],
+        "summary": "List active, published content for an active published hotel",
+        "parameters": [
+          { "name": "propertyId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["DINING", "SPA", "EXPERIENCE", "OFFER", "BANNER", "PAGE"] } }
+        ],
+        "responses": { "200": { "description": "Published website content in display order" }, "404": { "description": "Hotel not found or unavailable" } }
+      }
+    },
+    "/public/website-assets/{filename}": {
+      "get": {
+        "tags": ["Public"],
+        "summary": "Serve an image referenced by published content for an active published hotel",
+        "parameters": [{ "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Image file", "content": { "image/*": { "schema": { "type": "string", "format": "binary" } } } }, "404": { "description": "Image not found or not public" } }
+      }
+    },
     "/public/hotels": {
       "get": {
         "tags": ["Public"],

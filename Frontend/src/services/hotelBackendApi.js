@@ -4,6 +4,13 @@ function unwrap(res) {
   return res?.data?.data ?? res?.data;
 }
 
+export function websiteImageUrl(url) {
+  if (!url || /^https?:\/\//i.test(url) || url.startsWith('data:')) return url || '';
+  if (url.startsWith('/assets/') || url.startsWith('/src/assets/')) return url;
+  const baseUrl = publicClient.defaults.baseURL || '/api';
+  return `${baseUrl.replace(/\/$/, '')}/${url.replace(/^\/+/, '')}`;
+}
+
 // ==================== PUBLIC API (NO AUTH) ====================
 export const publicApi = {
   getHotels: async (params = {}) => unwrap(await publicClient.get('/public/hotels', { params })),
@@ -14,6 +21,8 @@ export const publicApi = {
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/availability`, { params })),
   getServices: async (propertyId) =>
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/services`)),
+  getWebsiteContent: async (propertyId) =>
+    unwrap(await publicClient.get(`/public/hotels/${propertyId}/website-content`)),
 };
 
 // ==================== AUTH API ====================
@@ -74,6 +83,30 @@ export const adminApi = {
         headers: branchId ? { 'x-branch-id': branchId } : {},
       })
     ),
+  getWebsiteContent: async (params = {}) =>
+    unwrap(await adminClient.get('/website-content', { params: { limit: 100, ...params } })),
+  createWebsiteContent: async (payload) =>
+    unwrap(await adminClient.post('/website-content', payload)),
+  updateWebsiteContent: async (id, payload) =>
+    unwrap(await adminClient.put(`/website-content/${id}`, payload)),
+  archiveWebsiteContent: async (id) =>
+    unwrap(await adminClient.delete(`/website-content/${id}`)),
+  uploadWebsiteImages: async (files) => {
+    const formData = new FormData();
+    for (const file of files) formData.append('images', file);
+    return unwrap(
+      await adminClient.post('/website-content/uploads', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+    );
+  },
+  getWebsiteAssetPreview: async (url) => {
+    const filename = url.split('/').pop();
+    const response = await adminClient.get(`/website-content/assets/${filename}`, {
+      responseType: 'blob',
+    });
+    return URL.createObjectURL(response.data);
+  },
 
   getPlans: async () => unwrap(await adminClient.get('/plans', { params: { limit: 100 } })),
   getSubscriptions: async () =>

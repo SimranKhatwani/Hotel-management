@@ -74,6 +74,8 @@ export const DEFAULT_PERMISSIONS = [
   // Hotel Profile & Rates
   { name: 'View Hotel Profile', code: 'hotel.view', module: 'hotel', description: 'View hotel profile details' },
   { name: 'Manage Hotel Profile', code: 'hotel.manage', module: 'hotel', description: 'Configure hotel profile details' },
+  { name: 'View Website Content', code: 'website.view', module: 'website', description: 'View website content for assigned hotel branches' },
+  { name: 'Manage Website Content', code: 'website.manage', module: 'website', description: 'Create, edit, publish, and archive website content' },
   { name: 'View Rates', code: 'rate.view', module: 'rate', description: 'View room rate rules' },
   { name: 'Manage Rates', code: 'rate.manage', module: 'rate', description: 'Create, update, and delete rate rules' },
 
@@ -147,6 +149,8 @@ export const DEFAULT_ROLES = [
       'reports.export',
       'hotel.view',
       'hotel.manage',
+      'website.view',
+      'website.manage',
       'rate.view',
       'rate.manage',
       'guest.view',
@@ -199,6 +203,8 @@ export const DEFAULT_ROLES = [
       'reports.export',
       'hotel.view',
       'hotel.manage',
+      'website.view',
+      'website.manage',
       'rate.view',
       'rate.manage',
       'guest.view',

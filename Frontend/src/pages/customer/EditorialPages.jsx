@@ -1,68 +1,80 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, ChevronDown, Utensils, Sparkles, Tag, Check, Compass } from 'lucide-react';
+import { MapPin, Phone, Mail, ChevronDown, Utensils, Sparkles, Tag, Compass } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
 import { Modal } from '../../components/common/Modal';
-import { IMAGES } from '../../data/assets';
+import WebsiteContentLink from '../../components/common/WebsiteContentLink';
+import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent';
+import { websiteImageUrl } from '../../services/hotelBackendApi';
 import { formatINR } from '../../utils/hotelLogic';
+import { HOTEL_GALLERY_DEFAULTS, IMAGES } from '../../data/assets';
+
+function useCurrentHotelContent() {
+  const { hotel: selectedHotel } = useOutletContext();
+  const { state } = useHotelSaaS();
+  const hotel = selectedHotel || state.hotels.find((entry) => entry.status === 'Active') || state.hotels[0];
+  return { hotel, ...usePublicWebsiteContent(hotel?.id) };
+}
+
+function ContentStatus({ loading, error, empty, children }) {
+  if (error) return <p role="alert" className="text-sm text-red-700">{error}</p>;
+  if (loading) return <p className="text-sm text-[#57534E]">Loading hotel content…</p>;
+  if (empty) return <p className="text-sm text-[#57534E]">No published content is available yet.</p>;
+  return children;
+}
 
 export function AboutPage() {
-  const { state } = useHotelSaaS();
-  const hotel = state.hotels[0];
+  const { hotel, items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'about');
 
   return (
     <div className="bg-[#FBF9F5] py-16">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-12">
         <div className="space-y-4">
           <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-            Our Heritage &amp; Architecture
+            {page?.category || 'About the hotel'}
           </div>
           <h1 className="font-serif text-4xl sm:text-5xl text-[#1C1917] leading-tight">
-            {hotel?.name || 'Royal Palace Jaipur'}: Preserving Rajputana Craftsmanship
+            {page?.heading || page?.title || hotel?.name}
           </h1>
           <p className="text-base text-[#57534E] leading-relaxed">
-            Set amidst 47 acres of tranquil Mughal gardens in Jaipur, {hotel?.name || 'Royal Palace Jaipur'} preserves a serene architectural lineage of hand-carved rose sandstone, whispering fountains, and timeless courtly hospitality.
+            {page?.description || page?.shortDescription}
           </p>
         </div>
 
         <div className="aspect-[16/9] rounded-xl overflow-hidden border border-[#E6DEC8] shadow-sm">
           <SafeImage
-            src={hotel?.heroImage || IMAGES.jaipurHero}
-            alt="Royal Palace Jaipur Heritage Courtyard"
+            src={websiteImageUrl(page?.coverImage || hotel?.heroImage || IMAGES.jaipurHero)}
+            alt={page?.title || hotel?.name || ''}
             className="w-full h-full object-cover"
           />
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {[
-            {
-              num: '01. Architectural Fidelity',
-              body: 'Every restoration works alongside regional master artisans in lime plaster, hand-carved sandstone jharokhas, and traditional frescoes.',
-            },
-            {
-              num: '02. Intuitive Butler Craft',
-              body: 'Anticipatory, unobtrusive 24-hour service trained in classical Indian Atithi Devo Bhava hospitality.',
-            },
-            {
-              num: '03. Sustainable Stewardship',
-              body: 'Solar-heated thermal baths, zero single-use plastics, and farm-to-palace organic provenance across every kitchen.',
-            },
-          ].map((item) => (
-            <div key={item.num} className="bg-white border border-[#E6DEC8] rounded-xl p-6 space-y-2.5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-              <h2 className="font-serif text-xl text-[#542B32]">{item.num}</h2>
-              <p className="text-sm text-[#57534E] leading-relaxed">{item.body}</p>
-            </div>
-          ))}
-        </div>
+        <ContentStatus loading={loading} error={error} empty={!page}>
+          {page?.contentBlocks?.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {page.contentBlocks.map((item, index) => (
+              <div key={`${item.heading}-${index}`} className="bg-white border border-[#E6DEC8] rounded-xl p-6 space-y-2.5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+                {item.image && <SafeImage src={websiteImageUrl(item.image)} alt={item.heading} className="w-full aspect-[4/3] rounded object-cover" />}
+                <h2 className="font-serif text-xl text-[#542B32]">{item.heading || `0${index + 1}`}</h2>
+                <p className="text-sm text-[#57534E] leading-relaxed">{item.body}</p>
+              </div>
+            ))}
+          </div>
+          )}
+        </ContentStatus>
       </div>
     </div>
   );
 }
 
 export function ContactPage() {
-  const { showToast, state } = useHotelSaaS();
-  const hotel = state.hotels[0];
+  const { showToast } = useHotelSaaS();
+  const { hotel, items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'contact');
+  const dining = items.filter((item) => item.type === 'DINING');
+  const concierge = items.filter((item) => item.type === 'EXPERIENCE' || item.type === 'SPA');
   const [form, setForm] = useState({ name: '', email: '', department: 'Reservations & Front Desk', message: '' });
 
   const handleSubmit = (e) => {
@@ -77,23 +89,25 @@ export function ContactPage() {
         <div className="lg:col-span-5 space-y-6">
           <div>
             <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-              24-Hour Concierge Desk
+              {page?.category || 'Guest care'}
             </div>
-            <h1 className="font-serif text-4xl text-[#1C1917] mt-1">Contact {hotel?.name || 'Concierge'}</h1>
+            <h1 className="font-serif text-4xl text-[#1C1917] mt-1">{page?.heading || page?.title || 'Contact'}</h1>
             <p className="text-sm text-[#57534E] mt-3 leading-relaxed">
-              Reach our Jaipur palace concierge directly for suite preferences, airport limousine transfers, private dining, or royal celebrations.
+              {page?.description || page?.shortDescription}
             </p>
           </div>
+          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          {loading && <p className="text-sm text-[#57534E]">Loading hotel contact content…</p>}
           {hotel && (
             <div className="bg-white border border-[#E6DEC8] rounded-xl p-6 space-y-3.5 text-sm shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
               <div className="font-serif text-xl text-[#542B32]">{hotel.name}</div>
               <div className="flex items-start gap-2.5 text-xs text-[#57534E]">
                 <MapPin className="w-4 h-4 text-[#C4A46A] shrink-0 mt-0.5" />
-                <span>{hotel.address}</span>
+                <span>{page?.location || hotel.address}</span>
               </div>
               <div className="flex flex-wrap items-center gap-4 text-xs text-[#57534E] pt-1">
                 <span className="inline-flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#C4A46A]" /> {hotel.phone}
+                  <Phone className="w-3.5 h-3.5 text-[#C4A46A]" /> {page?.contact || hotel.phone}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5 text-[#C4A46A]" /> {hotel.email}
@@ -140,10 +154,8 @@ export function ContactPage() {
                 className="w-full px-3 py-2.5 text-sm bg-[#FBF9F5] border border-[#E6DEC8] rounded-lg"
               >
                 <option>Reservations &amp; Front Desk</option>
-                <option>Concierge &amp; Heritage Walks</option>
-                <option>Suvarna Mahal Fine Dining</option>
-                <option>Royal Spa &amp; Wellness</option>
-                <option>Weddings &amp; Private Banquets</option>
+                {concierge.map((item) => <option key={item._id}>{item.title}</option>)}
+                {dining.map((item) => <option key={item._id}>{item.title}</option>)}
               </select>
             </div>
             <div>
@@ -170,29 +182,9 @@ export function ContactPage() {
 }
 
 export function DestinationsPage() {
-  const { state } = useHotelSaaS();
-  const hotel = state.hotels[0];
-
-  const jaipurLandmarks = [
-    {
-      title: 'Amber Fort & Maota Lake',
-      distance: '18 mins by palace chauffeur',
-      description: 'Sixteenth-century hilltop citadel crowned by the Sheesh Mahal mirror pavilion overlooking Maota Lake.',
-      image: IMAGES.jaipurHero,
-    },
-    {
-      title: 'City Palace & Jantar Mantar',
-      distance: '12 mins from palace gates',
-      description: 'Royal courtyard complex of Chandra Mahal, the Peacock Gate, and UNESCO astronomical instruments.',
-      image: IMAGES.royalCourtyard,
-    },
-    {
-      title: 'Hawa Mahal & Pink City Ateliers',
-      distance: '14 mins private guided walk',
-      description: 'Five-storey honeycomb facade of carved red and pink sandstone surrounded by centuries-old gem ateliers.',
-      image: IMAGES.poolTerrace,
-    },
-  ];
+  const { hotel, items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'destinations');
+  const experiences = items.filter((item) => item.type === 'EXPERIENCE');
 
   return (
     <div className="bg-[#FBF9F5] py-16">
@@ -200,13 +192,13 @@ export function DestinationsPage() {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-              Jaipur, Rajasthan
+              {page?.category || hotel?.city}
             </div>
             <h1 className="font-serif text-4xl text-[#1C1917] mt-1">
-              The Pink City Heritage Guide
+              {page?.heading || page?.title || 'Experiences & Activities'}
             </h1>
             <p className="text-sm text-[#57534E] mt-2 max-w-2xl">
-              Curated royal monuments, private museum viewings, and artisan quarters minutes from {hotel?.name || 'Royal Palace Jaipur'}.
+              {page?.description || page?.shortDescription}
             </p>
           </div>
           <Link
@@ -214,100 +206,100 @@ export function DestinationsPage() {
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#542B32] text-white text-xs font-semibold rounded-lg shrink-0"
           >
             <Compass className="w-4 h-4 text-[#E7CFA0]" />
-            Reserve Your Jaipur Stay
+            {page?.ctaLabel || 'Plan Your Stay'}
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {jaipurLandmarks.map((spot) => (
-            <div key={spot.title} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+        <ContentStatus loading={loading} error={error} empty={!experiences.length}>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {experiences.map((item) => (
+            <div key={item._id} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
               <div className="aspect-[4/3] overflow-hidden">
-                <SafeImage src={spot.image} alt={spot.title} className="w-full h-full object-cover" />
+                <SafeImage src={websiteImageUrl(item.coverImage)} alt={item.title} className="w-full h-full object-cover" />
               </div>
               <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
                 <div className="space-y-2">
-                  <div className="text-xs text-[#8A6A33] font-semibold">{spot.distance}</div>
-                  <h2 className="font-serif text-2xl text-[#1C1917]">{spot.title}</h2>
-                  <p className="text-sm text-[#57534E] leading-relaxed">{spot.description}</p>
+                  <div className="text-xs text-[#8A6A33] font-semibold">{item.category || item.availability}</div>
+                  <h2 className="font-serif text-2xl text-[#1C1917]">{item.title}</h2>
+                  <p className="text-sm text-[#57534E] leading-relaxed">{item.shortDescription || item.description}</p>
                 </div>
-                <Link
-                  to="/experiences"
+                <WebsiteContentLink
+                  content={item}
+                  defaultTo="/experiences"
                   className="inline-block text-center py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg"
                 >
-                  Arrange Private Excursion
-                </Link>
+                  {item.ctaLabel || 'Explore Activity'}
+                </WebsiteContentLink>
               </div>
             </div>
           ))}
-        </div>
+          </div>
+        </ContentStatus>
+        {!loading && !error && !experiences.length && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {(hotel?.gallery?.length ? hotel.gallery : HOTEL_GALLERY_DEFAULTS.map((item) => item.url))
+              .slice(0, 3)
+              .map((url, index) => (
+                <div key={`${url}-${index}`} className="aspect-[4/3] rounded-xl overflow-hidden border border-[#E6DEC8]">
+                  <SafeImage src={websiteImageUrl(url)} alt="Hotel photo" className="w-full h-full object-cover" />
+                </div>
+              ))}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 export function OffersPage() {
-  const { state, showToast } = useHotelSaaS();
-  const [copied, setCopied] = useState('');
-  const hotel = state.hotels[0];
-  const activeCoupons = state.coupons.filter((c) => c.active);
+  const { items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'offers');
+  const offers = items.filter((item) => item.type === 'OFFER');
 
   return (
     <div className="bg-[#FBF9F5] py-16">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
         <div>
           <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-            Direct Palace Privileges
+            {page?.category || 'Offers & Promotions'}
           </div>
-          <h1 className="font-serif text-4xl text-[#1C1917] mt-1">Special Offers &amp; Packages</h1>
+          <h1 className="font-serif text-4xl text-[#1C1917] mt-1">{page?.heading || page?.title || 'Offers & Promotions'}</h1>
+          <p className="text-sm text-[#57534E] mt-2">{page?.description || page?.shortDescription}</p>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {activeCoupons.map((c) => (
-            <div key={c.id} className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-xs text-[#173F35] font-semibold">
-                  <Tag className="w-3.5 h-3.5" />
-                  <span>{hotel?.name || 'Royal Palace Jaipur'}</span>
+        <ContentStatus loading={loading} error={error} empty={!offers.length}>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {offers.map((offer) => (
+              <article key={offer._id} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+                {offer.coverImage && <div className="aspect-[16/9] overflow-hidden"><SafeImage src={websiteImageUrl(offer.coverImage)} alt={offer.title} className="w-full h-full object-cover" /></div>}
+                <div className="p-6 flex flex-col justify-between space-y-5 flex-1">
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-xs text-[#173F35] font-semibold"><Tag className="w-3.5 h-3.5" /><span>{offer.category || 'Hotel Offer'}</span></div>
+                    <h2 className="font-serif text-2xl text-[#1C1917]">{offer.title}</h2>
+                    <p className="text-sm text-[#57534E]">{offer.shortDescription || offer.description}</p>
+                    {offer.validUntil && <div className="text-xs text-[#78716C] tabular-nums">Valid through {new Date(offer.validUntil).toLocaleDateString()}</div>}
+                    {offer.terms && <p className="text-xs text-[#78716C]">{offer.terms}</p>}
+                  </div>
+                  <WebsiteContentLink content={offer} defaultTo="/booking" className="inline-flex justify-center px-4 py-2 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg">
+                    {offer.ctaLabel || 'View Offer'}
+                  </WebsiteContentLink>
                 </div>
-                <h2 className="font-serif text-2xl text-[#1C1917]">{c.title}</h2>
-                <p className="text-sm text-[#57534E]">
-                  {c.discountType === 'Percentage'
-                    ? `Save ${c.discountValue}% (up to ${formatINR(c.maxDiscount)})`
-                    : `Flat ${formatINR(c.discountValue)} instant savings`}{' '}
-                  on bookings above {formatINR(c.minBookingAmount)}.
-                </p>
-                <div className="text-xs text-[#78716C] tabular-nums">Valid through {c.expiryDate}</div>
-              </div>
-              <div className="pt-4 border-t border-[#E6DEC8] flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(c.code);
-                    setCopied(c.code);
-                    showToast(`Copied ${c.code}`);
-                  }}
-                  className="px-3 py-1.5 bg-[#FBF9F5] border border-[#E6DEC8] rounded-md font-mono text-xs font-semibold text-[#542B32] inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copied === c.code ? <Check className="w-3.5 h-3.5" /> : null}
-                  {c.code}
-                </button>
-                <Link
-                  to="/booking"
-                  className="px-4 py-2 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg"
-                >
-                  Apply &amp; Book
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
+              </article>
+            ))}
+          </div>
+        </ContentStatus>
       </div>
     </div>
   );
 }
 
-export function ExperiencesPage() {
-  const { state } = useHotelSaaS();
-  const hotel = state.hotels[0];
+export function ExperiencesPage({ spaOnly = false }) {
+  const { hotel, items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === (spaOnly ? 'spa' : 'experiences'));
+  const experiences = items.filter((item) =>
+    spaOnly ? item.type === 'SPA' : item.type === 'EXPERIENCE' || item.type === 'SPA'
+  );
+  const hero = experiences.find((item) => item.coverImage);
+  const fallbackTitle = spaOnly ? 'Spa & Wellness' : 'Experiences & Wellness';
 
   return (
     <div className="bg-[#FBF9F5] py-16">
@@ -315,100 +307,162 @@ export function ExperiencesPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
           <div className="space-y-4">
             <div className="text-[11px] uppercase tracking-[0.2em] text-[#173F35] font-semibold">
-              Spa, Wellness &amp; Cultural Journeys
+              {page?.category || fallbackTitle}
             </div>
             <h1 className="font-serif text-4xl sm:text-5xl text-[#1C1917] leading-tight">
-              Experiences &amp; Ayurvedic Sanctuaries
+              {page?.heading || page?.title || fallbackTitle}
             </h1>
             <p className="text-sm text-[#57534E] leading-relaxed">
-              Reserve private historian palace walks, vintage limousine transfers, hot-air balloon flights over Amber, and classical Ayurvedic rituals at {hotel?.name || 'Royal Palace Jaipur'}.
+              {page?.description || page?.shortDescription}
             </p>
           </div>
           <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E6DEC8]">
-            <SafeImage src={IMAGES.spaSanctuary} alt="Ayurvedic Spa" className="w-full h-full object-cover" />
+            <SafeImage src={websiteImageUrl(page?.coverImage || hero?.coverImage || hotel?.gallery?.[0] || IMAGES.spaSanctuary)} alt={page?.title || hero?.title || hotel?.name || ''} className="w-full h-full object-cover" />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {state.services.filter((s) => s.available).map((srv) => (
-            <div key={srv.id} className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-4 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 text-xs text-[#542B32] font-semibold">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>{srv.category} · {hotel?.city || 'Jaipur'}</span>
+        <ContentStatus loading={loading} error={error} empty={!experiences.length}>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {experiences.map((item) => (
+              <article key={item._id} className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-4 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+                {item.coverImage && <SafeImage src={websiteImageUrl(item.coverImage)} alt={item.title} className="w-full aspect-[4/3] rounded-lg object-cover" />}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs text-[#542B32] font-semibold">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{item.category || item.type}</span>
+                  </div>
+                  <h2 className="font-serif text-xl text-[#1C1917]">{item.title}</h2>
+                  <p className="text-xs text-[#57534E] leading-relaxed">{item.shortDescription || item.description}</p>
+                  {item.openingHours && <p className="text-xs text-[#78716C]">Hours: {item.openingHours}</p>}
+                  {item.availability && <p className="text-xs text-[#78716C]">{item.availability}</p>}
+                  {item.durationMinutes && <p className="text-xs text-[#78716C]">{item.durationMinutes} minutes</p>}
+                  {item.facilities?.length > 0 && <p className="text-xs text-[#78716C]">{item.facilities.join(' · ')}</p>}
+                  {item.treatments?.length > 0 && (
+                    <ul className="space-y-1 border-t border-[#E6DEC8] pt-3">
+                      {item.treatments.map((treatment, index) => (
+                        <li key={`${treatment.name}-${index}`} className="text-xs text-[#57534E]">
+                          <span className="font-medium">{treatment.name}</span>
+                          {treatment.description && ` — ${treatment.description}`}
+                          {treatment.durationMinutes && ` · ${treatment.durationMinutes} min`}
+                          {treatment.price != null && ` · ${formatINR(treatment.price)}`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {item.packages?.length > 0 && (
+                    <ul className="space-y-1 border-t border-[#E6DEC8] pt-3">
+                      {item.packages.map((pkg, index) => (
+                        <li key={`${pkg.name}-${index}`} className="text-xs text-[#57534E]">
+                          <span className="font-medium">{pkg.name}</span>
+                          {pkg.description && ` — ${pkg.description}`}
+                          {pkg.durationMinutes && ` · ${pkg.durationMinutes} min`}
+                          {pkg.price != null && ` · ${formatINR(pkg.price)}`}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <h2 className="font-serif text-xl text-[#1C1917]">{srv.name}</h2>
-                <p className="text-xs text-[#57534E] leading-relaxed">{srv.description}</p>
-              </div>
-              <div className="pt-3 border-t border-[#E6DEC8] flex items-center justify-between">
-                <span className="font-serif text-lg text-[#542B32] tabular-nums">{formatINR(srv.price)}</span>
-                <Link
-                  to={`/booking?hotelId=${srv.tenantId}`}
-                  className="text-xs font-semibold text-[#173F35] hover:underline"
-                >
-                  Add to Stay →
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
+                <div className="pt-3 border-t border-[#E6DEC8] flex items-center justify-between gap-3">
+                  <span className="font-serif text-lg text-[#542B32] tabular-nums">
+                    {item.pricingType === 'FIXED' && item.price != null ? formatINR(item.price) : 'Enquiry'}
+                  </span>
+                  <WebsiteContentLink content={item} defaultTo="/contact" className="text-xs font-semibold text-[#173F35] hover:underline">
+                    {item.ctaLabel || 'Enquire'}
+                  </WebsiteContentLink>
+                </div>
+              </article>
+            ))}
+          </div>
+        </ContentStatus>
       </div>
     </div>
   );
 }
 
 export function DiningPage() {
-  const { state } = useHotelSaaS();
-  const hotel = state.hotels[0];
-  const restaurants = hotel?.restaurants || [];
+  const { hotel, items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'dining');
+  const restaurants = items.filter((item) => item.type === 'DINING');
+  const hero = restaurants.find((item) => item.coverImage);
 
   return (
     <div className="bg-[#FBF9F5] py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
           <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E6DEC8]">
-            <SafeImage src={IMAGES.fineDining} alt="Royal Fine Dining" className="w-full h-full object-cover" />
+            <SafeImage src={websiteImageUrl(page?.coverImage || hero?.coverImage || hotel?.gallery?.[0] || IMAGES.fineDining)} alt={page?.title || hero?.title || hotel?.name || ''} className="w-full h-full object-cover" />
           </div>
           <div className="space-y-4">
             <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-              Culinary Ateliers
+              {page?.category || 'Dining'}
             </div>
-            <h1 className="font-serif text-4xl text-[#1C1917]">Fine Dining &amp; Royal Kitchens</h1>
+            <h1 className="font-serif text-4xl text-[#1C1917]">{page?.heading || page?.title || 'Dining & Restaurants'}</h1>
             <p className="text-sm text-[#57534E] leading-relaxed">
-              Savour centuries-old Rajputana court recipes alongside delicate continental plates across our gilded ballroom and colonnaded courtyard gardens at {hotel?.name || 'Royal Palace Jaipur'}.
+              {page?.description || page?.shortDescription}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {restaurants.map((r, i) => (
-            <div key={i} className="bg-white border border-[#E6DEC8] rounded-xl p-6 space-y-3 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-              <div className="text-xs text-[#8A6A33] font-semibold uppercase tracking-wider">
-                {hotel?.name}
-              </div>
-              <div className="flex items-center gap-2 font-serif text-2xl text-[#1C1917]">
-                <Utensils className="w-5 h-5 text-[#C4A46A]" />
-                <span>{r.name}</span>
-              </div>
-              <p className="text-sm text-[#57534E]">{r.cuisine}</p>
-              <div className="text-xs text-[#78716C] pt-2 border-t border-[#E6DEC8]">
-                Service Hours: {r.timing}
-              </div>
-            </div>
-          ))}
-        </div>
+        <ContentStatus loading={loading} error={error} empty={!restaurants.length}>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {restaurants.map((restaurant) => (
+              <article key={restaurant._id} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+                {restaurant.coverImage && <SafeImage src={websiteImageUrl(restaurant.coverImage)} alt={restaurant.title} className="w-full aspect-[16/9] object-cover" />}
+                <div className="p-6 space-y-3">
+                  <div className="text-xs text-[#8A6A33] font-semibold uppercase tracking-wider">{restaurant.category || hotel?.name}</div>
+                  <div className="flex items-center gap-2 font-serif text-2xl text-[#1C1917]">
+                    <Utensils className="w-5 h-5 text-[#C4A46A]" />
+                    <span>{restaurant.title}</span>
+                  </div>
+                  <p className="text-sm text-[#57534E]">{restaurant.shortDescription || restaurant.description}</p>
+                  {restaurant.cuisineType && <p className="text-sm text-[#57534E]">{restaurant.cuisineType}</p>}
+                  {restaurant.openingHours && <div className="text-xs text-[#78716C] pt-2 border-t border-[#E6DEC8]">Opening Hours: {restaurant.openingHours}</div>}
+                  {restaurant.location && <div className="text-xs text-[#78716C]">{restaurant.location}</div>}
+                  {restaurant.contact && <div className="text-xs text-[#78716C]">{restaurant.contact}</div>}
+                  {restaurant.facilities?.length > 0 && <div className="text-xs text-[#78716C]">{restaurant.facilities.join(' · ')}</div>}
+                  {restaurant.menuInformation && <p className="text-sm text-[#57534E]">{restaurant.menuInformation}</p>}
+                  {restaurant.menuFileUrl && <a className="text-xs font-semibold text-[#173F35] hover:underline" href={restaurant.menuFileUrl.startsWith('/public/') ? websiteImageUrl(restaurant.menuFileUrl) : restaurant.menuFileUrl} target="_blank" rel="noreferrer">View Menu</a>}
+                  <WebsiteContentLink content={restaurant} defaultTo="/contact" className="block text-xs font-semibold text-[#173F35] hover:underline pt-2">
+                    {restaurant.ctaLabel || 'Reserve a Table'}
+                  </WebsiteContentLink>
+                </div>
+              </article>
+            ))}
+          </div>
+        </ContentStatus>
       </div>
     </div>
   );
 }
 
 export function GalleryPage() {
-  const { state } = useHotelSaaS();
+  const { hotel, items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'gallery');
   const [cat, setCat] = useState('ALL');
   const [lightbox, setLightbox] = useState(null);
 
-  const categories = ['ALL', ...Array.from(new Set(state.galleryItems.map((g) => g.category)))];
-  const visible = state.galleryItems.filter((g) => cat === 'ALL' || g.category === cat);
+  const publishedGalleryItems = items.flatMap((item) => [
+    ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
+    ...(item.galleryImages || []).map((url, index) => ({
+      url,
+      caption: `${item.title} ${index + 1}`,
+      category: item.category || item.type,
+    })),
+  ]);
+  const propertyGalleryItems = (hotel?.gallery || []).map((url, index) => ({
+    url,
+    caption: `Hotel photo ${index + 1}`,
+    category: 'Hotel',
+  }));
+  const fallbackGalleryItems = HOTEL_GALLERY_DEFAULTS.map((item) => ({ ...item, category: 'Hotel' }));
+  const seenGalleryUrls = new Set();
+  const galleryItems = [...publishedGalleryItems, ...propertyGalleryItems, ...fallbackGalleryItems].filter((item) => {
+    if (!item.url || seenGalleryUrls.has(item.url)) return false;
+    seenGalleryUrls.add(item.url);
+    return true;
+  });
+  const categories = ['ALL', ...Array.from(new Set(galleryItems.map((item) => item.category)))];
+  const visible = galleryItems.filter((item) => cat === 'ALL' || item.category === cat);
 
   return (
     <div className="bg-[#FBF9F5] py-16">
@@ -416,9 +470,10 @@ export function GalleryPage() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-              Visual Chronicles
+              {page?.category || 'Hotel Gallery'}
             </div>
-            <h1 className="font-serif text-4xl text-[#1C1917] mt-1">Palace Gallery</h1>
+            <h1 className="font-serif text-4xl text-[#1C1917] mt-1">{page?.heading || page?.title || 'Gallery'}</h1>
+            <p className="text-sm text-[#57534E] mt-2">{page?.description || page?.shortDescription}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {categories.map((c) => (
@@ -438,7 +493,8 @@ export function GalleryPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <ContentStatus loading={loading} error={error} empty={!visible.length}>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {visible.map((item, idx) => (
             <button
               key={idx}
@@ -448,7 +504,7 @@ export function GalleryPage() {
             >
               <div className="aspect-[4/3] overflow-hidden">
                 <SafeImage
-                  src={item.url}
+                  src={websiteImageUrl(item.url)}
                   alt={item.caption}
                   className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
@@ -459,12 +515,13 @@ export function GalleryPage() {
               </div>
             </button>
           ))}
-        </div>
+          </div>
+        </ContentStatus>
       </div>
 
       <Modal open={Boolean(lightbox)} onClose={() => setLightbox(null)} title={lightbox?.caption || ''} size="lg">
         {lightbox && (
-          <SafeImage src={lightbox.url} alt={lightbox.caption} className="w-full rounded-lg object-cover max-h-[70vh]" />
+          <SafeImage src={websiteImageUrl(lightbox.url)} alt={lightbox.caption} className="w-full rounded-lg object-cover max-h-[70vh]" />
         )}
       </Modal>
     </div>
@@ -472,81 +529,68 @@ export function GalleryPage() {
 }
 
 export function FaqPage() {
+  const { items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'faq');
   const [openIdx, setOpenIdx] = useState(0);
-  const faqs = [
-    {
-      q: 'What are standard check-in and check-out times?',
-      a: 'Check-in begins at 14:00 and check-out is at 12:00 noon. Early arrivals or late departures may be arranged subject to suite availability.',
-    },
-    {
-      q: 'How are GST taxes calculated on room tariffs?',
-      a: 'In compliance with Indian GST regulations, room tariffs above ₹7,500 per night attract 18% GST, while tariffs up to ₹7,500 attract 12% GST.',
-    },
-    {
-      q: 'Can I apply promotional codes like WELCOME10 or LUXURY500?',
-      a: 'Yes. Enter any active privilege code during Step 3 of Reservation Checkout to receive immediate tariff deductions before tax.',
-    },
-    {
-      q: 'What is the cancellation and refund policy?',
-      a: 'Most flexible reservations allow free cancellation up to 48 hours prior to arrival. Refunds are credited to the original payment method.',
-    },
-  ];
+  const faqs = page?.contentBlocks || [];
 
   return (
     <div className="bg-[#FBF9F5] py-16">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8">
         <div>
-          <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">Guest Care</div>
-          <h1 className="font-serif text-4xl text-[#1C1917] mt-1">Frequently Asked Questions</h1>
+          <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">{page?.category || 'Guest Information'}</div>
+          <h1 className="font-serif text-4xl text-[#1C1917] mt-1">{page?.heading || page?.title || 'Frequently Asked Questions'}</h1>
+          <p className="text-sm text-[#57534E] mt-2">{page?.description || page?.shortDescription}</p>
         </div>
-        <div className="space-y-3">
-          {faqs.map((item, i) => (
-            <div key={i} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setOpenIdx(openIdx === i ? -1 : i)}
-                className="w-full px-6 py-4 flex items-center justify-between text-left font-medium text-[#1C1917] cursor-pointer"
-              >
-                <span>{item.q}</span>
-                <ChevronDown className={`w-4 h-4 transition-transform ${openIdx === i ? 'rotate-180' : ''}`} />
-              </button>
-              {openIdx === i && (
-                <div className="px-6 pb-5 text-sm text-[#57534E] leading-relaxed border-t border-[#E6DEC8] pt-3">
-                  {item.a}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        <ContentStatus loading={loading} error={error} empty={!page || !faqs.length}>
+          <div className="space-y-3">
+            {faqs.map((item, i) => (
+              <div key={`${item.heading}-${i}`} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setOpenIdx(openIdx === i ? -1 : i)}
+                  className="w-full px-6 py-4 flex items-center justify-between text-left font-medium text-[#1C1917] cursor-pointer"
+                >
+                  <span>{item.heading}</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${openIdx === i ? 'rotate-180' : ''}`} />
+                </button>
+                {openIdx === i && (
+                  <div className="px-6 pb-5 text-sm text-[#57534E] leading-relaxed border-t border-[#E6DEC8] pt-3">
+                    {item.body}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </ContentStatus>
       </div>
     </div>
   );
 }
 
 export function PolicyPage({ type }) {
-  const titles = {
-    privacy: 'Privacy Policy',
-    terms: 'Terms & Conditions',
-    cancellation: 'Cancellation & Refund Policy',
-  };
+  const { items, loading, error } = useCurrentHotelContent();
+  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === type);
   return (
     <div className="bg-[#FBF9F5] py-16">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 bg-white border border-[#E6DEC8] rounded-xl p-8 sm:p-10 space-y-5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
         <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-          Legal &amp; Guest Policies
+          {page?.category || 'Hotel Information'}
         </div>
-        <h1 className="font-serif text-4xl text-[#1C1917]">{titles[type] || 'Guest Policy'}</h1>
-        <div className="space-y-4 text-sm text-[#57534E] leading-relaxed">
-          <p>
-            Royal Palace Jaipur respects guest confidentiality and maintains strict data protection across all reservations, folios, and bespoke concierge requests.
-          </p>
-          <p>
-            Standard flexible reservations may be modified or cancelled up to 48 hours prior to check-in without penalty. Within the window, one night’s room tariff plus applicable GST is retained.
-          </p>
-          <p>
-            Valid government-issued photo identification (Passport for international guests; Passport, Aadhaar, or Driving License for Indian residents) is required at check-in.
-          </p>
-        </div>
+        <h1 className="font-serif text-4xl text-[#1C1917]">{page?.heading || page?.title}</h1>
+        <ContentStatus loading={loading} error={error} empty={!page}>
+          <div className="space-y-4 text-sm text-[#57534E] leading-relaxed">
+            {page?.coverImage && <SafeImage src={websiteImageUrl(page.coverImage)} alt={page.title} className="w-full aspect-[16/9] rounded-lg object-cover" />}
+            {page?.description && <p>{page.description}</p>}
+            {(page?.contentBlocks || []).map((block, index) => (
+              <section key={`${block.heading}-${index}`} className="space-y-1">
+                {block.image && <SafeImage src={websiteImageUrl(block.image)} alt={block.heading} className="w-full aspect-[16/9] rounded-lg object-cover" />}
+                {block.heading && <h2 className="font-semibold text-[#1C1917]">{block.heading}</h2>}
+                <p>{block.body}</p>
+              </section>
+            ))}
+          </div>
+        </ContentStatus>
       </div>
     </div>
   );

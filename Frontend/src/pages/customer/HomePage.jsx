@@ -1,80 +1,108 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useMemo } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
 import {
   ArrowRight,
   Star,
   Utensils,
-  Flower2,
   Sparkles,
   Heart,
-  Check,
   MapPin,
   Clock,
   ShieldCheck,
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
+import WebsiteContentLink from '../../components/common/WebsiteContentLink';
 import BookingSearchBar from '../../components/common/BookingSearchBar';
+import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent';
+import { websiteImageUrl } from '../../services/hotelBackendApi';
 import { formatINR } from '../../utils/hotelLogic';
-import { IMAGES } from '../../data/assets';
+import { HOTEL_GALLERY_DEFAULTS, IMAGES } from '../../data/assets';
 
 export default function HomePage() {
-  const { state, toggleWishlist, showToast } = useHotelSaaS();
-  const hotel = state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
+  const { state, toggleWishlist } = useHotelSaaS();
+  const { hotel: selectedHotel } = useOutletContext();
+  const hotel = selectedHotel || state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
-  const activeCoupons = state.coupons
-    .filter((c) => c.active && (c.tenantId === 'ALL' || c.tenantId === hotel?.id))
-    .slice(0, 3);
   const isWished = state.wishlist.includes(hotel?.id);
-  const [copiedCode, setCopiedCode] = useState('');
+  const { items: websiteItems, loading: contentLoading, error: contentError } = usePublicWebsiteContent(hotel?.id);
+  const banners = websiteItems.filter((item) => item.type === 'BANNER');
+  const heroBanner = banners.find((item) =>
+    ['hero', 'home hero', 'homepage hero'].includes((item.category || '').trim().toLowerCase())
+  ) || banners[0];
+  const secondaryBanners = banners.filter((item) => item._id !== heroBanner?._id);
+  const offers = websiteItems.filter((item) => item.type === 'OFFER').slice(0, 3);
+  const homepage = websiteItems.find((item) => item.type === 'PAGE' && item.pageKey === 'home');
+  const featuredContent = [
+    ...websiteItems.filter((item) => item.type === 'DINING').slice(0, 1),
+    ...websiteItems.filter((item) => item.type === 'SPA').slice(0, 1),
+    ...websiteItems.filter((item) => item.type === 'EXPERIENCE').slice(0, 1),
+  ];
+  const galleryItems = useMemo(() => {
+    const publishedImages = websiteItems.flatMap((item) => [
+      ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
+      ...(item.galleryImages || []).map((url, index) => ({
+        url,
+        caption: `${item.title} ${index + 1}`,
+        category: item.category || item.type,
+      })),
+    ]);
+    const propertyImages = (hotel?.gallery || []).map((url, index) => ({
+      url,
+      caption: `Hotel photo ${index + 1}`,
+      category: 'Hotel',
+    }));
+    const fallbackImages = (state.galleryItems?.length ? state.galleryItems : HOTEL_GALLERY_DEFAULTS).map((item) => ({
+      ...item,
+      category: 'Hotel',
+    }));
+    const uniqueImages = new Set();
+
+    return [...publishedImages, ...propertyImages, ...fallbackImages].filter((item) => {
+      if (!item.url || uniqueImages.has(item.url)) return false;
+      uniqueImages.add(item.url);
+      return true;
+    });
+  }, [websiteItems, hotel?.gallery, state.galleryItems]);
 
   const primaryColor = hotel?.cms?.primaryColor || '#542B32';
   const accentColor = hotel?.cms?.accentColor || '#C4A46A';
 
-  const handleCopyCoupon = (code) => {
-    navigator.clipboard?.writeText(code);
-    setCopiedCode(code);
-    showToast(`Promotional code ${code} copied.`);
-    setTimeout(() => setCopiedCode(''), 2000);
-  };
-
   return (
     <div className="bg-[#FBF9F5] text-[#262522]">
-      {/* CMS Offer Banner */}
-      {hotel?.cms?.featuredOfferBanner && (
+      {heroBanner?.subheading && (
         <div
           className="text-center py-2.5 px-4 text-xs font-medium text-white tracking-wide"
           style={{ backgroundColor: primaryColor }}
         >
-          {hotel.cms.featuredOfferBanner}
+          {heroBanner.subheading}
         </div>
       )}
 
       {/* 1. Full-Bleed Architectural Palace Hero */}
       <section className="relative min-h-[82vh] flex items-end pb-14 lg:pb-20 pt-24 overflow-hidden">
-        <SafeImage
-          src={hotel?.heroImage || IMAGES.jaipurHero}
-          alt={hotel?.name || 'Royal Palace Jaipur'}
-          className="absolute inset-0 w-full h-full object-cover"
-          fallbackTitle={hotel?.name || 'Royal Palace Jaipur'}
-        />
+        <picture className="absolute inset-0 w-full h-full">
+          {heroBanner?.mobileImage && <source media="(max-width: 767px)" srcSet={websiteImageUrl(heroBanner.mobileImage)} />}
+          <SafeImage
+            src={websiteImageUrl(heroBanner?.desktopImage || heroBanner?.coverImage || hotel?.heroImage || IMAGES.jaipurHero)}
+            alt={hotel?.name || ''}
+            className="w-full h-full object-cover"
+            fallbackTitle={hotel?.name || ''}
+          />
+        </picture>
         <div className="absolute inset-0 bg-gradient-to-t from-[#16120F]/92 via-[#16120F]/48 to-[#16120F]/20" />
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full space-y-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-3xl space-y-4">
               <div className="flex flex-wrap items-center gap-3 text-xs tracking-[0.18em] uppercase font-medium text-[#E7CFA0]">
-                <span>{hotel?.city}, {hotel?.state}</span>
-                <span aria-hidden="true">·</span>
-                <span>Five-Star Heritage Sanctuary</span>
-                <span aria-hidden="true">·</span>
-                <span>Est. 1835</span>
+                <span>{[hotel?.city, hotel?.state].filter(Boolean).join(', ')}</span>
               </div>
               <h1 className="font-serif text-4xl sm:text-5xl lg:text-[60px] text-white font-medium leading-[1.08] tracking-tight">
-                {hotel?.cms?.heroHeadline || 'Where Rajputana Royalty Meets Timeless Stillness'}
+                {heroBanner?.heading || heroBanner?.title || hotel?.name}
               </h1>
               <p className="text-base sm:text-lg text-[#EAE3D7]/90 leading-relaxed max-w-2xl">
-                {hotel?.cms?.heroSubheadline || hotel?.description}
+                {heroBanner?.description || hotel?.description}
               </p>
             </div>
 
@@ -87,13 +115,15 @@ export default function HomePage() {
                 <Heart className={`w-4 h-4 ${isWished ? 'fill-[#E7CFA0] text-[#E7CFA0]' : ''}`} />
                 {isWished ? 'Saved' : 'Save Palace'}
               </button>
-              <Link
-                to="/booking"
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold rounded-lg transition-colors text-[#181512] shadow-lg"
-                style={{ backgroundColor: accentColor }}
+              <WebsiteContentLink
+                content={heroBanner}
+                defaultTo="/booking"
+                className="inline-flex rounded-lg transition-colors text-[#181512] shadow-lg"
               >
-                Reserve Your Suite <ArrowRight className="w-4 h-4" />
-              </Link>
+                <span style={{ backgroundColor: accentColor }} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg">
+                  {heroBanner?.ctaLabel || 'Reserve Your Suite'} <ArrowRight className="w-4 h-4" />
+                </span>
+              </WebsiteContentLink>
             </div>
           </div>
 
@@ -107,13 +137,13 @@ export default function HomePage() {
           <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
             <div className="space-y-4">
               <div className="text-xs tracking-[0.18em] uppercase text-[#542B32] font-semibold">
-                The Flagship Residence
+                {homepage?.category || 'The Hotel'}
               </div>
               <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] text-[#1C1917] leading-tight">
-                {hotel?.cms?.aboutHeading || 'A Living Palace Since 1835'}
+                {homepage?.heading || hotel?.name}
               </h2>
               <p className="text-base text-[#44403C] leading-relaxed">
-                {hotel?.cms?.aboutCopy || hotel?.description}
+                {homepage?.description || hotel?.description}
               </p>
               <div className="pt-2 flex flex-wrap items-center gap-5 text-xs text-[#6B655C]">
                 <span className="inline-flex items-center gap-1.5">
@@ -127,33 +157,31 @@ export default function HomePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-5 pt-6 border-t border-[#E6DEC8]">
-              {[
-                { val: '47 Acres', label: 'Mughal Gardens' },
-                { val: '20 Suites', label: 'Private Chambers' },
-                { val: `${hotel?.guestRating || 4.9} / 5`, label: `${hotel?.reviewCount || 428} Reviews` },
-                { val: '24-Hour', label: 'Butler Craft' },
-              ].map((stat) => (
-                <div key={stat.label}>
-                  <div className="font-serif text-2xl text-[#542B32] tabular-nums">{stat.val}</div>
-                  <div className="text-xs text-[#6B655C] mt-0.5">{stat.label}</div>
-                </div>
-              ))}
-            </div>
+            {homepage?.contentBlocks?.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-5 pt-6 border-t border-[#E6DEC8]">
+                {homepage.contentBlocks.slice(0, 4).map((block, index) => (
+                  <div key={`${block.heading}-${index}`}>
+                    {block.image && <SafeImage src={websiteImageUrl(block.image)} alt="" className="w-full aspect-[4/3] object-cover rounded mb-2" />}
+                    <div className="font-serif text-lg text-[#542B32]">{block.heading}</div>
+                    <div className="text-xs text-[#6B655C] mt-0.5">{block.body}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-4">
             <div className="aspect-[3/4] lg:h-full rounded-xl overflow-hidden border border-[#E6DEC8]">
               <SafeImage
-                src={IMAGES.suiteInterior}
-                alt="Palace Suite Interior"
+                src={websiteImageUrl(hotel?.images?.[0] || IMAGES.suiteInterior)}
+                alt={hotel?.name || ''}
                 className="w-full h-full object-cover"
               />
             </div>
             <div className="aspect-[3/4] lg:h-full rounded-xl overflow-hidden border border-[#E6DEC8]">
               <SafeImage
-                src={IMAGES.fineDining}
-                alt="Suvarna Mahal Dining"
+                src={websiteImageUrl(hotel?.images?.[1] || IMAGES.fineDining)}
+                alt={hotel?.name || ''}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -227,91 +255,72 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Gastronomy, Ayurveda & Bespoke Experiences */}
+      {/* 4. Hotel Experiences */}
       <section className="bg-[#173F35] text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
               <div className="text-xs tracking-[0.18em] uppercase text-[#E7CFA0] font-semibold">
-                Within the Palace Walls
+                {homepage?.subtitle || 'At this hotel'}
               </div>
               <h2 className="font-serif text-3xl sm:text-4xl">
-                Gastronomy, Ayurveda &amp; Royal Traditions
+                {homepage?.title || 'Dining, Wellness & Experiences'}
               </h2>
               <p className="text-sm text-white/80 leading-relaxed">
-                From heirloom Rajputana banquets at Suvarna Mahal to restorative Dosha rituals at Kaya Kalp Royal Spa and private historian walks through Jaipur’s Pink City.
+                {homepage?.shortDescription || `Discover dining, wellness and activities offered by ${hotel?.name || 'this hotel'}.`}
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
               <ShieldCheck className="w-4 h-4" />
-              <span>All reservations bookable directly with your suite</span>
+              <span>{homepage?.category || 'Guest experiences'}</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="bg-[#1D4B3F] border border-white/12 rounded-xl overflow-hidden flex flex-col">
-              <div className="aspect-[4/3] overflow-hidden">
-                <SafeImage src={IMAGES.fineDining} alt="Suvarna Mahal" className="w-full h-full object-cover" />
-              </div>
-              <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
-                    <Utensils className="w-3.5 h-3.5" />
-                    <span>Suvarna Mahal &amp; Verandah</span>
-                  </div>
-                  <h3 className="font-serif text-2xl">Candlelit Darbar Dining</h3>
-                  <p className="text-sm text-white/80 leading-relaxed">
-                    Heirloom Rajasthani tasting menus, frontier grills, and afternoon Darjeeling tea beneath carved sandstone arches.
-                  </p>
-                </div>
-                <Link to="/dining" className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
-                  Explore Menus &amp; Venues →
+          {contentError && <p role="alert" className="text-sm text-white/80">{contentError}</p>}
+          {contentLoading ? (
+            <p className="text-sm text-white/80">Loading hotel content…</p>
+          ) : !featuredContent.length ? (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              {[
+                { title: 'Dining', image: IMAGES.fineDining, destination: '/dining' },
+                { title: 'Wellness', image: IMAGES.spaSanctuary, destination: '/spa' },
+                { title: 'Experiences', image: IMAGES.jaipurHero, destination: '/experiences' },
+              ].map((card) => (
+                <Link
+                  key={card.title}
+                  to={card.destination}
+                  className="relative aspect-[4/3] rounded-xl overflow-hidden border border-white/12 group"
+                >
+                  <SafeImage src={card.image} alt={card.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#16120F]/75 to-transparent" />
+                  <h3 className="absolute bottom-5 left-5 font-serif text-2xl">{card.title}</h3>
                 </Link>
-              </div>
+              ))}
             </div>
-
-            <div className="bg-[#1D4B3F] border border-white/12 rounded-xl overflow-hidden flex flex-col">
-              <div className="aspect-[4/3] overflow-hidden">
-                <SafeImage src={IMAGES.spaSanctuary} alt="Kaya Kalp Royal Spa" className="w-full h-full object-cover" />
-              </div>
-              <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
-                    <Flower2 className="w-3.5 h-3.5" />
-                    <span>Kaya Kalp Royal Spa</span>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+              {featuredContent.map((item) => (
+                <article key={item._id} className="bg-[#1D4B3F] border border-white/12 rounded-xl overflow-hidden flex flex-col">
+                  <div className="aspect-[4/3] overflow-hidden">
+                    <SafeImage src={websiteImageUrl(item.coverImage || IMAGES.jaipurHero)} alt={item.title} className="w-full h-full object-cover" />
                   </div>
-                  <h3 className="font-serif text-2xl">Ayurvedic Wellness Sanctuary</h3>
-                  <p className="text-sm text-white/80 leading-relaxed">
-                    Two-therapist Abhyanga oil rituals, bespoke Dosha consultations, and heated courtyard plunge pavilions.
-                  </p>
-                </div>
-                <Link to="/experiences" className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
-                  Discover Spa Rituals →
-                </Link>
-              </div>
-            </div>
-
-            <div className="bg-[#1D4B3F] border border-white/12 rounded-xl overflow-hidden flex flex-col">
-              <div className="aspect-[4/3] overflow-hidden">
-                <SafeImage src={IMAGES.jaipurHero} alt="Jaipur Heritage Walks" className="w-full h-full object-cover" />
-              </div>
-              <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Concierge Curations</span>
+                  <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
+                        {item.type === 'DINING' ? <Utensils className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        <span>{item.subtitle || item.category || item.type}</span>
+                      </div>
+                      <h3 className="font-serif text-2xl">{item.title}</h3>
+                      <p className="text-sm text-white/80 leading-relaxed">{item.shortDescription || item.description}</p>
+                    </div>
+                    <WebsiteContentLink content={item} defaultTo={item.type === 'DINING' ? '/dining' : '/experiences'} className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
+                      {item.ctaLabel || 'Explore more →'}
+                    </WebsiteContentLink>
                   </div>
-                  <h3 className="font-serif text-2xl">Amber Fort &amp; Pink City Trails</h3>
-                  <p className="text-sm text-white/80 leading-relaxed">
-                    Vintage Rolls-Royce arrivals, private historian walks, and twilight excursions across Jaipur’s royal monuments.
-                  </p>
-                </div>
-                <Link to="/destinations" className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
-                  View Jaipur Guide →
-                </Link>
-              </div>
+                </article>
+              ))}
             </div>
-          </div>
+          )}
         </div>
       </section>
 
@@ -320,57 +329,67 @@ export default function HomePage() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
             <div className="text-xs tracking-[0.18em] uppercase text-[#542B32] font-semibold mb-2">
-              Direct Privileges
+              Offers &amp; Promotions
             </div>
             <h2 className="font-serif text-3xl sm:text-4xl text-[#1C1917]">
-              Seasonal Offers &amp; Invitations
+              {homepage?.subtitle || 'Current Offers'}
             </h2>
           </div>
           <Link to="/offers" className="text-sm font-medium text-[#542B32] hover:underline">
-            View All Privileges
+            View All Offers
           </Link>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {activeCoupons.map((cpn) => (
+          {contentError && <p role="alert" className="text-sm text-red-700">{contentError}</p>}
+          {offers.map((offer) => (
             <div
-              key={cpn.id}
+              key={offer._id}
               className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-5"
             >
               <div className="space-y-2">
-                <div className="text-xs font-medium text-[#542B32]">
-                  {cpn.discountType === 'Percentage'
-                    ? `${cpn.discountValue}% Privilege`
-                    : `${formatINR(cpn.discountValue)} Instant Credit`}
-                  {' · '}Min stay {formatINR(cpn.minBookingAmount)}
-                </div>
-                <h3 className="font-serif text-2xl text-[#1C1917]">{cpn.title}</h3>
-                <p className="text-xs text-[#57534E]">
-                  Valid until {cpn.expiryDate}. Apply directly during reservation checkout.
-                </p>
+                <div className="text-xs font-medium text-[#542B32]">{offer.category || 'Hotel Offer'}</div>
+                <h3 className="font-serif text-2xl text-[#1C1917]">{offer.title}</h3>
+                <p className="text-xs text-[#57534E]">{offer.shortDescription || offer.description}</p>
               </div>
               <div className="pt-4 border-t border-[#EFECE4] flex items-center justify-between gap-3">
-                <code className="px-3 py-1.5 bg-[#FAF8F4] border border-[#E6DEC8] rounded font-mono text-xs font-semibold text-[#542B32]">
-                  {cpn.code}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => handleCopyCoupon(cpn.code)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#542B32] hover:underline cursor-pointer"
-                >
-                  {copiedCode === cpn.code ? (
-                    <>
-                      <Check className="w-3.5 h-3.5" /> Copied
-                    </>
-                  ) : (
-                    'Copy Code'
-                  )}
-                </button>
+                <span className="text-xs text-[#78716C]">{offer.validUntil ? `Valid through ${new Date(offer.validUntil).toLocaleDateString()}` : ''}</span>
+                <WebsiteContentLink content={offer} defaultTo="/booking" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#542B32] hover:underline">
+                  {offer.ctaLabel || 'View Offer'}
+                </WebsiteContentLink>
               </div>
             </div>
           ))}
+          {!contentLoading && !offers.length && <p className="text-sm text-[#57534E]">No published promotions are available right now.</p>}
         </div>
       </section>
+
+      {secondaryBanners.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 grid grid-cols-1 md:grid-cols-2 gap-6">
+          {secondaryBanners.map((banner) => (
+            <article key={banner._id} className="relative min-h-64 rounded-xl overflow-hidden border border-[#E6DEC8] flex items-end">
+              <picture className="absolute inset-0">
+                {banner.mobileImage && <source media="(max-width: 767px)" srcSet={websiteImageUrl(banner.mobileImage)} />}
+                <SafeImage
+                  src={websiteImageUrl(banner.desktopImage || banner.coverImage)}
+                  alt={banner.heading || banner.title}
+                  className="w-full h-full object-cover"
+                />
+              </picture>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#16120F]/85 to-transparent" />
+              <div className="relative p-6 text-white space-y-2">
+                <h2 className="font-serif text-2xl">{banner.heading || banner.title}</h2>
+                {banner.subheading && <p className="text-sm text-white/85">{banner.subheading}</p>}
+                {banner.ctaLabel && (
+                  <WebsiteContentLink content={banner} defaultTo="/" className="inline-block text-xs font-semibold text-[#E7CFA0] hover:underline">
+                    {banner.ctaLabel}
+                  </WebsiteContentLink>
+                )}
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
 
       {/* 6. Guest Reflections & Visual Chronicles */}
       <section className="bg-[#F3EFE7]/75 border-t border-[#E6DEC8] py-20">
@@ -407,20 +426,20 @@ export default function HomePage() {
 
           <div>
             <div className="flex items-end justify-between mb-6">
-              <h2 className="font-serif text-2xl sm:text-3xl text-[#1C1917]">Palace Chronicles</h2>
+              <h2 className="font-serif text-2xl sm:text-3xl text-[#1C1917]">Hotel Gallery</h2>
               <Link to="/gallery" className="text-sm font-medium text-[#542B32] hover:underline">
                 Open Full Gallery
               </Link>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              {(state.galleryItems || []).slice(0, 6).map((item, idx) => (
+              {galleryItems.slice(0, 6).map((item, idx) => (
                 <Link
-                  key={idx}
+                  key={`${item.url}-${idx}`}
                   to="/gallery"
                   className="aspect-square rounded-xl overflow-hidden border border-[#E6DEC8] group"
                 >
                   <SafeImage
-                    src={item.url}
+                    src={websiteImageUrl(item.url)}
                     alt={item.caption}
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />

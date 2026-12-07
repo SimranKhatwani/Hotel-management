@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 
@@ -8,8 +8,47 @@ export default function CustomerLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
 
-  const hotel = state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
+  const requestedPropertyId = new URLSearchParams(location.search).get('propertyId');
+  const [preferredPropertyId, setPreferredPropertyId] = useState(() => {
+    try {
+      return window.sessionStorage.getItem('aurelia_public_property_id') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    if (requestedPropertyId) {
+      setPreferredPropertyId(requestedPropertyId);
+      try {
+        window.sessionStorage.setItem('aurelia_public_property_id', requestedPropertyId);
+      } catch {
+        // The current URL still selects the property when storage is unavailable.
+      }
+    }
+  }, [requestedPropertyId]);
+
+  const pathSegments = location.pathname.split('/').filter(Boolean);
+  const hotelFromPath = state.hotels.find((candidate) => pathSegments.includes(candidate.slug));
+  const hotelFromPathId = hotelFromPath?.id;
+  useEffect(() => {
+    if (!hotelFromPathId) return;
+    setPreferredPropertyId(hotelFromPathId);
+    try {
+      window.sessionStorage.setItem('aurelia_public_property_id', hotelFromPathId);
+    } catch {
+      // The matching route still identifies the property.
+    }
+  }, [hotelFromPathId]);
+
+  const hotel =
+    hotelFromPath ||
+    state.hotels.find((candidate) => candidate.id === requestedPropertyId) ||
+    state.hotels.find((candidate) => candidate.id === preferredPropertyId) ||
+    state.hotels.find((candidate) => candidate.status === 'Active') ||
+    state.hotels[0];
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
 
   const handleNewsletter = (e) => {
@@ -28,7 +67,7 @@ export default function CustomerLayout() {
             to="/"
             className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#542B32] whitespace-nowrap shrink-0"
           >
-            {hotel?.name || 'Royal Palace Jaipur'}
+            {hotel?.name || 'Hotel Website'}
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#262522]/80">
@@ -143,7 +182,7 @@ export default function CustomerLayout() {
       </header>
 
       <main className="flex-1">
-        <Outlet />
+        <Outlet context={{ hotel }} />
       </main>
 
       {/* Luxury Single-Property Footer */}
@@ -152,10 +191,10 @@ export default function CustomerLayout() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
             <div className="lg:col-span-4 space-y-4">
               <div className="font-serif text-2xl text-white tracking-tight">
-                {hotel?.name || 'Royal Palace Jaipur'}
+                {hotel?.name || 'Hotel Website'}
               </div>
               <p className="text-sm text-[#EAE3D7]/75 leading-relaxed max-w-sm">
-                {hotel?.address}. A 19th-century sandstone sanctuary amidst 47 acres of private Mughal gardens.
+                  {hotel?.description || hotel?.address}
               </p>
               <form onSubmit={handleNewsletter} className="pt-2 flex gap-2 max-w-sm">
                 <input
@@ -194,9 +233,9 @@ export default function CustomerLayout() {
             <div className="lg:col-span-2 space-y-3">
               <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">The Palace</div>
               <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
-                <li><Link to="/destinations" className="hover:text-white">Jaipur Heritage</Link></li>
+                <li><Link to="/destinations" className="hover:text-white">Local Experiences</Link></li>
                 <li><Link to="/dining" className="hover:text-white">Fine Dining</Link></li>
-                <li><Link to="/experiences" className="hover:text-white">Kaya Kalp Spa</Link></li>
+                <li><Link to="/spa" className="hover:text-white">Spa &amp; Wellness</Link></li>
                 <li><Link to="/offers" className="hover:text-white">Special Offers</Link></li>
                 <li><Link to="/gallery" className="hover:text-white">Gallery</Link></li>
               </ul>
@@ -205,7 +244,7 @@ export default function CustomerLayout() {
             <div className="lg:col-span-2 space-y-3">
               <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Guest Care</div>
               <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
-                <li><Link to="/about" className="hover:text-white">Palace Story</Link></li>
+                <li><Link to="/about" className="hover:text-white">About the Hotel</Link></li>
                 <li><Link to="/contact" className="hover:text-white">Contact Concierge</Link></li>
                 <li><Link to="/faq" className="hover:text-white">FAQ</Link></li>
                 <li><Link to="/cancellation-policy" className="hover:text-white">Cancellation Policy</Link></li>
@@ -226,7 +265,7 @@ export default function CustomerLayout() {
           </div>
 
           <div className="mt-12 pt-6 border-t border-[#2E2924] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#EAE3D7]/60">
-            <span>© 2026 {hotel?.name || 'Royal Palace Jaipur'} · Powered by Aurelia Hospitality Cloud</span>
+            <span>© 2026 {hotel?.name || 'Hotel Website'} · Powered by Aurelia Hospitality Cloud</span>
             <div className="flex items-center gap-5">
               <Link to="/privacy-policy" className="hover:text-white">Privacy Policy</Link>
               <Link to="/terms" className="hover:text-white">Terms &amp; Conditions</Link>

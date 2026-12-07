@@ -33,6 +33,7 @@ import staffRoutes from './staff.routes.js';
 import subscriptionRoutes from './subscription.routes.js';
 import tenantRoutes from './tenant.routes.js';
 import userRoutes from './user.routes.js';
+import websiteContentRoutes from './websiteContent.routes.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -102,6 +103,7 @@ router.use('/branches', branchRoutes);
 router.use('/plans', planRoutes);
 router.use('/subscriptions', subscriptionRoutes);
 router.use('/hotel-profile', hotelProfileRoutes);
+router.use('/website-content', websiteContentRoutes);
 router.use('/room-categories', roomCategoryRoutes);
 router.use('/rooms', roomRoutes);
 router.use('/rates', rateRoutes);
