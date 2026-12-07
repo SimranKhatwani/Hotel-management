@@ -214,13 +214,8 @@ export default function CustomerLayout() {
             </div>
 
             <div className="lg:col-span-2 space-y-3">
-              <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Operations</div>
+              <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Accounts</div>
               <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
-                <li>
-                  <Link to="/admin/login" className="hover:text-white font-medium text-[#C4A46A]">
-                    Hotel Admin Login
-                  </Link>
-                </li>
                 <li>
                   <Link to="/account" className="hover:text-white">
                     Guest Account Portal
