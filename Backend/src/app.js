@@ -54,6 +54,7 @@ export function createApp({
         'x-branch-id',
         'x-property-id',
         'x-request-id',
+        'x-client-platform',
       ],
     })
   );

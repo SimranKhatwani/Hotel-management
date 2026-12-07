@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Aurelia Hotels",
+    "slug": "aurelia-hotels-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#542B32"
+    },
+    "android": {
+      "package": "com.aurelia.hotelmanagement"
+    },
+    "ios": {
+      "bundleIdentifier": "com.aurelia.hotelmanagement"
+    },
+    "plugins": ["expo-secure-store"],
+    "extra": {
+      "apiBaseUrl": ""
+    }
+  }
+}

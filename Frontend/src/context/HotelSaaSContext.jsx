@@ -415,7 +415,7 @@ export function HotelSaaSProvider({ children }) {
       const mappedHk = (hkRes?.tasks || []).map((t) =>
         mapHousekeepingTask(t, staffMap, activeBranchId)
       );
-      const mappedMaint = (maintRes?.requests || []).map((m) =>
+      const mappedMaint = (maintRes?.maintenanceRequests || maintRes?.requests || []).map((m) =>
         mapMaintenanceRequest(m, activeBranchId)
       );
       const mappedServices = (servicesRes?.services || []).map((s) =>

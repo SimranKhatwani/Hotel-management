@@ -1,0 +1,47 @@
+import { apiRequest } from './apiClient';
+
+export const authApi = {
+  login: (email, password) => apiRequest({ method: 'POST', url: '/auth/login', data: { email, password } }),
+  register: (data) => apiRequest({ method: 'POST', url: '/auth/register', data }),
+  forgotPassword: (email) => apiRequest({ method: 'POST', url: '/auth/forgot-password', data: { email } }),
+  resetPassword: (token, password) => apiRequest({ method: 'POST', url: '/auth/reset-password', data: { token, password } }),
+  verifyEmail: (token) => apiRequest({ method: 'POST', url: '/auth/verify-email', data: { token } }),
+  me: () => apiRequest({ method: 'GET', url: '/auth/me' }),
+  logout: (refreshToken) => apiRequest({ method: 'POST', url: '/auth/logout', data: { refreshToken } }),
+};
+
+export const hotelApi = {
+  hotels: (params = {}) => apiRequest({ method: 'GET', url: '/public/hotels', params }),
+  hotel: (slug) => apiRequest({ method: 'GET', url: `/public/hotels/${encodeURIComponent(slug)}` }),
+  categories: (propertyId) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/room-categories` }),
+  availability: (propertyId, params) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/availability`, params }),
+  services: (propertyId) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/services` }),
+  createBooking: (data) => apiRequest({ method: 'POST', url: '/customer/bookings', data }),
+  myBookings: (params = {}) => apiRequest({ method: 'GET', url: '/customer/bookings', params }),
+  booking: (id) => apiRequest({ method: 'GET', url: `/customer/bookings/${id}` }),
+  cancelBooking: (id, reason) => apiRequest({ method: 'POST', url: `/customer/bookings/${id}/cancel`, data: { reason } }),
+  invoice: (id) => apiRequest({ method: 'GET', url: `/customer/bookings/${id}/invoice` }),
+  payments: (id) => apiRequest({ method: 'GET', url: `/customer/bookings/${id}/payments` }),
+  profile: () => apiRequest({ method: 'GET', url: '/users/profile' }),
+  updateProfile: (data) => apiRequest({ method: 'PUT', url: '/users/profile', data }),
+  payAtHotel: (bookingId, amount) => apiRequest({ method: 'POST', url: '/payments', data: { bookingId, amount, method: 'PAY_AT_HOTEL' } }),
+};
+
+export const staffApi = {
+  dashboard: () => apiRequest({ method: 'GET', url: '/reports/dashboard' }),
+  bookings: (params = {}) => apiRequest({ method: 'GET', url: '/bookings', params }),
+  arrivals: () => apiRequest({ method: 'GET', url: '/frontdesk/arrivals' }),
+  departures: () => apiRequest({ method: 'GET', url: '/frontdesk/departures' }),
+  checkIn: (id, data = {}) => apiRequest({ method: 'POST', url: `/frontdesk/${id}/check-in`, data }),
+  checkOut: (id) => apiRequest({ method: 'POST', url: `/frontdesk/${id}/check-out` }),
+  rooms: () => apiRequest({ method: 'GET', url: '/rooms' }),
+  guests: () => apiRequest({ method: 'GET', url: '/guests' }),
+  housekeeping: () => apiRequest({ method: 'GET', url: '/housekeeping/tasks' }),
+  maintenance: () => apiRequest({ method: 'GET', url: '/maintenance' }),
+  serviceOrders: () => apiRequest({ method: 'GET', url: '/service-orders' }),
+  payments: () => apiRequest({ method: 'GET', url: '/payments' }),
+  folios: () => apiRequest({ method: 'GET', url: '/folios' }),
+  notifications: () => apiRequest({ method: 'GET', url: '/notifications' }),
+  updateHousekeepingStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/housekeeping/tasks/${id}/status`, data: { status } }),
+  updateMaintenanceStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/maintenance/${id}/status`, data: { status } }),
+};

@@ -81,10 +81,15 @@ async function getTenantMembershipsSummary(userId) {
         .populate({ path: 'propertyId', select: 'name code city status' })
         .lean();
 
+      const permissions = membership.roleId?._id
+        ? Array.from(await getPermissionCodesForRole(membership.roleId._id))
+        : [];
+
       return {
         membershipId: membership._id,
         tenant: membership.tenantId,
         role: membership.roleId,
+        permissions,
         assignedBranches: assignments
           .filter((a) => a.propertyId?.status === ENTITY_STATUS.ACTIVE)
           .map((a) => ({
