@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { staffApi, hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { colors } from '../theme';
 import { Button, Card, Field, LinkButton, Notice, Page, Title } from '../components/ui';
 
@@ -171,8 +172,12 @@ export function AdminProfileScreen() {
   const [busy, setBusy] = useState(false);
 
   async function save() {
+    if (!isValidMobileNumber(sanitizeMobileNumber(form.phone), true)) {
+      setError('Enter a mobile number with exactly 10 digits, or leave it blank.');
+      return;
+    }
     setBusy(true); setError(''); setMessage('');
-    try { await hotelApi.updateProfile(form); setMessage('Profile updated.'); }
+    try { await hotelApi.updateProfile({ ...form, phone: sanitizeMobileNumber(form.phone) || null }); setMessage('Profile updated.'); }
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }

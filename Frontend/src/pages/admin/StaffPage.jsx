@@ -4,6 +4,8 @@ import { Plus, Pencil } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import PasswordInput from '../../components/common/PasswordInput';
+import { sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 const DEPARTMENTS = ['Reception', 'Housekeeping', 'Accounts', 'Restaurant', 'Maintenance', 'Management'];
 
@@ -124,7 +126,7 @@ export default function StaffPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setForm({ ...s });
+                        setForm({ ...s, phone: sanitizeMobileNumber(s.phone) });
                         setModalOpen(true);
                       }}
                       className="p-1.5 text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
@@ -159,7 +161,7 @@ export default function StaffPage() {
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Phone</label>
-              <input type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
+              <input type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} title="Enter exactly 10 digits" value={form.phone} onChange={(e) => setForm({ ...form, phone: sanitizeMobileNumber(e.target.value) })} className="w-full px-3 py-2 text-sm border rounded-lg" />
             </div>
             <div>
               <label className="block text-xs font-medium mb-1">Department</label>
@@ -193,8 +195,7 @@ export default function StaffPage() {
             {!form.id && (
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium mb-1">Initial Password (min 8 chars)</label>
-                <input
-                  type="password"
+                <PasswordInput
                   minLength={8}
                   value={form.password || ''}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}

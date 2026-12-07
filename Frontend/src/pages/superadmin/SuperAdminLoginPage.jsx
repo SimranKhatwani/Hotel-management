@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Shield, KeyRound } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
+import PasswordInput from '../../components/common/PasswordInput';
 
 export default function SuperAdminLoginPage() {
   const { loginSuperAdmin } = useHotelSaaS();
@@ -43,8 +44,7 @@ export default function SuperAdminLoginPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-stone-300 mb-1">Password</label>
-            <input
-              type="password"
+            <PasswordInput
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}

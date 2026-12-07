@@ -11,7 +11,7 @@ const router = Router();
 
 const createGuestValidation = [
   body('name').trim().notEmpty().withMessage('Guest name is required').isLength({ min: 2, max: 120 }),
-  body('phone').trim().notEmpty().withMessage('Guest phone is required'),
+  body('phone').trim().notEmpty().withMessage('Guest phone is required').matches(/^\d{10}$/).withMessage('Guest phone must contain exactly 10 digits'),
   body('email').optional({ nullable: true, checkFalsy: true }).isEmail().normalizeEmail(),
   body('idType').optional().isIn(Object.values(GUEST_ID_TYPES)),
   body('isVIP').optional().isBoolean(),
@@ -19,7 +19,7 @@ const createGuestValidation = [
 
 const updateGuestValidation = [
   body('name').optional().trim().isLength({ min: 2, max: 120 }),
-  body('phone').optional().trim().notEmpty(),
+  body('phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Guest phone must contain exactly 10 digits'),
   body('email').optional({ nullable: true, checkFalsy: true }).isEmail().normalizeEmail(),
   body('idType').optional().isIn(Object.values(GUEST_ID_TYPES)),
   body('isVIP').optional().isBoolean(),

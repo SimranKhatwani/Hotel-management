@@ -10,6 +10,8 @@ import {
 } from '../services/superAdminApi';
 import { extractApiErrorMessage } from '../services/apiClient';
 import { Modal } from '../../../components/common/Modal';
+import PasswordInput from '../../../components/common/PasswordInput';
+import { sanitizeMobileNumber } from '../../../utils/mobileNumber';
 import {
   PageErrorState,
   PageLoadingState,
@@ -391,8 +393,7 @@ export default function TenantsPage() {
               <label className="block text-xs font-medium text-[#44403C] mb-1">
                 Owner Initial Password * (min 8 chars)
               </label>
-              <input
-                type="password"
+              <PasswordInput
                 required
                 minLength={8}
                 placeholder="Minimum 8 characters"
@@ -409,10 +410,14 @@ export default function TenantsPage() {
                 Owner Phone
               </label>
               <input
-                type="text"
-                placeholder="+91 98..."
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                title="Enter exactly 10 digits"
+                placeholder="10-digit mobile number"
                 value={createForm.ownerPhone}
-                onChange={(e) => setCreateForm({ ...createForm, ownerPhone: e.target.value })}
+                onChange={(e) => setCreateForm({ ...createForm, ownerPhone: sanitizeMobileNumber(e.target.value) })}
                 className="w-full px-3 py-2 text-sm border border-[#DED8CE] rounded-lg"
               />
             </div>

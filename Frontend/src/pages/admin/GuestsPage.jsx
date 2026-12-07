@@ -5,6 +5,7 @@ import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { Modal } from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { formatINR } from '../../utils/hotelLogic';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 export default function GuestsPage() {
   const { tenant } = useOutletContext();
@@ -71,12 +72,13 @@ export default function GuestsPage() {
   };
 
   const openEdit = (g) => {
-    setForm({ ...g });
+    setForm({ ...g, phone: sanitizeMobileNumber(g.phone) });
     setModalOpen(true);
   };
 
   const handleSave = (e) => {
     e.preventDefault();
+    if (!isValidMobileNumber(form.phone)) return;
     saveGuest(tenant.id, form);
     setModalOpen(false);
   };
@@ -193,7 +195,7 @@ export default function GuestsPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Phone *</label>
-              <input type="tel" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+              <input type="tel" required inputMode="numeric" pattern="[0-9]{10}" maxLength={10} title="Enter exactly 10 digits" value={form.phone} onChange={(e) => setForm({ ...form, phone: sanitizeMobileNumber(e.target.value) })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">City</label>

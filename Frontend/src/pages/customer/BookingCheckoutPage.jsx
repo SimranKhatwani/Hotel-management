@@ -23,6 +23,7 @@ import {
 import { usePublicAvailability } from '../../services/usePublicAvailability';
 import { customerApi } from '../../services/hotelBackendApi';
 import { extractErrorMessage } from '../../services/apiClients';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 export default function BookingCheckoutPage() {
   const [searchParams] = useSearchParams();
@@ -57,7 +58,7 @@ export default function BookingCheckoutPage() {
   // Guest Details
   const [guestName, setGuestName] = useState(auth.customerUser?.name || '');
   const [guestEmail, setGuestEmail] = useState(auth.customerUser?.email || '');
-  const [guestPhone, setGuestPhone] = useState(auth.customerUser?.phone || '');
+  const [guestPhone, setGuestPhone] = useState(sanitizeMobileNumber(auth.customerUser?.phone));
   const [guestCity, setGuestCity] = useState(auth.customerUser?.city || 'Mumbai');
   const [idType, setIdType] = useState('Passport');
   const [idNumber, setIdNumber] = useState('');
@@ -92,7 +93,7 @@ export default function BookingCheckoutPage() {
     if (auth.customerUser) {
       if (!guestName) setGuestName(auth.customerUser.name || '');
       if (!guestEmail) setGuestEmail(auth.customerUser.email || '');
-      if (!guestPhone) setGuestPhone(auth.customerUser.phone || '');
+      if (!guestPhone) setGuestPhone(sanitizeMobileNumber(auth.customerUser.phone));
     }
   }, [auth.customerUser]);
 
@@ -194,6 +195,10 @@ export default function BookingCheckoutPage() {
   const validateStep2 = () => {
     if (!guestName.trim() || !guestEmail.trim() || !guestPhone.trim()) {
       showToast('Please enter guest full name, email, and phone number.', 'error');
+      return false;
+    }
+    if (!isValidMobileNumber(guestPhone)) {
+      showToast('Enter a mobile number with exactly 10 digits.', 'error');
       return false;
     }
     return true;
@@ -514,9 +519,13 @@ export default function BookingCheckoutPage() {
                     <input
                       type="tel"
                       required
+                      inputMode="numeric"
+                      pattern="[0-9]{10}"
+                      maxLength={10}
+                      title="Enter exactly 10 digits"
                       value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="+91 98201 45210"
+                      onChange={(e) => setGuestPhone(sanitizeMobileNumber(e.target.value))}
+                      placeholder="10-digit mobile number"
                       className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
                     />
                   </div>

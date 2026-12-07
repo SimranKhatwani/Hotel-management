@@ -10,7 +10,7 @@ const router = Router();
 
 const updateProfileValidation = [
   body('name').optional().trim().isLength({ min: 2, max: 100 }),
-  body('phone').optional({ nullable: true }).trim(),
+  body('phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Phone number must contain exactly 10 digits'),
 ];
 
 const updateStatusValidation = [

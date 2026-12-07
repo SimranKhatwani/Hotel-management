@@ -13,7 +13,7 @@ const profileValidation = [
   body('hotelName').optional().trim().isLength({ min: 2, max: 150 }),
   body('slug').optional().trim().matches(/^[a-z0-9-]+$/).withMessage('slug must contain lowercase letters, numbers, and hyphens only'),
   body('email').optional({ nullable: true, checkFalsy: true }).isEmail().normalizeEmail(),
-  body('phone').optional({ nullable: true, checkFalsy: true }).trim(),
+  body('phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Phone number must contain exactly 10 digits'),
   body('GSTIN').optional({ nullable: true, checkFalsy: true }).trim().isLength({ min: 15, max: 15 }),
   body('amenities').optional().isArray(),
   body('policies').optional().isArray(),

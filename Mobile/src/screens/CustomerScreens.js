@@ -3,6 +3,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native
 import { useAuth } from '../context/AuthContext';
 import { hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { colors } from '../theme';
 import { Button, Card, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
 
@@ -135,6 +136,8 @@ export function HotelDetailScreen({ route }) {
 
   async function createBooking() {
     if (!selectedCategory) return setError('Select an available room category first.');
+    const guestPhone = sanitizeMobileNumber(guest.phone || session?.user?.phone);
+    if (!isValidMobileNumber(guestPhone)) return setError('Enter a guest mobile number with exactly 10 digits.');
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await hotelApi.createBooking({
@@ -145,7 +148,7 @@ export function HotelDetailScreen({ route }) {
         children: Number(dates.children),
         rooms: [{ categoryId: selectedCategory.category?._id || selectedCategory._id || selectedCategory.categoryId, quantity: 1, mealPlan: 'ROOM_ONLY' }],
         couponCode: couponCode.trim() || undefined,
-        guest: { name: guest.name || session?.user?.name, email: guest.email || session?.user?.email, phone: guest.phone || session?.user?.phone },
+        guest: { name: guest.name || session?.user?.name, email: guest.email || session?.user?.email, phone: guestPhone },
         source: 'MOBILE_APP',
       });
       setConfirmed(result);
@@ -207,7 +210,7 @@ export function HotelDetailScreen({ route }) {
     {!!availability && !!selectedCategory && !confirmed && <>
       <Title eyebrow="Guest details">Who is checking in?</Title>
       <Field label="Guest name" value={guest.name} onChangeText={(value) => setGuest({ ...guest, name: value })} placeholder={session?.user?.name || 'Full name'} />
-      <Field label="Mobile number" value={guest.phone} onChangeText={(value) => setGuest({ ...guest, phone: value })} placeholder={session?.user?.phone || 'Phone number'} keyboardType="phone-pad" />
+      <Field label="Mobile number" value={guest.phone} onChangeText={(value) => setGuest({ ...guest, phone: value })} placeholder="10-digit number" keyboardType="phone-pad" />
       <Field label="Email" value={guest.email} onChangeText={(value) => setGuest({ ...guest, email: value })} placeholder={session?.user?.email || 'Email'} keyboardType="email-address" autoCapitalize="none" />
       <Field label="Coupon code" value={couponCode} onChangeText={setCouponCode} placeholder="Optional" autoCapitalize="characters" />
       <Notice>Room-only meal plan selected. Add-on services are not part of this booking API workflow yet.</Notice>
@@ -354,8 +357,12 @@ export function ProfileScreen() {
   }, []);
 
   async function save() {
+    if (!isValidMobileNumber(sanitizeMobileNumber(profile.phone), true)) {
+      setError('Enter a mobile number with exactly 10 digits, or leave it blank.');
+      return;
+    }
     setBusy(true); setError(''); setMessage('');
-    try { await hotelApi.updateProfile(profile); setMessage('Profile updated.'); }
+    try { await hotelApi.updateProfile({ ...profile, phone: sanitizeMobileNumber(profile.phone) || null }); setMessage('Profile updated.'); }
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }

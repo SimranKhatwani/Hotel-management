@@ -20,6 +20,7 @@ import {
   getAvailableRoomsForCategory,
   getEffectiveNightlyRate,
 } from '../../utils/hotelLogic';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 const BOOKING_STATUSES = [
   'Pending',
@@ -183,7 +184,7 @@ export default function ReservationsPage() {
       id: booking.id,
       guestName: booking.guestName,
       guestEmail: booking.guestEmail,
-      guestPhone: booking.guestPhone,
+      guestPhone: sanitizeMobileNumber(booking.guestPhone),
       categoryId: booking.categoryId,
       originalCategoryId: booking.categoryId,
       assignedRoomIds: booking.assignedRoomIds || [],
@@ -204,6 +205,10 @@ export default function ReservationsPage() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editForm) return;
+    if (!isValidMobileNumber(editForm.guestPhone)) {
+      showToast('Enter a guest mobile number with exactly 10 digits.', 'error');
+      return;
+    }
     if (editForm.checkOut <= editForm.checkIn) {
       showToast('Check-out date must be after check-in date.', 'error');
       return;
@@ -235,6 +240,10 @@ export default function ReservationsPage() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!isValidMobileNumber(newForm.guestPhone)) {
+      showToast('Enter a guest mobile number with exactly 10 digits.', 'error');
+      return;
+    }
     const res = await createBooking({
       tenantId: tenant.id,
       categoryId: newForm.categoryId,
@@ -528,8 +537,12 @@ export default function ReservationsPage() {
               <input
                 type="tel"
                 required
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                title="Enter exactly 10 digits"
                 value={newForm.guestPhone}
-                onChange={(e) => setNewForm({ ...newForm, guestPhone: e.target.value })}
+                onChange={(e) => setNewForm({ ...newForm, guestPhone: sanitizeMobileNumber(e.target.value) })}
                 className="w-full px-3 py-2 text-sm border border-[#DED8CE] rounded-lg"
               />
             </div>
@@ -738,10 +751,14 @@ export default function ReservationsPage() {
               <div>
                 <label className="block text-xs font-medium text-[#44403C] mb-1">Guest Phone</label>
                 <input
-                  type="text"
+                  type="tel"
                   required
+                  inputMode="numeric"
+                  pattern="[0-9]{10}"
+                  maxLength={10}
+                  title="Enter exactly 10 digits"
                   value={editForm.guestPhone}
-                  onChange={(e) => setEditForm({ ...editForm, guestPhone: e.target.value })}
+                  onChange={(e) => setEditForm({ ...editForm, guestPhone: sanitizeMobileNumber(e.target.value) })}
                   className="w-full px-3 py-2 text-sm border border-[#DED8CE] rounded-lg tabular-nums"
                 />
               </div>

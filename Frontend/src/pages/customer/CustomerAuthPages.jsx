@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { authApi } from '../../services/hotelBackendApi';
 import { extractErrorMessage } from '../../services/apiClients';
+import PasswordInput from '../../components/common/PasswordInput';
+import { sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 export function CustomerLoginPage() {
   const { loginCustomer } = useHotelSaaS();
@@ -13,7 +15,6 @@ export function CustomerLoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -67,22 +68,13 @@ export function CustomerLoginPage() {
               </Link>
             </div>
             <div className="relative">
-              <input
-                type={showPw ? 'text' : 'password'}
+              <PasswordInput
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
                 className="w-full px-3 pr-10 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
               />
-              <button
-                type="button"
-                onClick={() => setShowPw((p) => !p)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B655C] cursor-pointer"
-                aria-label={showPw ? 'Hide password' : 'Show password'}
-              >
-                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
             </div>
           </div>
           <button
@@ -171,8 +163,12 @@ export function CustomerSignupPage() {
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Mobile Phone</label>
             <input
               type="tel"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              maxLength={10}
+              title="Enter exactly 10 digits"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => setPhone(sanitizeMobileNumber(e.target.value))}
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
@@ -180,8 +176,7 @@ export function CustomerSignupPage() {
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">
               Password * (min 8 characters)
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={password}
@@ -333,8 +328,7 @@ export function CustomerResetPasswordPage() {
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">
               New Password (min 8 chars)
             </label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={pw}
@@ -344,8 +338,7 @@ export function CustomerResetPasswordPage() {
           </div>
           <div>
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Confirm Password</label>
-            <input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={confirmPw}

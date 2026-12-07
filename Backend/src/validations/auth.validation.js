@@ -22,8 +22,8 @@ export const registerValidation = [
   body('phone')
     .optional({ nullable: true, checkFalsy: true })
     .trim()
-    .isLength({ min: 7, max: 20 })
-    .withMessage('Phone number must be between 7 and 20 characters'),
+    .matches(/^\d{10}$/)
+    .withMessage('Phone number must contain exactly 10 digits'),
 ];
 
 export const loginValidation = [

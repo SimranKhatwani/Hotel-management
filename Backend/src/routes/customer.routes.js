@@ -14,6 +14,8 @@ const createCustomerBookingValidation = [
   body('propertyId').notEmpty().withMessage('propertyId is required'),
   body('checkIn').isISO8601().withMessage('checkIn must be a valid ISO date'),
   body('checkOut').isISO8601().withMessage('checkOut must be a valid ISO date'),
+  body('guest.phone').optional({ nullable: true, checkFalsy: true }).matches(/^\d{10}$/).withMessage('Guest phone must contain exactly 10 digits'),
+  body('guestPhone').optional({ nullable: true, checkFalsy: true }).matches(/^\d{10}$/).withMessage('Guest phone must contain exactly 10 digits'),
   body('adults').optional().isInt({ min: 1 }),
   body('children').optional().isInt({ min: 0 }),
 ];

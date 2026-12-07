@@ -1,5 +1,6 @@
 import React from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme';
 
@@ -27,9 +28,17 @@ export function Button({ title, onPress, secondary = false, disabled = false, bu
 }
 
 export function Field({ label, value, onChangeText, placeholder, secureTextEntry, keyboardType, multiline, autoCapitalize = 'sentences' }) {
+  const [passwordVisible, setPasswordVisible] = React.useState(false);
+  const isMobile = keyboardType === 'phone-pad';
+  const displayedValue = isMobile ? String(value || '').replace(/\D/g, '').slice(-10) : value;
   return <View style={styles.fieldWrap}>
     {!!label && <Text style={styles.label}>{label}</Text>}
-    <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#9C958B" secureTextEntry={secureTextEntry} keyboardType={keyboardType} multiline={multiline} autoCapitalize={autoCapitalize} style={[styles.input, multiline && styles.multiline]} />
+    <View style={styles.inputRow}>
+      <TextInput value={displayedValue} onChangeText={(text) => onChangeText?.(isMobile ? text.replace(/\D/g, '').slice(-10) : text)} placeholder={placeholder} placeholderTextColor="#9C958B" secureTextEntry={secureTextEntry && !passwordVisible} keyboardType={keyboardType} maxLength={isMobile ? 10 : undefined} multiline={multiline} autoCapitalize={autoCapitalize} style={[styles.input, secureTextEntry && styles.passwordInput, multiline && styles.multiline]} />
+      {secureTextEntry && <Pressable onPress={() => setPasswordVisible((visible) => !visible)} style={styles.eyeButton} accessibilityRole="button" accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}>
+        <MaterialCommunityIcons name={passwordVisible ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
+      </Pressable>}
+    </View>
   </View>;
 }
 
@@ -67,6 +76,9 @@ const styles = StyleSheet.create({
   fieldWrap: { marginBottom: 12 },
   label: { color: colors.ink, fontSize: 12, fontWeight: '700', marginBottom: 6 },
   input: { minHeight: 48, borderColor: colors.line, borderWidth: 1, borderRadius: 6, backgroundColor: colors.white, paddingHorizontal: 13, color: colors.ink, fontSize: 15 },
+  inputRow: { position: 'relative', justifyContent: 'center' },
+  passwordInput: { paddingRight: 48 },
+  eyeButton: { position: 'absolute', right: 12, height: 44, width: 30, alignItems: 'center', justifyContent: 'center' },
   multiline: { minHeight: 84, paddingTop: 12, textAlignVertical: 'top' },
   card: { backgroundColor: colors.white, borderRadius: 6, borderWidth: 1, borderColor: colors.line, padding: 15, marginBottom: 12 },
   notice: { backgroundColor: '#F1ECE2', borderRadius: 6, padding: 12, marginVertical: 8 },

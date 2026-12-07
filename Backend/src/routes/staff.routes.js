@@ -13,14 +13,14 @@ const createStaffValidation = [
   body('name').trim().notEmpty().withMessage('Name is required').isLength({ min: 2, max: 100 }),
   body('email').trim().notEmpty().withMessage('Email is required').isEmail().normalizeEmail(),
   body('password').optional().isLength({ min: 8, max: 128 }),
-  body('phone').optional({ nullable: true, checkFalsy: true }).trim(),
+  body('phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Phone number must contain exactly 10 digits'),
   body('roleId').notEmpty().withMessage('roleId is required'),
   body('branchIds').optional().isArray().withMessage('branchIds must be an array'),
 ];
 
 const updateStaffValidation = [
   body('name').optional().trim().isLength({ min: 2, max: 100 }),
-  body('phone').optional({ nullable: true }).trim(),
+  body('phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Phone number must contain exactly 10 digits'),
   body('roleId').optional().notEmpty(),
 ];
 

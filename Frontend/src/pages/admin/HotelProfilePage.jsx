@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { Upload } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
+import { sanitizeMobileNumber } from '../../utils/mobileNumber';
 
 export default function HotelProfilePage() {
   const { tenant } = useOutletContext();
@@ -10,7 +11,7 @@ export default function HotelProfilePage() {
   const [form, setForm] = useState({
     name: tenant.name,
     category: tenant.category,
-    phone: tenant.phone,
+    phone: sanitizeMobileNumber(tenant.phone),
     email: tenant.email,
     address: tenant.address,
     city: tenant.city,
@@ -42,7 +43,7 @@ export default function HotelProfilePage() {
     updateHotelProfile(tenant.id, {
       name: form.name,
       category: form.category,
-      phone: form.phone,
+      phone: sanitizeMobileNumber(form.phone),
       email: form.email,
       address: form.address,
       city: form.city,
@@ -132,9 +133,13 @@ export default function HotelProfilePage() {
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Phone</label>
             <input
-              type="text"
+              type="tel"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              maxLength={10}
+              title="Enter exactly 10 digits"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => setForm({ ...form, phone: sanitizeMobileNumber(e.target.value) })}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
           </div>

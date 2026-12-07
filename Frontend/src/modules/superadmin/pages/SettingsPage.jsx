@@ -8,6 +8,7 @@ import {
   updatePlatformUserStatus,
 } from '../services/superAdminApi';
 import { extractApiErrorMessage } from '../services/apiClient';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../../../utils/mobileNumber';
 import {
   PageErrorState,
   PageLoadingState,
@@ -19,7 +20,7 @@ export default function SettingsPage() {
 
   const [profileForm, setProfileForm] = useState({
     name: user?.name || '',
-    phone: user?.phone || '',
+    phone: sanitizeMobileNumber(user?.phone),
   });
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
@@ -35,7 +36,7 @@ export default function SettingsPage() {
   useEffect(() => {
     setProfileForm({
       name: user?.name || '',
-      phone: user?.phone || '',
+      phone: sanitizeMobileNumber(user?.phone),
     });
   }, [user]);
 
@@ -65,6 +66,10 @@ export default function SettingsPage() {
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
+    if (!isValidMobileNumber(profileForm.phone, { optional: true })) {
+      setProfileError('Enter a mobile number with exactly 10 digits.');
+      return;
+    }
     setProfileError('');
     setProfileMessage('');
     setProfileSaving(true);
@@ -147,9 +152,13 @@ export default function SettingsPage() {
             <div>
               <label className="block text-xs font-medium text-[#44403C] mb-1">Phone</label>
               <input
-                type="text"
+                type="tel"
+                inputMode="numeric"
+                pattern="[0-9]{10}"
+                maxLength={10}
+                title="Enter exactly 10 digits"
                 value={profileForm.phone}
-                onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                onChange={(e) => setProfileForm({ ...profileForm, phone: sanitizeMobileNumber(e.target.value) })}
                 className="w-full px-3 py-2 text-sm border border-[#DED8CE] rounded-lg"
               />
             </div>

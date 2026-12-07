@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { authApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
+import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme';
 import { Button, Card, Field, LinkButton, Notice, Page, Title } from '../components/ui';
@@ -60,9 +61,13 @@ export function RegisterScreen({ navigation }) {
   const update = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
 
   async function submit() {
+    if (!isValidMobileNumber(form.phone, true)) {
+      setError('Enter a mobile number with exactly 10 digits, or leave it blank.');
+      return;
+    }
     setBusy(true); setMessage(''); setError('');
     try {
-      await authApi.register(form);
+      await authApi.register({ ...form, phone: sanitizeMobileNumber(form.phone) || undefined });
       setMessage('Your customer account has been created. Check your email for any verification message, then sign in.');
     } catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
@@ -75,7 +80,7 @@ export function RegisterScreen({ navigation }) {
     {error ? <Notice tone="error">{error}</Notice> : null}
     <Field label="Full name" value={form.name} onChangeText={update('name')} placeholder="Your name" />
     <Field label="Email" value={form.email} onChangeText={update('email')} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <Field label="Mobile" value={form.phone} onChangeText={update('phone')} placeholder="Optional phone number" keyboardType="phone-pad" />
+    <Field label="Mobile" value={form.phone} onChangeText={update('phone')} placeholder="Optional, exactly 10 digits" keyboardType="phone-pad" />
     <Field label="Password" value={form.password} onChangeText={update('password')} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" />
     <Button title="Create account" onPress={submit} busy={busy} disabled={!form.name || !form.email || form.password.length < 8} />
     <LinkButton title="Already registered? Sign in" onPress={() => navigation.navigate('SignIn', { userType: 'customer' })} />

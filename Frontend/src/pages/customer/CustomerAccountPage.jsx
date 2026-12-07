@@ -17,6 +17,8 @@ import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import SafeImage from '../../components/common/SafeImage';
 import { ConfirmDialog, Modal } from '../../components/common/Modal';
+import PasswordInput from '../../components/common/PasswordInput';
+import { sanitizeMobileNumber } from '../../utils/mobileNumber';
 import { formatINR } from '../../utils/hotelLogic';
 
 const ACCOUNT_TABS = [
@@ -52,7 +54,7 @@ export default function CustomerAccountPage() {
   // Profile state
   const [profileForm, setProfileForm] = useState({
     name: auth.customerUser?.name || '',
-    phone: auth.customerUser?.phone || '',
+    phone: sanitizeMobileNumber(auth.customerUser?.phone),
     city: auth.customerUser?.city || '',
   });
 
@@ -281,8 +283,12 @@ export default function CustomerAccountPage() {
                   <label className="block text-xs font-semibold text-[#262522]/75 mb-1">Phone</label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    pattern="[0-9]{10}"
+                    maxLength={10}
+                    title="Enter exactly 10 digits"
                     value={profileForm.phone}
-                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone: sanitizeMobileNumber(e.target.value) })}
                     className="w-full px-3 py-2 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
                   />
                 </div>
@@ -494,11 +500,11 @@ export default function CustomerAccountPage() {
               >
                 <div>
                   <label className="block text-xs font-semibold mb-1">Current Password</label>
-                  <input type="password" required className="w-full px-3 py-2 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md" />
+                  <PasswordInput required className="w-full px-3 py-2 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md" />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1">New Password</label>
-                  <input type="password" required minLength={6} className="w-full px-3 py-2 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md" />
+                  <PasswordInput required minLength={6} className="w-full px-3 py-2 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md" />
                 </div>
                 <button
                   type="submit"

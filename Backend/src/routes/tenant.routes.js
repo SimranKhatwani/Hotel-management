@@ -19,7 +19,7 @@ const onboardValidation = [
   body('owner.name').trim().notEmpty().withMessage('Owner name is required'),
   body('owner.email').trim().isEmail().withMessage('Valid owner email is required').normalizeEmail(),
   body('owner.password').isLength({ min: 8 }).withMessage('Owner password must be at least 8 characters'),
-  body('owner.phone').optional({ nullable: true, checkFalsy: true }).trim(),
+  body('owner.phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Owner phone must contain exactly 10 digits'),
   body('planId').optional({ nullable: true, checkFalsy: true }).isMongoId().withMessage('planId must be a valid ID'),
 ];
 

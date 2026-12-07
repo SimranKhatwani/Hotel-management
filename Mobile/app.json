@@ -14,7 +14,10 @@
     "ios": {
       "bundleIdentifier": "com.aurelia.hotelmanagement"
     },
-    "plugins": ["expo-secure-store"],
+    "plugins": [
+      "expo-secure-store",
+      "expo-font"
+    ],
     "extra": {
       "apiBaseUrl": ""
     }
