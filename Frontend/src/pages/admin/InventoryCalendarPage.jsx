@@ -107,6 +107,37 @@ export default function InventoryCalendarPage() {
         <span className="inline-flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-rose-100 border border-rose-300" /> Blocked / Maint.</span>
       </div>
 
+      {/* Active & Upcoming Reservations Summary */}
+      {tenantBookings.length > 0 && (
+        <div className="bg-white border border-[#E6E0D4] rounded-xl p-4 space-y-2.5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#8A6A33]">
+            Active &amp; Upcoming Room Bookings ({tenantBookings.length})
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {tenantBookings.map((b) => (
+              <div
+                key={b.id}
+                className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#FAF8F4] border border-[#E6E0D4] text-xs"
+              >
+                <span className="font-mono font-semibold text-[#542B32]">
+                  Room {(b.roomNumbers || []).join(', ') || 'Pending'}
+                </span>
+                <span className="text-[#57534E]">
+                  {b.guestName} · <span className="tabular-nums">{b.checkIn} → {b.checkOut}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStartDate(b.checkIn)}
+                  className="px-2 py-0.5 text-[11px] font-semibold text-[#542B32] border border-[#D6CFC2] rounded hover:bg-white cursor-pointer"
+                >
+                  View Dates
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Calendar Grid */}
       <div className="bg-white border border-[#E6E0D4] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
         <div className="overflow-x-auto">

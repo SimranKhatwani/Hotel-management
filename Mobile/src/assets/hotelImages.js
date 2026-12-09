@@ -1,3 +1,7 @@
+import { API_BASE_URL } from '../config/apiConfig';
+
+const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
+
 export const hotelImages = {
   jaipur: require('../../assets/images/jaipur-palace.jpg'),
   udaipur: require('../../assets/images/udaipur-lakeview.jpg'),
@@ -21,7 +25,10 @@ export function normalizeHotelImage(value) {
   const image = typeof value === 'string' ? value : value?.url || value?.src || value?.path;
   if (!image) return null;
   const filename = image.split(/[?#]/)[0].split('/').pop();
-  return localImageByFile[filename] || image;
+  if (localImageByFile[filename]) return localImageByFile[filename];
+  if (image.startsWith('/public/')) return `${API_BASE_URL}${image}`;
+  if (image.startsWith('/api/') || image.startsWith('/uploads/')) return `${API_ORIGIN}${image}`;
+  return image;
 }
 
 export function getPropertyImage(property, index = 0) {

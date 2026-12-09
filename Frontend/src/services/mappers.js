@@ -308,6 +308,9 @@ export function mapRoom(room, fallbackPropertyId = null) {
     priceOverride: room.priceOverride ?? null,
     notes: room.description || '',
     description: room.description || '',
+    activeBookings: room.activeBookings || [],
+    isBookedToday: Boolean(room.isBookedToday),
+    isAvailableToday: room.isAvailableToday ?? (room.status === 'AVAILABLE'),
     archived: Boolean(room.isDeleted),
   };
 }

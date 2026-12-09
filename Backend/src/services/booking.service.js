@@ -590,7 +590,7 @@ export async function listBookings({ tenantId, callerUser, callerRole, membershi
     if (query.toDate) filter.checkIn.$lte = new Date(query.toDate);
   }
 
-  const [bookings, total] = await Promise.all([
+  const [rawBookings, total] = await Promise.all([
     Booking.find(filter)
       .populate({ path: 'guestId', select: 'name email phone isVIP' })
       .populate({ path: 'propertyId', select: 'name code city' })
@@ -600,6 +600,33 @@ export async function listBookings({ tenantId, callerUser, callerRole, membershi
       .lean(),
     Booking.countDocuments(filter),
   ]);
+
+  let roomsByBookingId = new Map();
+  if (rawBookings.length > 0) {
+    const bookingRooms = await BookingRoom.find({
+      bookingId: { $in: rawBookings.map((b) => b._id) },
+    })
+      .populate({ path: 'roomId', select: 'roomNumber floor status' })
+      .populate({ path: 'categoryId', select: 'name basePrice' })
+      .lean();
+
+    roomsByBookingId = new Map();
+    for (const br of bookingRooms) {
+      const key = br.bookingId.toString();
+      if (!roomsByBookingId.has(key)) roomsByBookingId.set(key, []);
+      roomsByBookingId.get(key).push(br);
+    }
+  }
+
+  const bookings = rawBookings.map((b) => {
+    const assignedRooms = roomsByBookingId.get(b._id.toString()) || [];
+    return {
+      ...b,
+      assignedRooms,
+      assignedRoomIds: assignedRooms.map((br) => br.roomId?._id || br.roomId).filter(Boolean),
+      roomNumbers: assignedRooms.map((br) => br.roomId?.roomNumber).filter(Boolean),
+    };
+  });
 
   return {
     bookings,

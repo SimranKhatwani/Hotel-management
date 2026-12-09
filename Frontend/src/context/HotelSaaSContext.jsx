@@ -328,7 +328,10 @@ export function HotelSaaSProvider({ children }) {
       return null;
     }
 
-    setState((prev) => ({ ...prev, loadingAdmin: true }));
+    setState((prev) => ({
+      ...prev,
+      loadingAdmin: !prev.branches?.length,
+    }));
     try {
       const me = await authApi.getMeWithClient(adminClient);
       if (me?.user?.accountType !== 'TENANT_USER') {
@@ -430,14 +433,16 @@ export function HotelSaaSProvider({ children }) {
       const rawPayments = paymentsRes?.payments || [];
       const mappedPayments = rawPayments.map((p) => mapPayment(p, activeBranchId));
 
-      // Hydrate booking room allocations
+      // Hydrate booking room allocations (use batch-attached assignedRooms when available)
       const rawBookings = bookingsRes?.bookings || [];
       const detailedBookings = await Promise.all(
         rawBookings.slice(0, 60).map((b) =>
-          adminApi
-            .getBooking(b._id)
-            .then((d) => ({ booking: d?.booking || b, rooms: d?.rooms || [] }))
-            .catch(() => ({ booking: b, rooms: [] }))
+          Array.isArray(b.assignedRooms)
+            ? Promise.resolve({ booking: b, rooms: b.assignedRooms })
+            : adminApi
+                .getBooking(b._id)
+                .then((d) => ({ booking: d?.booking || b, rooms: d?.rooms || [] }))
+                .catch(() => ({ booking: b, rooms: [] }))
         )
       );
       const mappedBookings = detailedBookings.map(({ booking, rooms }) =>
@@ -955,15 +960,25 @@ export function HotelSaaSProvider({ children }) {
         images: payload.image ? [payload.image] : payload.images || [],
         ...(payload.totalRooms !== undefined && payload.totalRooms !== '' ? { totalRooms: Number(payload.totalRooms) } : {}),
       };
+      let savedCategoryRes;
       if (payload.id) {
-        await adminApi.updateRoomCategory(payload.id, body);
+        savedCategoryRes = await adminApi.updateRoomCategory(payload.id, body);
         showToast(`Updated category '${body.name}'.`);
       } else {
-        await adminApi.createRoomCategory(body, branchId);
+        savedCategoryRes = await adminApi.createRoomCategory(body, branchId);
         showToast(`Created category '${body.name}'.`);
       }
+      const mappedCat = savedCategoryRes?.category ? mapRoomCategory(savedCategoryRes.category, branchId) : null;
+      if (mappedCat) {
+        setState((prev) => ({
+          ...prev,
+          roomCategories: payload.id
+            ? prev.roomCategories.map((c) => (c.id === mappedCat.id ? mappedCat : c))
+            : [...prev.roomCategories, mappedCat],
+        }));
+      }
       await loadAdminWorkspace();
-      return { ok: true };
+      return { ok: true, category: mappedCat };
     } catch (err) {
       const msg = extractErrorMessage(err, 'Failed to save room category.');
       showToast(msg, 'error');
@@ -993,21 +1008,35 @@ export function HotelSaaSProvider({ children }) {
         priceOverride: payload.priceOverride !== '' && payload.priceOverride !== null ? Number(payload.priceOverride) : null,
         description: payload.notes || payload.description || '',
       };
+      let savedRoomRes;
       if (payload.id) {
-        await adminApi.updateRoom(payload.id, body);
-        if (payload.status) {
-          await adminApi.updateRoomStatus(payload.id, ROOM_STATUS_TO_API[payload.status] || payload.status);
+        const existingRoom = state.rooms.find((r) => r.id === payload.id);
+        savedRoomRes = await adminApi.updateRoom(payload.id, body);
+        if (payload.status && existingRoom && payload.status !== existingRoom.status) {
+          savedRoomRes = await adminApi.updateRoomStatus(
+            payload.id,
+            ROOM_STATUS_TO_API[payload.status] || payload.status
+          );
         }
         showToast(`Updated Room ${body.roomNumber}.`);
       } else {
-        await adminApi.createRoom(
+        savedRoomRes = await adminApi.createRoom(
           { ...body, status: ROOM_STATUS_TO_API[payload.status] || 'AVAILABLE' },
           branchId
         );
         showToast(`Created Room ${body.roomNumber}.`);
       }
+      const mappedRoom = savedRoomRes?.room ? mapRoom(savedRoomRes.room, branchId) : null;
+      if (mappedRoom) {
+        setState((prev) => ({
+          ...prev,
+          rooms: payload.id
+            ? prev.rooms.map((r) => (r.id === mappedRoom.id ? mappedRoom : r))
+            : [...prev.rooms, mappedRoom],
+        }));
+      }
       await loadAdminWorkspace();
-      return { ok: true };
+      return { ok: true, room: mappedRoom };
     } catch (err) {
       const msg = extractErrorMessage(err, 'Failed to save room.');
       showToast(msg, 'error');

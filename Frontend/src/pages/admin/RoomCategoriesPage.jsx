@@ -14,6 +14,7 @@ export default function RoomCategoriesPage() {
   const categories = state.roomCategories.filter((c) => c.tenantId === tenant.id);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [form, setForm] = useState({
     id: null,
@@ -63,9 +64,10 @@ export default function RoomCategoriesPage() {
     setModalOpen(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    saveRoomCategory(tenant.id, {
+    setSaving(true);
+    const res = await saveRoomCategory(tenant.id, {
       id: form.id,
       name: form.name.trim(),
       sizeSqFt: Number(form.sizeSqFt),
@@ -82,7 +84,8 @@ export default function RoomCategoriesPage() {
         { id: 'cp', name: 'Breakfast Included', extraPerNight: 1800 },
       ],
     });
-    setModalOpen(false);
+    setSaving(false);
+    if (res?.ok) setModalOpen(false);
   };
 
   return (
@@ -297,8 +300,8 @@ export default function RoomCategoriesPage() {
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm border rounded-lg">
               Cancel
             </button>
-            <button type="submit" className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer">
-              Save Category
+            <button type="submit" disabled={saving} className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-60">
+              {saving ? 'Saving…' : 'Save Category'}
             </button>
           </div>
         </form>

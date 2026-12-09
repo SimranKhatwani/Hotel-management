@@ -13,6 +13,7 @@ const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 const firstImage = (record, index = 0) => getPropertyImage(record, index);
 const recordName = (record) => record?.hotelName || record?.name || record?.property?.name || 'Hotel';
 const recordId = (record) => record?._id || record?.id || record?.propertyId;
+const cmsImage = (item, fallback) => item?.coverImage || (Array.isArray(item?.images) && item.images[0]) || item?.imageUrl || item?.image || fallback;
 const formatDate = (value) => value ? new Date(value).toLocaleDateString() : 'Not set';
 const nextDate = (days) => {
   const date = new Date();
@@ -40,6 +41,7 @@ function HotelCard({ hotel, onPress, index = 0 }) {
 
 export function CustomerHomeScreen({ navigation }) {
   const [hotels, setHotels] = useState([]);
+  const [cmsItems, setCmsItems] = useState([]);
   const [destination, setDestination] = useState('');
   const [dates, setDates] = useState({ checkIn: nextDate(3), checkOut: nextDate(5), adults: '2', children: '0' });
   const [error, setError] = useState('');
@@ -47,18 +49,43 @@ export function CustomerHomeScreen({ navigation }) {
 
   async function load(params = {}) {
     setBusy(true); setError('');
-    try { const result = await hotelApi.hotels({ limit: 6, ...params }); setHotels(result.hotels || []); }
-    catch (e) { setError(getErrorMessage(e)); }
-    finally { setBusy(false); }
+    try {
+      const result = await hotelApi.hotels({ limit: 6, ...params });
+      const loadedHotels = result.hotels || [];
+      setHotels(loadedHotels);
+      const leadId = recordId(loadedHotels[0]);
+      if (leadId) {
+        try {
+          const cmsRes = await hotelApi.websiteContent(leadId, { limit: 60 });
+          setCmsItems(cmsRes.contents || cmsRes.items || []);
+        } catch {
+          setCmsItems([]);
+        }
+      }
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
   useEffect(() => { load(); }, []);
+
+  const heroBanner = cmsItems.find((item) => item.type === 'BANNER');
+  const diningHighlight = cmsItems.find((item) => item.type === 'DINING');
+  const wellnessHighlight = cmsItems.find((item) => item.type === 'SPA' || item.type === 'EXPERIENCE');
+  const offers = cmsItems.filter((item) => item.type === 'OFFER');
+  const patronNotes = cmsItems.filter((item) => item.type === 'PATRON_NOTE');
 
   return <Page>
     <View style={styles.homeBrand}><Text style={styles.brandName}>Aurelia Palaces</Text><Text style={styles.brandCaption}>HOTEL COLLECTION</Text></View>
     <View style={styles.homeHero}>
-      <HotelImage uri={hotelImages.jaipur} style={StyleSheet.absoluteFill} fallback="JAIPUR PALACE" />
+      <HotelImage uri={cmsImage(heroBanner, hotelImages.jaipur)} style={StyleSheet.absoluteFill} fallback="JAIPUR PALACE" />
       <View style={styles.heroShade} />
-      <View style={styles.heroCopy}><Text style={styles.eyebrow}>A PRIVATE WORLD AWAITS</Text><Text style={styles.homeTitle}>Find your next stay.</Text><Text style={styles.heroSubtitle}>Heritage palaces. Thoughtful stays.</Text></View>
+      <View style={styles.heroCopy}>
+        <Text style={styles.eyebrow}>{(heroBanner?.tag || 'A PRIVATE WORLD AWAITS').toUpperCase()}</Text>
+        <Text style={styles.homeTitle}>{heroBanner?.title || 'Find your next stay.'}</Text>
+        <Text style={styles.heroSubtitle}>{heroBanner?.shortDescription || heroBanner?.subtitle || heroBanner?.description || 'Heritage palaces. Thoughtful stays.'}</Text>
+      </View>
     </View>
     <View style={styles.searchPanel}>
       <Text style={styles.searchHeading}>Plan your stay</Text>
@@ -74,11 +101,43 @@ export function CustomerHomeScreen({ navigation }) {
     {error ? <Notice tone="error">{error}</Notice> : null}
     {!hotels.length && !busy ? <Notice>No published stays matched yet.</Notice> : null}
     {hotels.slice(0, 4).map((hotel, index) => <HotelCard key={recordId(hotel)} hotel={hotel} index={index} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: dates })} />)}
+
+    {!!offers.length && <>
+      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Current Offers</Text><Text style={styles.muted}>Direct privileges published by the palace.</Text></View>
+      {offers.slice(0, 2).map((offer) => (
+        <Card key={offer._id} style={styles.serviceCard}>
+          {!!cmsImage(offer, null) && <HotelImage uri={cmsImage(offer)} style={styles.serviceImage} fallback={offer.title} />}
+          <View style={{ padding: 12 }}>
+            {!!offer.badge && <Text style={styles.eyebrow}>{offer.badge.toUpperCase()}</Text>}
+            <Text style={styles.hotelName}>{offer.title}</Text>
+            {!!(offer.shortDescription || offer.subtitle || offer.description) && <Text style={styles.muted}>{offer.shortDescription || offer.subtitle || offer.description}</Text>}
+          </View>
+        </Card>
+      ))}
+    </>}
+
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>The art of staying</Text><Text style={styles.muted}>Dining, wellness and quiet moments.</Text></View>
     <View style={styles.experienceRow}>
-      <View style={styles.experienceCard}><HotelImage uri={hotelImages.dining} style={styles.experienceImage} /><Text style={styles.experienceLabel}>Fine dining</Text></View>
-      <View style={styles.experienceCard}><HotelImage uri={hotelImages.spa} style={styles.experienceImage} /><Text style={styles.experienceLabel}>Restorative wellness</Text></View>
+      <View style={styles.experienceCard}>
+        <HotelImage uri={cmsImage(diningHighlight, hotelImages.dining)} style={styles.experienceImage} fallback="FINE DINING" />
+        <Text style={styles.experienceLabel}>{diningHighlight?.title || 'Fine dining'}</Text>
+      </View>
+      <View style={styles.experienceCard}>
+        <HotelImage uri={cmsImage(wellnessHighlight, hotelImages.spa)} style={styles.experienceImage} fallback="WELLNESS" />
+        <Text style={styles.experienceLabel}>{wellnessHighlight?.title || 'Restorative wellness'}</Text>
+      </View>
     </View>
+
+    {!!patronNotes.length && <>
+      <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Notes from our Patrons</Text></View>
+      {patronNotes.slice(0, 2).map((note) => (
+        <Card key={note._id}>
+          <Text style={styles.description}>“{note.description || note.subtitle}”</Text>
+          <Text style={styles.muted}>— {note.patronName || note.title}{note.rating ? ` · ★ ${note.rating}` : ''}</Text>
+        </Card>
+      ))}
+    </>}
+
     <Button title={busy ? 'Loading stays…' : 'Explore the collection'} secondary onPress={() => navigation.navigate('Explore', { bookingSearch: dates })} />
   </Page>;
 }
@@ -119,6 +178,7 @@ export function HotelDetailScreen({ route }) {
   const [hotel, setHotel] = useState(initialHotel || null);
   const [categories, setCategories] = useState([]);
   const [services, setServices] = useState([]);
+  const [cmsItems, setCmsItems] = useState([]);
   const [availability, setAvailability] = useState(null);
   const [dates, setDates] = useState({ checkIn: route.params?.bookingSearch?.checkIn || nextDate(3), checkOut: route.params?.bookingSearch?.checkOut || nextDate(5), adults: route.params?.bookingSearch?.adults || '2', children: route.params?.bookingSearch?.children || '0' });
   const [guest, setGuest] = useState({ name: '', phone: '', email: '' });
@@ -142,12 +202,23 @@ export function HotelDetailScreen({ route }) {
     if (!propertyId) return;
     hotelApi.categories(propertyId).then((result) => setCategories(result.categories || [])).catch((e) => setError(getErrorMessage(e)));
     hotelApi.services(propertyId).then((result) => setServices(result.services || [])).catch(() => setServices([]));
+    hotelApi.websiteContent(propertyId, { limit: 60 }).then((res) => setCmsItems(res.contents || res.items || [])).catch(() => setCmsItems([]));
+    hotelApi.availability(propertyId, {
+      checkIn: dates.checkIn,
+      checkOut: dates.checkOut,
+      adults: Number(dates.adults || 2),
+      children: Number(dates.children || 0),
+      numberOfRooms: 1,
+    }).then((result) => {
+      setAvailability(result);
+      if (result.categories) setCategories(result.categories);
+    }).catch(() => {});
   }, [propertyId]);
 
   async function checkAvailability() {
-    setBusy(true); setError(''); setAvailability(null); setSelectedCategory(null); setConfirmed(null);
+    setBusy(true); setError(''); setSelectedCategory(null); setConfirmed(null);
     try {
-      const result = await hotelApi.availability(propertyId, { ...dates, adults: Number(dates.adults), numberOfRooms: 1 });
+      const result = await hotelApi.availability(propertyId, { ...dates, adults: Number(dates.adults), children: Number(dates.children || 0), numberOfRooms: 1 });
       setAvailability(result);
       setCategories(result.categories || categories);
     } catch (e) { setError(getErrorMessage(e)); }
@@ -190,11 +261,14 @@ export function HotelDetailScreen({ route }) {
 
   const selectableCategories = availability?.categories || categories;
   const stayDates = `${dates.checkIn}  →  ${dates.checkOut}`;
+  const cmsGallery = cmsItems.filter((item) => item.type === 'GALLERY').map((item) => cmsImage(item, null)).filter(Boolean);
+  const galleryImages = cmsGallery.length ? [firstImage(hotel), ...cmsGallery] : [firstImage(hotel), hotelImages.suite, hotelImages.dining, hotelImages.spa];
+  const cmsExperiences = cmsItems.filter((item) => ['DINING', 'SPA', 'EXPERIENCE'].includes(item.type));
 
   return <Page>
     <View style={styles.galleryWrap}>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
-        {[firstImage(hotel), hotelImages.suite, hotelImages.dining, hotelImages.spa].map((image, index) => <HotelImage key={`${propertyId}-gallery-${index}`} uri={image} property={hotel} index={index} style={styles.detailImage} fallback={recordName(hotel)} />)}
+        {galleryImages.map((image, index) => <HotelImage key={`${propertyId}-gallery-${index}`} uri={image} property={hotel} index={index} style={styles.detailImage} fallback={recordName(hotel)} />)}
       </ScrollView>
       <View style={styles.galleryLabel}><Text style={styles.galleryLabelText}>THE AURELIA COLLECTION</Text></View>
     </View>
@@ -204,17 +278,31 @@ export function HotelDetailScreen({ route }) {
     {!!hotel?.phone && <Text style={styles.muted}>Contact {hotel.phone}</Text>}
     {!!hotel?.amenities?.length && <Card><Text style={styles.sectionLabel}>THE EXPERIENCE</Text><View style={styles.amenityRow}>{hotel.amenities.map((amenity, index) => <Text style={styles.amenity} key={`${amenity}-${index}`}>{typeof amenity === 'string' ? amenity : amenity.name}</Text>)}</View></Card>}
     {!!hotel?.policies?.length && <Card><Text style={styles.sectionLabel}>PROPERTY POLICIES</Text>{hotel.policies.map((policy, index) => <Text style={styles.bodyText} key={index}>{typeof policy === 'string' ? policy : policy.name || policy.description}</Text>)}</Card>}
-    {!!services.length && <>
-      <Title eyebrow="At the palace">Dining & experiences</Title>
-      <View style={styles.serviceList}>{services.map((service, index) => {
-        const visual = `${service.name || ''} ${service.description || ''}`.toLowerCase().includes('spa') ? hotelImages.spa : hotelImages.dining;
-        return <Card key={service._id || index} style={styles.serviceCard}>
-          <HotelImage uri={visual} style={styles.serviceImage} fallback="AURELIA EXPERIENCE" />
-          <Text style={styles.hotelName}>{service.name}</Text>
-          {!!service.description && <Text style={styles.muted}>{service.description}</Text>}
-          <Text style={styles.price}>{money(service.price)}{service.chargeType ? ` · ${String(service.chargeType).toLowerCase()}` : ''}</Text>
-        </Card>;
-      })}</View>
+    {(cmsExperiences.length > 0 || services.length > 0) && <>
+      <Title eyebrow="At the palace">Dining &amp; experiences</Title>
+      <View style={styles.serviceList}>
+        {cmsExperiences.map((item) => (
+          <Card key={item._id} style={styles.serviceCard}>
+            <HotelImage uri={cmsImage(item, item.type === 'SPA' ? hotelImages.spa : hotelImages.dining)} style={styles.serviceImage} fallback={item.title} />
+            <View style={{ padding: 12 }}>
+              <Text style={styles.eyebrow}>{item.type === 'SPA' ? 'WELLNESS' : item.type}</Text>
+              <Text style={styles.hotelName}>{item.title}</Text>
+              {!!(item.shortDescription || item.subtitle || item.description) && <Text style={styles.muted}>{item.shortDescription || item.subtitle || item.description}</Text>}
+            </View>
+          </Card>
+        ))}
+        {services.map((service, index) => {
+          const visual = `${service.name || ''} ${service.description || ''}`.toLowerCase().includes('spa') ? hotelImages.spa : hotelImages.dining;
+          return <Card key={service._id || index} style={styles.serviceCard}>
+            <HotelImage uri={visual} style={styles.serviceImage} fallback="AURELIA EXPERIENCE" />
+            <View style={{ padding: 12 }}>
+              <Text style={styles.hotelName}>{service.name}</Text>
+              {!!service.description && <Text style={styles.muted}>{service.description}</Text>}
+              <Text style={styles.price}>{money(service.price)}{service.chargeType ? ` · ${String(service.chargeType).toLowerCase()}` : ''}</Text>
+            </View>
+          </Card>;
+        })}
+      </View>
     </>}
     <Title eyebrow="Your stay">Check dates and availability</Title>
     <View style={styles.rowFields}>
@@ -297,13 +385,13 @@ export function BookingsScreen({ navigation }) {
     <Title eyebrow="Your account">My bookings</Title>
     <View style={styles.segmentRow}>{bookingGroups.map((group) => <Pressable key={group} onPress={() => setActiveGroup(group)} style={[styles.segment, activeGroup === group && styles.segmentActive]}><Text style={[styles.segmentText, activeGroup === group && styles.segmentTextActive]}>{group[0] + group.slice(1).toLowerCase()}</Text></Pressable>)}</View>
     {error ? <Notice tone="error">{error}</Notice> : null}
-    {busy && <Notice>Loading your reservations…</Notice>}
+    {busy && !bookings.length && <Notice>Loading your reservations…</Notice>}
     {!visible.length && !busy && <Notice>No {activeGroup.toLowerCase()} bookings found.</Notice>}
     {visible.map((booking, index) => <Pressable key={booking._id} onPress={() => navigation.navigate('BookingDetail', { bookingId: booking._id })}>
       <Card style={styles.bookingCard}>
         <HotelImage uri={getPropertyImage(booking.property || booking, index)} style={styles.bookingImage} fallback="AURELIA PALACES" />
         <View style={styles.bookingInfo}>
-          <Text style={styles.sectionLabel}>{booking.bookingNumber || 'RESERVATION'}</Text>
+          <Text style={styles.sectionLabel}>{booking.bookingNumber || 'RESERVATION'}{Array.isArray(booking.roomNumbers) && booking.roomNumbers.length ? ` · ROOM ${booking.roomNumbers.join(', ')}` : ''}</Text>
           <Text style={styles.hotelName}>{booking.property?.name || booking.hotelName || 'Hotel stay'}</Text>
           <Text style={styles.muted}>{[booking.property?.city, booking.property?.state].filter(Boolean).join(', ') || 'India'}</Text>
           <Text style={styles.dateText}>{formatDate(booking.checkIn)}  —  {formatDate(booking.checkOut)}</Text>
@@ -368,7 +456,7 @@ export function BookingDetailScreen({ route }) {
         <Text style={styles.status}>{booking.bookingStatus || booking.status} · {booking.paymentStatus || 'PAYMENT UNKNOWN'}</Text>
         <Text style={styles.price}>{money(booking.totalAmount)}</Text>
       </Card>
-      {(data?.rooms || data?.bookingRooms || []).map((room, index) => <Card key={room._id || index}><Text style={styles.hotelName}>{room.category?.name || room.room?.category?.name || 'Room'}</Text><Text style={styles.muted}>{room.mealPlan || 'ROOM_ONLY'}</Text></Card>)}
+      {(data?.rooms || data?.bookingRooms || []).map((room, index) => <Card key={room._id || index}><Text style={styles.hotelName}>{room.category?.name || room.room?.category?.name || 'Room'}{room.room?.roomNumber ? ` · Room ${room.room.roomNumber}` : ''}</Text><Text style={styles.muted}>{room.mealPlan || 'ROOM_ONLY'}</Text></Card>)}
       <Card><Text style={styles.sectionLabel}>GUEST</Text><Text style={styles.bodyText}>{data?.guest?.name || booking.guest?.name || 'Guest details are available at the hotel.'}</Text></Card>
       <Button title="View payment details" secondary onPress={showPayments} />
       <Button title="View invoice" secondary onPress={showInvoice} />

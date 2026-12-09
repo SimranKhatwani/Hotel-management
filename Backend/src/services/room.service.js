@@ -112,7 +112,7 @@ export async function listRooms({ tenantId, callerUser, callerRole, membership, 
     filter.floor = query.floor.trim();
   }
 
-  const [rooms, total] = await Promise.all([
+  const [rawRooms, total] = await Promise.all([
     Room.find(filter)
       .populate({ path: 'categoryId', select: 'name basePrice maxOccupancy bedConfiguration' })
       .sort({ roomNumber: 1 })
@@ -121,6 +121,53 @@ export async function listRooms({ tenantId, callerUser, callerRole, membership, 
       .lean(),
     Room.countDocuments(filter),
   ]);
+
+  let bookingsByRoomId = new Map();
+  if (rawRooms.length > 0) {
+    const links = await BookingRoom.find({
+      roomId: { $in: rawRooms.map((r) => r._id) },
+    })
+      .populate({
+        path: 'bookingId',
+        match: { bookingStatus: { $in: ACTIVE_BOOKING_INVENTORY_STATUSES } },
+        select: 'bookingNumber checkIn checkOut bookingStatus guestId',
+        populate: { path: 'guestId', select: 'name' },
+      })
+      .lean();
+
+    for (const link of links) {
+      if (!link.bookingId) continue;
+      const roomKey = link.roomId.toString();
+      if (!bookingsByRoomId.has(roomKey)) bookingsByRoomId.set(roomKey, []);
+      bookingsByRoomId.get(roomKey).push({
+        bookingId: link.bookingId._id,
+        bookingNumber: link.bookingId.bookingNumber,
+        checkIn: link.bookingId.checkIn,
+        checkOut: link.bookingId.checkOut,
+        bookingStatus: link.bookingId.bookingStatus,
+        guestName: link.bookingId.guestId?.name || 'Guest',
+      });
+    }
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const rooms = rawRooms.map((rm) => {
+    const activeBookings = (bookingsByRoomId.get(rm._id.toString()) || []).sort(
+      (a, b) => new Date(a.checkIn) - new Date(b.checkIn)
+    );
+    const isBookedToday = activeBookings.some((b) => {
+      const ci = new Date(b.checkIn).toISOString().slice(0, 10);
+      const co = new Date(b.checkOut).toISOString().slice(0, 10);
+      return ci <= todayStr && co > todayStr;
+    });
+    const isBlockedStatus = [ROOM_STATUS.OCCUPIED, ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED].includes(rm.status);
+    return {
+      ...rm,
+      activeBookings,
+      isBookedToday,
+      isAvailableToday: !isBookedToday && !isBlockedStatus,
+    };
+  });
 
   return {
     rooms,

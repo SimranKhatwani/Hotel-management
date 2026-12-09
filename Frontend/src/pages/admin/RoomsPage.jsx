@@ -15,6 +15,13 @@ const ROOM_STATUSES = [
   'Out of Service',
 ];
 
+const MANUAL_ROOM_STATUSES = [
+  'Available',
+  'Cleaning',
+  'Under Maintenance',
+  'Out of Service',
+];
+
 export default function RoomsPage() {
   const { tenant, plan } = useOutletContext();
   const { state, saveRoom, deleteRoom, updateRoomStatus } = useHotelSaaS();
@@ -172,15 +179,29 @@ export default function RoomsPage() {
                     <td className="px-5 py-3 font-mono text-xs tabular-nums">
                       {formatINR(r.priceOverride || cat?.basePrice || 0)}
                     </td>
-                    <td className="px-5 py-3"><StatusBadge status={r.status} /></td>
+                    <td className="px-5 py-3">
+                      <StatusBadge status={r.status} />
+                      {r.isAvailableToday && r.status === 'Reserved' && (
+                        <div className="text-[10px] font-medium text-emerald-700 mt-0.5">
+                          Available today · Upcoming booking
+                        </div>
+                      )}
+                      {(r.activeBookings || []).slice(0, 2).map((ab) => (
+                        <div key={ab.bookingId || ab.bookingNumber} className="text-[10px] text-[#78716C] mt-0.5 tabular-nums">
+                          {ab.bookingNumber}: {String(ab.checkIn).slice(0, 10)} → {String(ab.checkOut).slice(0, 10)}
+                        </div>
+                      ))}
+                    </td>
                     <td className="px-5 py-3">
                       <select
                         value={r.status}
                         onChange={(e) => updateRoomStatus(r.id, e.target.value)}
                         className="px-2 py-1 text-xs border border-slate-200 rounded bg-white"
                       >
-                        {ROOM_STATUSES.map((s) => (
-                          <option key={s} value={s}>{s}</option>
+                        {Array.from(new Set([r.status, ...MANUAL_ROOM_STATUSES])).map((s) => (
+                          <option key={s} value={s} disabled={s === 'Available' && r.status === 'Reserved'}>
+                            {s}
+                          </option>
                         ))}
                       </select>
                     </td>
@@ -246,13 +267,15 @@ export default function RoomsPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Initial Status</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {form.id ? 'Room Status' : 'Initial Status'}
+              </label>
               <select
                 value={form.status}
                 onChange={(e) => setForm({ ...form, status: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               >
-                {ROOM_STATUSES.map((s) => (
+                {Array.from(new Set([...(form.id ? [form.status] : []), ...MANUAL_ROOM_STATUSES])).map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
