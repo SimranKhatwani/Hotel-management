@@ -1,4 +1,5 @@
 import { IMAGES } from '../data/assets';
+import { websiteImageUrl } from './hotelBackendApi';
 
 export const ROOM_STATUS_FROM_API = {
   AVAILABLE: 'Available',
@@ -280,8 +281,8 @@ export function mapRoomCategory(cat, fallbackPropertyId = null) {
     sizeSqFt: 520,
     bedType: cat.bedConfiguration || 'King Bed',
     amenities: Array.isArray(cat.amenities) ? cat.amenities : [],
-    images: cat.images?.length ? cat.images : [IMAGES.suiteInterior],
-    image: cat.images?.[0] || IMAGES.suiteInterior,
+    images: cat.images?.length ? cat.images.map((u) => websiteImageUrl(u)) : [IMAGES.suiteInterior],
+    image: cat.images?.[0] ? websiteImageUrl(cat.images[0]) : IMAGES.suiteInterior,
     totalRooms: cat.totalRooms ?? null,
     availableRooms: cat.availableRooms ?? null,
     status: cat.status,

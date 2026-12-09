@@ -34,6 +34,7 @@ export default function RoomDetailsPage() {
   const [selectedMealPlanId, setSelectedMealPlanId] = useState(
     category?.mealPlans?.[0]?.id || 'ep'
   );
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
 
   const { loading: availLoading, categoriesById: liveAvailability } = usePublicAvailability({
     propertyId: hotel?.id,
@@ -93,13 +94,38 @@ export default function RoomDetailsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
           <div className="lg:col-span-7 space-y-6">
-            <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E6DEC8] shadow-sm">
-              <SafeImage
-                src={category.image}
-                alt={category.name}
-                className="w-full h-full object-cover"
-                fallbackTitle={category.name}
-              />
+            <div className="space-y-3">
+              <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E6DEC8] shadow-sm">
+                <SafeImage
+                  src={(category.images || [])[activeImageIdx] || category.image}
+                  alt={category.name}
+                  className="w-full h-full object-cover"
+                  fallbackTitle={category.name}
+                />
+              </div>
+              {Array.isArray(category.images) && category.images.length > 1 && (
+                <div className="grid grid-cols-3 gap-3">
+                  {category.images.slice(0, 3).map((imgUrl, idx) => (
+                    <button
+                      key={`${imgUrl}-${idx}`}
+                      type="button"
+                      onClick={() => setActiveImageIdx(idx)}
+                      className={`aspect-[16/10] rounded-lg overflow-hidden border-2 transition-all cursor-pointer ${
+                        activeImageIdx === idx
+                          ? 'border-[#542B32] shadow-sm'
+                          : 'border-[#E6DEC8] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <SafeImage
+                        src={imgUrl}
+                        alt={`${category.name} ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                        fallbackTitle={category.name}
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-4">

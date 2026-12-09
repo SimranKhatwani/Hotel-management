@@ -324,7 +324,15 @@ export function HotelDetailScreen({ route }) {
       const isSelected = (selectedCategory?.category?._id || selectedCategory?._id) === categoryId;
       return <Pressable key={categoryId} disabled={!canBook} onPress={() => setSelectedCategory(availabilityEntry)}>
         <Card style={[styles.roomCard, isSelected && styles.selectedCard]}>
-          <HotelImage uri={getRoomImage(category, index)} style={styles.roomImage} fallback={category.name || 'AURELIA SUITE'} />
+          {Array.isArray(category.images) && category.images.length > 1 ? (
+            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+              {category.images.slice(0, 3).map((imgUrl, imgIdx) => (
+                <HotelImage key={`${categoryId}-img-${imgIdx}`} uri={imgUrl} style={[styles.roomImage, { width: 320 }]} fallback={category.name || 'AURELIA SUITE'} />
+              ))}
+            </ScrollView>
+          ) : (
+            <HotelImage uri={getRoomImage(category, index)} style={styles.roomImage} fallback={category.name || 'AURELIA SUITE'} />
+          )}
           <View style={styles.roomInfo}>
             <Text style={styles.sectionLabel}>THE RESIDENCES</Text>
             <Text style={styles.hotelName}>{category.name || 'Room category'}</Text>

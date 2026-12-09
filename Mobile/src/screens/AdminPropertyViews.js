@@ -1,8 +1,8 @@
 import React from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { Minus, Pencil, Plus, Trash2 } from 'lucide-react-native';
+import { Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Minus, Pencil, Plus, Trash2, X } from 'lucide-react-native';
 import { colors } from '../theme';
-import { Button, Card, Field, Notice } from '../components/ui';
+import { Button, Card, Field, HotelImage, Notice } from '../components/ui';
 import {
   addDays,
   adminStyles,
@@ -132,7 +132,7 @@ export function AdminPropertyView({
           <View style={adminStyles.headerActions}>
             <Text style={adminStyles.cardSub}>{categories.length} room category(ies)</Text>
             <Pressable
-              onPress={() => openForm('category', { id: null, name: '', description: '', basePrice: '3500', breakfastPrice: '600', maxOccupancy: '2', bedConfiguration: 'King Bed', totalRooms: '1' })}
+              onPress={() => openForm('category', { id: null, name: '', description: '', basePrice: '3500', breakfastPrice: '600', maxOccupancy: '2', bedConfiguration: 'King Bed', totalRooms: '1', images: [], imageUrlDraft: '' })}
               style={adminStyles.actionBtn}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -162,9 +162,10 @@ export function AdminPropertyView({
                 </View>
               </View>
               <View style={[adminStyles.wrapRow, { justifyContent: 'space-between' }]}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <StatusChip label={`${total} ${total === 1 ? 'Room' : 'Rooms'} Present`} tone="wine" />
                   <StatusChip label={`${avail} Avail`} tone="green" />
+                  {(cat.images?.length || 0) > 1 && <StatusChip label={`${cat.images.length} Photos`} tone="amber" />}
                 </View>
                 {canEdit && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -195,6 +196,8 @@ export function AdminPropertyView({
                         maxOccupancy: String(cat.maxOccupancy || 2),
                         bedConfiguration: cat.bedConfiguration || 'King Bed',
                         totalRooms: String(total),
+                        images: Array.isArray(cat.images) ? cat.images.slice(0, 3) : [],
+                        imageUrlDraft: '',
                       })}
                       style={adminStyles.secondaryBtn}
                     >
@@ -225,6 +228,7 @@ export function AdminPropertyView({
               maxOccupancy: Number(form.maxOccupancy || 2),
               bedConfiguration: form.bedConfiguration || 'King Bed',
               totalRooms: Number(form.totalRooms || 0),
+              images: Array.isArray(form.images) ? form.images.filter(Boolean).slice(0, 3) : [],
             };
             return runAction(async () => {
               if (form.id) await helpers.updateRoomCategory(form.id, body);
@@ -252,6 +256,66 @@ export function AdminPropertyView({
           </View>
           <Field label="Bed Type" value={form.bedConfiguration} onChangeText={(v) => setForm({ ...form, bedConfiguration: v })} />
           <Field label="Description" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} multiline />
+          <View style={{ marginTop: 4, marginBottom: 10 }}>
+            <Text style={adminStyles.chipFieldLabel}>Category Images ({(form.images || []).length}/3)</Text>
+            {(form.images || []).length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
+                {(form.images || []).map((imgUrl, idx) => (
+                  <View key={`${imgUrl}-${idx}`} style={{ marginRight: 8, position: 'relative' }}>
+                    <HotelImage uri={imgUrl} style={{ width: 88, height: 64, borderRadius: 8 }} fallback="PHOTO" />
+                    <Pressable
+                      onPress={() => setForm({ ...form, images: (form.images || []).filter((_, i) => i !== idx) })}
+                      style={{ position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.72)', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                      <X size={12} color="#fff" />
+                    </Pressable>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+            {(form.images || []).length < 3 && (
+              <View style={{ gap: 8 }}>
+                {Platform.OS === 'web' && (
+                  <View style={adminStyles.secondaryBtn}>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={async (e) => {
+                        const files = Array.from(e.target.files || []).slice(0, 3 - (form.images || []).length);
+                        e.target.value = '';
+                        if (!files.length) return;
+                        const fd = new FormData();
+                        files.forEach((f) => fd.append('images', f));
+                        const res = await helpers.uploadWebsiteImages(fd);
+                        const urls = (res?.images || res?.files || res?.urls || []).map((x) => (typeof x === 'string' ? x : x?.url || x?.path)).filter(Boolean);
+                        if (urls.length) setForm((prev) => ({ ...prev, images: [...(prev.images || []), ...urls].slice(0, 3) }));
+                      }}
+                    />
+                  </View>
+                )}
+                <View style={adminStyles.chipWrap}>
+                  {[
+                    { label: '+ Suite', value: '/images/rooms/suite_presidential_interior_1796214926045.jpg' },
+                    { label: '+ Palace', value: '/images/hotels/hero_royal_palace_jaipur_1796214924065.jpg' },
+                    { label: '+ Terrace', value: '/images/hotels/hero_lakeview_udaipur_1796214923919.jpg' },
+                  ].map((p) => {
+                    const added = (form.images || []).includes(p.value);
+                    return (
+                      <Pressable
+                        key={p.label}
+                        disabled={added}
+                        onPress={() => setForm({ ...form, images: [...(form.images || []), p.value].slice(0, 3) })}
+                        style={[adminStyles.choiceChip, added && { opacity: 0.45 }]}
+                      >
+                        <Text style={adminStyles.choiceChipText}>{p.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+          </View>
         </FormModal>
       </>
     );

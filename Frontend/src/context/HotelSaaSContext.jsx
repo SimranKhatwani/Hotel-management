@@ -967,7 +967,11 @@ export function HotelSaaSProvider({ children }) {
         maxOccupancy: Number(payload.maxOccupancy || (payload.maxAdults || 2) + (payload.maxChildren || 0)),
         bedConfiguration: payload.bedType || payload.bedConfiguration || 'King Bed',
         amenities: payload.amenities || [],
-        images: payload.image ? [payload.image] : payload.images || [],
+        images: Array.isArray(payload.images) && payload.images.length
+          ? payload.images.filter(Boolean).slice(0, 3)
+          : payload.image
+          ? [payload.image]
+          : [],
         ...(payload.totalRooms !== undefined && payload.totalRooms !== '' ? { totalRooms: Number(payload.totalRooms) } : {}),
       };
       let savedCategoryRes;
