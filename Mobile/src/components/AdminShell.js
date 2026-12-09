@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -39,6 +40,21 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { colors, radius, typography } from '../theme';
+
+let savedSidebarScrollY = 0;
+
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  const styleId = 'mobile-admin-no-scrollbar';
+  if (!document.getElementById(styleId)) {
+    const styleEl = document.createElement('style');
+    styleEl.id = styleId;
+    styleEl.textContent = `
+      [data-no-scrollbar="true"] { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+      [data-no-scrollbar="true"]::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+    `;
+    document.head.appendChild(styleEl);
+  }
+}
 
 export const ADMIN_NAV_GROUPS = [
   {
@@ -96,6 +112,132 @@ export const ADMIN_NAV_GROUPS = [
   },
 ];
 
+function SidebarContent({
+  session,
+  branches,
+  visibleGroups,
+  activeKey,
+  onSelectBranch,
+  onNavigateItem,
+  onLogout,
+  onClose,
+}) {
+  const navScrollRef = useRef(null);
+
+  const restoreScrollPosition = () => {
+    if (!navScrollRef.current || savedSidebarScrollY <= 0) return;
+    navScrollRef.current.scrollTo({ y: savedSidebarScrollY, animated: false });
+  };
+
+  useLayoutEffect(() => {
+    restoreScrollPosition();
+  }, [activeKey]);
+
+  useEffect(() => {
+    const timer = setTimeout(restoreScrollPosition, 0);
+    return () => clearTimeout(timer);
+  }, [activeKey]);
+
+  return (
+    <View style={styles.sidebar}>
+      <View style={styles.sidebarHeader}>
+        <View style={styles.brandRow}>
+          <View style={styles.brandBadge}>
+            <Text style={styles.brandBadgeText}>A</Text>
+          </View>
+          <View style={styles.brandTextWrap}>
+            <Text style={styles.brandName} numberOfLines={1}>
+              {session?.activeMembership?.tenant?.name || 'Property Console'}
+            </Text>
+            <Text style={styles.brandSub} numberOfLines={1}>
+              {session?.activeMembership?.role?.name || 'Hotel Staff'}
+            </Text>
+          </View>
+          {onClose && (
+            <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+              <X color={colors.ink} size={18} />
+            </Pressable>
+          )}
+        </View>
+
+        {branches.length > 1 && (
+          <View style={styles.branchRow}>
+            {branches.map((branch) => {
+              const selected = branch._id === session?.activeBranch?._id;
+              return (
+                <Pressable
+                  key={branch._id}
+                  onPress={() => onSelectBranch(branch)}
+                  style={[styles.branchPill, selected && styles.branchPillActive]}
+                >
+                  <Text style={[styles.branchPillText, selected && styles.branchPillTextActive]} numberOfLines={1}>
+                    {branch.code || branch.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+      </View>
+
+      <ScrollView
+        ref={navScrollRef}
+        style={[styles.navScroll, Platform.OS === 'web' && styles.webNoScrollbar]}
+        contentContainerStyle={styles.navScrollContent}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        dataSet={{ noScrollbar: 'true' }}
+        onLayout={restoreScrollPosition}
+        onContentSizeChange={restoreScrollPosition}
+        onScroll={(event) => {
+          savedSidebarScrollY = event.nativeEvent.contentOffset.y;
+        }}
+      >
+        {visibleGroups.map((group) => (
+          <View key={group.label} style={styles.navGroup}>
+            <Text style={styles.navGroupLabel}>{group.label.toUpperCase()}</Text>
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.key === activeKey;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => onNavigateItem(item)}
+                  style={[styles.navItem, isActive && styles.navItemActive]}
+                >
+                  <Icon color={isActive ? colors.brass : colors.muted} size={16} />
+                  <Text style={[styles.navItemText, isActive && styles.navItemTextActive]} numberOfLines={1}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </ScrollView>
+
+      <View style={styles.sidebarFooter}>
+        <View style={styles.userRow}>
+          <View style={styles.userAvatar}>
+            <Text style={styles.userAvatarText}>
+              {(session?.user?.name || 'H').slice(0, 1).toUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.userMeta}>
+            <Text style={styles.userName} numberOfLines={1}>{session?.user?.name || 'Hotel Admin'}</Text>
+            <Text style={styles.userEmail} numberOfLines={1}>{session?.user?.email}</Text>
+          </View>
+        </View>
+        <Pressable onPress={onLogout} style={styles.logoutBtn}>
+          <LogOut color={colors.red} size={15} />
+          <Text style={styles.logoutText}>Sign Out</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 export default function AdminShell({ navigation, activeKey, title, subtitle, children }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
@@ -128,101 +270,28 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, chi
     }
   };
 
+  const handleLogout = () => {
+    savedSidebarScrollY = 0;
+    logout();
+  };
+
   const branches = session?.availableBranches || [];
   const activeBranchName = session?.activeBranch?.name || session?.activeMembership?.tenant?.name || 'Hotel Property';
-
-  const SidebarBody = ({ onClose }) => (
-    <View style={styles.sidebar}>
-      <View style={styles.sidebarHeader}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandBadge}>
-            <Text style={styles.brandBadgeText}>A</Text>
-          </View>
-          <View style={styles.brandTextWrap}>
-            <Text style={styles.brandName} numberOfLines={1}>
-              {session?.activeMembership?.tenant?.name || 'Property Console'}
-            </Text>
-            <Text style={styles.brandSub} numberOfLines={1}>
-              {session?.activeMembership?.role?.name || 'Hotel Staff'}
-            </Text>
-          </View>
-          {onClose && (
-            <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
-              <X color={colors.ink} size={18} />
-            </Pressable>
-          )}
-        </View>
-
-        {branches.length > 1 && (
-          <View style={styles.branchRow}>
-            {branches.map((branch) => {
-              const selected = branch._id === session?.activeBranch?._id;
-              return (
-                <Pressable
-                  key={branch._id}
-                  onPress={() => selectScope(session.activeMembership, branch)}
-                  style={[styles.branchPill, selected && styles.branchPillActive]}
-                >
-                  <Text style={[styles.branchPillText, selected && styles.branchPillTextActive]} numberOfLines={1}>
-                    {branch.code || branch.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-      </View>
-
-      <ScrollView style={styles.navScroll} contentContainerStyle={styles.navScrollContent}>
-        {visibleGroups.map((group) => (
-          <View key={group.label} style={styles.navGroup}>
-            <Text style={styles.navGroupLabel}>{group.label.toUpperCase()}</Text>
-            {group.items.map((item) => {
-              const Icon = item.icon;
-              const isActive = item.key === activeKey;
-              return (
-                <Pressable
-                  key={item.key}
-                  onPress={() => navigateItem(item)}
-                  style={[styles.navItem, isActive && styles.navItemActive]}
-                >
-                  <Icon color={isActive ? colors.brass : colors.muted} size={16} />
-                  <Text style={[styles.navItemText, isActive && styles.navItemTextActive]} numberOfLines={1}>
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ))}
-      </ScrollView>
-
-      <View style={styles.sidebarFooter}>
-        <View style={styles.userRow}>
-          <View style={styles.userAvatar}>
-            <Text style={styles.userAvatarText}>
-              {(session?.user?.name || 'H').slice(0, 1).toUpperCase()}
-            </Text>
-          </View>
-          <View style={styles.userMeta}>
-            <Text style={styles.userName} numberOfLines={1}>{session?.user?.name || 'Hotel Admin'}</Text>
-            <Text style={styles.userEmail} numberOfLines={1}>{session?.user?.email}</Text>
-          </View>
-        </View>
-        <Pressable onPress={logout} style={styles.logoutBtn}>
-          <LogOut color={colors.red} size={15} />
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
       <View style={styles.shell}>
         {isDesktop && (
           <View style={styles.desktopSidebarSlot}>
-            <SidebarBody />
+            <SidebarContent
+              session={session}
+              branches={branches}
+              visibleGroups={visibleGroups}
+              activeKey={activeKey}
+              onSelectBranch={(branch) => selectScope(session.activeMembership, branch)}
+              onNavigateItem={navigateItem}
+              onLogout={handleLogout}
+            />
           </View>
         )}
 
@@ -258,7 +327,16 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, chi
         <Modal visible={drawerOpen} transparent animationType="fade" onRequestClose={() => setDrawerOpen(false)}>
           <View style={styles.drawerBackdrop}>
             <View style={styles.drawerPanel}>
-              <SidebarBody onClose={() => setDrawerOpen(false)} />
+              <SidebarContent
+                session={session}
+                branches={branches}
+                visibleGroups={visibleGroups}
+                activeKey={activeKey}
+                onSelectBranch={(branch) => selectScope(session.activeMembership, branch)}
+                onNavigateItem={navigateItem}
+                onLogout={handleLogout}
+                onClose={() => setDrawerOpen(false)}
+              />
             </View>
             <Pressable style={styles.drawerScrim} onPress={() => setDrawerOpen(false)} />
           </View>
@@ -287,6 +365,7 @@ const styles = StyleSheet.create({
   branchPillText: { fontSize: 10, fontWeight: '600', color: colors.ink },
   branchPillTextActive: { color: colors.white },
   navScroll: { flex: 1 },
+  webNoScrollbar: { scrollbarWidth: 'none', msOverflowStyle: 'none' },
   navScrollContent: { paddingHorizontal: 10, paddingVertical: 12, gap: 14 },
   navGroup: { gap: 2 },
   navGroupLabel: { paddingHorizontal: 10, marginBottom: 4, fontSize: 10, fontWeight: '700', letterSpacing: 1, color: '#9A9184' },

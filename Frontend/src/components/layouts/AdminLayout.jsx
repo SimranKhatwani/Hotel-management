@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, Navigate } from 'react-router-dom';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Building,
@@ -87,6 +87,8 @@ const NAV_GROUPS = [
   },
 ];
 
+let lastWebSidebarScrollTop = 0;
+
 export default function AdminLayout() {
   const { auth, state, getTenantPlan, hasPlanFeature, logoutHotelAdmin, switchAdminBranch, resetDemoData } =
     useHotelSaaS();
@@ -94,6 +96,19 @@ export default function AdminLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const desktopNavRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const restore = () => {
+      if (desktopNavRef.current) {
+        desktopNavRef.current.scrollTop = lastWebSidebarScrollTop;
+      }
+    };
+    restore();
+    const rafId = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(rafId);
+  }, [pathname, collapsed, state.loadingAdmin]);
 
   if (state.loadingAdmin) {
     return (
@@ -122,8 +137,12 @@ export default function AdminLayout() {
     (n) => (n.tenantId === tenant.id || n.tenantId === 'ALL') && !n.read
   ).length;
 
-  const renderSidebarLinks = (onItemClick) => (
-    <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+  const renderSidebarLinks = (onItemClick, isDesktop = false) => (
+    <div
+      ref={isDesktop ? desktopNavRef : undefined}
+      onScroll={isDesktop ? (e) => { lastWebSidebarScrollTop = e.currentTarget.scrollTop; } : undefined}
+      className="flex-1 overflow-y-auto no-scrollbar px-3 py-4 space-y-5"
+    >
       {NAV_GROUPS.map((group) => {
         const visibleItems = group.items.filter(
           (item) => !item.permission || permissions.has(item.permission)
@@ -225,7 +244,7 @@ export default function AdminLayout() {
           </button>
         </div>
 
-        {renderSidebarLinks(undefined)}
+        {renderSidebarLinks(undefined, true)}
 
         <div className="p-3 border-t border-[#E6E0D4] space-y-1.5 bg-[#FAF8F4]">
           <Link
@@ -267,7 +286,7 @@ export default function AdminLayout() {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            {renderSidebarLinks(() => setMobileOpen(false))}
+            {renderSidebarLinks(() => setMobileOpen(false), false)}
             <div className="p-3 border-t border-[#E6E0D4] space-y-1">
               <Link
                 to="/"
