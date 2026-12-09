@@ -5,6 +5,10 @@ import * as authService from '../services/auth.service.js';
 
 const REFRESH_COOKIE_NAME = 'refreshToken';
 
+function isMobileClient(req) {
+  return req.get('x-client-platform')?.trim().toLowerCase() === 'mobile';
+}
+
 function getRefreshCookieOptions(expiresAt) {
   return {
     httpOnly: true,
@@ -41,11 +45,14 @@ export const login = asyncHandler(async (req, res) => {
     userAgent: req.get('user-agent'),
   });
 
-  res.cookie(
-    REFRESH_COOKIE_NAME,
-    result.refreshToken,
-    getRefreshCookieOptions(result.refreshExpiresAt)
-  );
+  const mobile = isMobileClient(req);
+  if (!mobile) {
+    res.cookie(
+      REFRESH_COOKIE_NAME,
+      result.refreshToken,
+      getRefreshCookieOptions(result.refreshExpiresAt)
+    );
+  }
 
   return sendSuccess(res, {
     statusCode: 200,
@@ -53,36 +60,46 @@ export const login = asyncHandler(async (req, res) => {
     data: {
       user: result.user,
       accessToken: result.accessToken,
+      ...(mobile ? { refreshToken: result.refreshToken } : {}),
       memberships: result.memberships,
     },
   });
 });
 
 export const refreshToken = asyncHandler(async (req, res) => {
-  const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const mobile = isMobileClient(req);
+  const rawRefreshToken = mobile
+    ? req.body?.refreshToken || req.cookies?.[REFRESH_COOKIE_NAME]
+    : req.cookies?.[REFRESH_COOKIE_NAME];
   const result = await authService.rotateRefreshToken({
     rawRefreshToken,
     ip: req.ip,
     userAgent: req.get('user-agent'),
   });
 
-  res.cookie(
-    REFRESH_COOKIE_NAME,
-    result.refreshToken,
-    getRefreshCookieOptions(result.refreshExpiresAt)
-  );
+  if (!mobile) {
+    res.cookie(
+      REFRESH_COOKIE_NAME,
+      result.refreshToken,
+      getRefreshCookieOptions(result.refreshExpiresAt)
+    );
+  }
 
   return sendSuccess(res, {
     statusCode: 200,
     message: 'Access token refreshed successfully',
     data: {
       accessToken: result.accessToken,
+      ...(mobile ? { refreshToken: result.refreshToken } : {}),
     },
   });
 });
 
 export const logout = asyncHandler(async (req, res) => {
-  const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const mobile = isMobileClient(req);
+  const rawRefreshToken = mobile
+    ? req.body?.refreshToken || req.cookies?.[REFRESH_COOKIE_NAME]
+    : req.cookies?.[REFRESH_COOKIE_NAME];
   await authService.logoutUser({ rawRefreshToken });
 
   res.clearCookie(REFRESH_COOKIE_NAME, {

@@ -23,6 +23,7 @@ import {
   SavedHotelsScreen,
 } from '../screens/CustomerScreens';
 import { AdminHomeScreen, AdminModuleScreen, AdminProfileScreen, LoadingScreen } from '../screens/AdminScreens';
+import AdminWebsiteCmsScreen from '../screens/AdminWebsiteCmsScreen';
 
 const Root = createNativeStackNavigator();
 const Auth = createNativeStackNavigator();
@@ -77,9 +78,10 @@ function CustomerNavigator() {
 }
 
 function AdminNavigator() {
-  return <Admin.Navigator screenOptions={{ ...headerOptions, headerBackTitle: 'Dashboard' }}>
+  return <Admin.Navigator screenOptions={{ ...headerOptions, headerShown: false }}>
     <Admin.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: 'Operations' }} />
     <Admin.Screen name="AdminModule" component={AdminModuleScreen} options={{ title: 'Hotel operations' }} />
+    <Admin.Screen name="AdminWebsiteCms" component={AdminWebsiteCmsScreen} options={{ title: 'Website Management' }} />
     <Admin.Screen name="AdminProfile" component={AdminProfileScreen} options={{ title: 'Profile & settings' }} />
   </Admin.Navigator>;
 }

@@ -106,6 +106,22 @@ export async function apiRequest(config) {
   return response.data?.data ?? response.data;
 }
 
+export async function fetchAssetDataUri(path) {
+  requireApiUrl();
+  const normalizedPath = path.startsWith('/api/') ? path.slice(4) : path;
+  const response = await client.get(normalizedPath, { responseType: 'blob' });
+  if (Platform.OS === 'web' && typeof URL !== 'undefined') {
+    return { uri: URL.createObjectURL(response.data), revoke: true };
+  }
+  const reader = new FileReader();
+  const dataUri = await new Promise((resolve, reject) => {
+    reader.onloadend = () => resolve(String(reader.result || ''));
+    reader.onerror = reject;
+    reader.readAsDataURL(response.data);
+  });
+  return { uri: dataUri, revoke: false };
+}
+
 export function getErrorMessage(error) {
   if (error?.response?.data?.errors?.length) {
     return error.response.data.errors[0].message || error.response.data.errors[0].msg;

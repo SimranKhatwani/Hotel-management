@@ -648,7 +648,7 @@ export default function WebsiteCmsPage() {
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-[#1C1917]">Import Images from Computer</div>
-                  <p className="text-[11px] text-[#78716C]">JPEG, PNG, or WebP (max 5 MB each) · Stored directly in MongoDB GridFS</p>
+                  <p className="text-[11px] text-[#78716C]">JPEG, PNG, or WebP (max 5 MB each) · Stored securely in the database</p>
                 </div>
                 {uploading && <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8A6A33]"><LoaderCircle className="w-3.5 h-3.5 animate-spin" /> Uploading…</span>}
               </div>

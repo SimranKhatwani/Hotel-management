@@ -1,134 +1,232 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { staffApi, hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
-import { colors, radius, space, typography } from '../theme';
-import { Button, Card, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
-import { hotelImages } from '../assets/hotelImages';
+import { colors, radius, typography } from '../theme';
+import AdminShell from '../components/AdminShell';
+import { Button, Card, Field, Notice, Page, Title } from '../components/ui';
 
-const modules = [
-  { id: 'bookings', label: 'Bookings', permission: 'booking.view', load: () => staffApi.bookings(), rows: ['bookings'] },
-  { id: 'frontdesk', label: 'Front desk', permission: 'booking.view', load: () => staffApi.arrivals(), rows: ['arrivals', 'bookings'] },
-  { id: 'guests', label: 'Guest management', permission: 'guest.view', load: () => staffApi.guests(), rows: ['guests'] },
-  { id: 'rooms', label: 'Rooms & availability', permission: 'room.view', load: () => staffApi.rooms(), rows: ['rooms'] },
-  { id: 'housekeeping', label: 'Housekeeping', permission: 'housekeeping.view', load: () => staffApi.housekeeping(), rows: ['tasks'] },
-  { id: 'maintenance', label: 'Maintenance', permission: 'maintenance.view', load: () => staffApi.maintenance(), rows: ['requests'] },
-  { id: 'services', label: 'Service orders', permission: 'service.view', load: () => staffApi.serviceOrders(), rows: ['orders', 'serviceOrders'] },
-  { id: 'payments', label: 'Payments', permission: 'payment.view', load: () => staffApi.payments(), rows: ['payments'] },
-  { id: 'folios', label: 'Folios', permission: 'folio.view', load: () => staffApi.folios(), rows: ['folios'] },
-  { id: 'notifications', label: 'Notifications', permission: 'notification.view', load: () => staffApi.notifications(), rows: ['notifications'] },
-];
+const MODULE_DEFINITIONS = {
+  frontdesk: { label: 'Front Desk', permission: 'booking.view', load: () => staffApi.arrivals(), rows: ['arrivals', 'bookings'] },
+  bookings: { label: 'Reservations', permission: 'booking.view', load: () => staffApi.bookings({ limit: 50 }), rows: ['bookings'] },
+  inventory: { label: 'Room Inventory', permission: 'room.view', load: () => staffApi.rooms(), rows: ['rooms'] },
+  housekeeping: { label: 'Housekeeping', permission: 'housekeeping.view', load: () => staffApi.housekeeping(), rows: ['tasks'] },
+  maintenance: { label: 'Maintenance', permission: 'maintenance.view', load: () => staffApi.maintenance(), rows: ['requests', 'maintenanceRequests'] },
+  'hotel-profile': { label: 'Hotel Profile', permission: 'hotel.view', load: () => staffApi.hotelProfiles(), rows: ['profiles'] },
+  'room-categories': { label: 'Room Categories', permission: 'room.view', load: () => staffApi.roomCategories(), rows: ['categories'] },
+  rooms: { label: 'Rooms', permission: 'room.view', load: () => staffApi.rooms(), rows: ['rooms'] },
+  pricing: { label: 'Rate & Pricing', permission: 'rate.view', load: () => staffApi.rates(), rows: ['rates'] },
+  coupons: { label: 'Coupons & Offers', permission: 'coupon.view', load: () => staffApi.coupons(), rows: ['coupons'] },
+  guests: { label: 'Guests / CRM', permission: 'guest.view', load: () => staffApi.guests(), rows: ['guests'] },
+  payments: { label: 'Payments & Billing', permission: 'payment.view', load: () => staffApi.payments(), rows: ['payments'] },
+  folios: { label: 'Guest Folios', permission: 'folio.view', load: () => staffApi.folios(), rows: ['folios'] },
+  restaurant: { label: 'Restaurant & Dining', permission: 'service.view', load: () => staffApi.serviceOrders(), rows: ['orders', 'serviceOrders'] },
+  services: { label: 'Services & Spa', permission: 'service.view', load: () => staffApi.services(), rows: ['services'] },
+  reports: { label: 'Reports & Analytics', permission: 'reports.view', load: () => staffApi.dashboard(), rows: null },
+  staff: { label: 'Staff Management', permission: 'staff.view', load: () => staffApi.staff(), rows: ['staff'] },
+  notifications: { label: 'Notifications', permission: 'notification.view', load: () => staffApi.notifications(), rows: ['notifications'] },
+};
 
-const asArray = (value) => Array.isArray(value) ? value : [];
+const asArray = (value) => (Array.isArray(value) ? value : []);
 const idOf = (item) => item?._id || item?.id;
-const humanize = (value) => String(value || '').replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+const humanize = (value) =>
+  String(value || '')
+    .replaceAll('_', ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 
 export function AdminHomeScreen({ navigation }) {
-  const { session, logout } = useAuth();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 680;
+  const { session } = useAuth();
   const permissions = session?.activeMembership?.permissions || [];
   const allowed = useMemo(() => new Set(permissions.map((item) => item.toLowerCase())), [permissions]);
-  const visibleModules = modules.filter((item) => allowed.has(item.permission));
   const [dashboard, setDashboard] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function loadDashboard() {
+  const loadDashboard = useCallback(async () => {
     if (!allowed.has('reports.view')) return;
-    setBusy(true); setError('');
-    try { setDashboard(await staffApi.dashboard()); }
-    catch (e) { setError(getErrorMessage(e)); }
-    finally { setBusy(false); }
-  }
-  useEffect(() => { loadDashboard(); }, [session?.activeMembership?.membershipId]);
+    setBusy(true);
+    setError('');
+    try {
+      setDashboard(await staffApi.dashboard());
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [allowed]);
 
-  const kpis = dashboard ? [
-    ['Guests', dashboard.totalGuests],
-    ['Collected', `₹${Number(dashboard.revenue?.grossCollected || 0).toLocaleString('en-IN')}`],
-    ['Open folios', dashboard.outstandingDues?.openFolios || 0],
-    ['Rooms', (dashboard.roomsByStatus || []).reduce((sum, item) => sum + Number(item.count || 0), 0)],
-  ] : [];
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard, session?.activeMembership?.membershipId, session?.activeBranch?._id]);
 
-  return <Page>
-    <View style={styles.adminMasthead}>
-      <HotelImage uri={hotelImages.jaipur} style={StyleSheet.absoluteFill} fallback="AURELIA PALACES" />
-      <View style={styles.adminShade} />
-      <Text style={styles.adminEyebrow}>{session?.activeMembership?.tenant?.name || 'HOTEL OPERATIONS'}</Text>
-      <Text style={styles.adminTitle}>Good day, {session?.user?.name?.split(' ')[0] || 'Team'}.</Text>
-      <Text style={styles.adminSubtitle}>{session?.activeBranch?.name || session?.activeMembership?.role?.name || 'Authorized workspace'}</Text>
-    </View>
-    {allowed.has('reports.view') ? <>
-      <Title eyebrow="Today">Operations overview</Title>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {!dashboard && !busy && <Notice>Dashboard metrics are not available right now.</Notice>}
-      <View style={styles.kpiGrid}>{kpis.map(([label, value]) => <Card key={label} style={styles.kpi}><Text style={styles.kpiValue}>{value}</Text><Text style={styles.kpiLabel}>{label}</Text></Card>)}</View>
-      {!!dashboard?.bookingsByStatus?.length && <Card><Text style={styles.cardHeading}>Bookings by status</Text>{dashboard.bookingsByStatus.map((row) => <Text style={styles.bodyText} key={row._id}>{humanize(row._id)}  ·  {row.count}</Text>)}</Card>}
-      {!!dashboard?.housekeepingByStatus?.length && <Card><Text style={styles.cardHeading}>Housekeeping</Text>{dashboard.housekeepingByStatus.map((row) => <Text style={styles.bodyText} key={row._id}>{humanize(row._id)}  ·  {row.count}</Text>)}</Card>}
-    </> : <Notice>Your role does not include reports.view. Operational modules below are still available according to assigned permissions.</Notice>}
-    <Title eyebrow="Workspace">Your modules</Title>
-    {!visibleModules.length && <Notice>No operational modules are assigned to this membership.</Notice>}
-    <View style={styles.moduleGrid}>{visibleModules.map((item) => <Pressable key={item.id} onPress={() => navigation.navigate('AdminModule', { moduleId: item.id })} style={styles.moduleButton}>
-      <Text style={styles.moduleLabel}>{item.label}</Text><Text style={styles.moduleArrow}>›</Text>
-    </Pressable>)}</View>
-    <Button title="Profile & settings" secondary onPress={() => navigation.navigate('AdminProfile')} />
-    <Button title="Sign out" secondary onPress={logout} />
-  </Page>;
+  const kpis = dashboard
+    ? [
+        ['Total Guests', dashboard.totalGuests ?? 0],
+        ['Gross Collected', `₹${Number(dashboard.revenue?.grossCollected || 0).toLocaleString('en-IN')}`],
+        ['Open Folios', dashboard.outstandingDues?.openFolios || 0],
+        ['Total Rooms', (dashboard.roomsByStatus || []).reduce((sum, item) => sum + Number(item.count || 0), 0)],
+      ]
+    : [];
+
+  return (
+    <AdminShell
+      navigation={navigation}
+      activeKey="dashboard"
+      title={`Good day, ${session?.user?.name?.split(' ')[0] || 'Team'}`}
+      subtitle={`${session?.activeMembership?.tenant?.name || 'Hotel'} · ${session?.activeBranch?.name || session?.activeMembership?.role?.name || 'Operations'}`}
+    >
+      <View style={styles.heroBanner}>
+        <View style={styles.heroBannerBody}>
+          <Text style={styles.heroEyebrow}>OPERATIONS CONSOLE</Text>
+          <Text style={styles.heroTitle}>{session?.activeBranch?.name || session?.activeMembership?.tenant?.name || 'Hotel Overview'}</Text>
+          <Text style={styles.heroSub}>
+            Use the sidebar to switch between Operations, Property & Rates, Guests & Billing, and Website Management.
+          </Text>
+        </View>
+        <Button title={busy ? 'Refreshing…' : 'Refresh'} secondary compact onPress={loadDashboard} busy={busy} />
+      </View>
+
+      {allowed.has('reports.view') ? (
+        <View style={styles.section}>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {!dashboard && !busy && !error && <Notice>Dashboard metrics are currently empty.</Notice>}
+          <View style={styles.kpiGrid}>
+            {kpis.map(([label, value]) => (
+              <Card key={label} style={[styles.kpiCard, isWide && styles.kpiCardWide]}>
+                <Text style={styles.kpiValue}>{value}</Text>
+                <Text style={styles.kpiLabel}>{label}</Text>
+              </Card>
+            ))}
+          </View>
+
+          <View style={[styles.summaryGrid, isWide && styles.summaryGridWide]}>
+            {!!dashboard?.bookingsByStatus?.length && (
+              <Card style={styles.summaryCard}>
+                <Text style={styles.cardHeading}>Bookings by status</Text>
+                {dashboard.bookingsByStatus.map((row) => (
+                  <View key={row._id} style={styles.metricRow}>
+                    <Text style={styles.bodyText}>{humanize(row._id)}</Text>
+                    <Text style={styles.metricValue}>{row.count}</Text>
+                  </View>
+                ))}
+              </Card>
+            )}
+            {!!dashboard?.housekeepingByStatus?.length && (
+              <Card style={styles.summaryCard}>
+                <Text style={styles.cardHeading}>Housekeeping queue</Text>
+                {dashboard.housekeepingByStatus.map((row) => (
+                  <View key={row._id} style={styles.metricRow}>
+                    <Text style={styles.bodyText}>{humanize(row._id)}</Text>
+                    <Text style={styles.metricValue}>{row.count}</Text>
+                  </View>
+                ))}
+              </Card>
+            )}
+          </View>
+        </View>
+      ) : (
+        <Notice>Use the sidebar navigation to open your assigned hotel operations modules.</Notice>
+      )}
+    </AdminShell>
+  );
 }
 
-export function AdminModuleScreen({ route }) {
+export function AdminModuleScreen({ navigation, route }) {
+  const moduleId = route.params?.moduleId || 'bookings';
+  const module = MODULE_DEFINITIONS[moduleId];
   const { session } = useAuth();
-  const module = modules.find((item) => item.id === route.params?.moduleId);
-  const allowed = new Set((session?.activeMembership?.permissions || []).map((item) => item.toLowerCase()));
+  const allowed = useMemo(
+    () => new Set((session?.activeMembership?.permissions || []).map((item) => item.toLowerCase())),
+    [session?.activeMembership?.permissions]
+  );
+
   const [rows, setRows] = useState([]);
+  const [reportData, setReportData] = useState(null);
   const [mode, setMode] = useState('arrivals');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!module || !allowed.has(module.permission)) return;
-    setBusy(true); setError('');
+    setBusy(true);
+    setError('');
     try {
       let result;
-      if (module.id === 'frontdesk') result = mode === 'departures' ? await staffApi.departures() : await staffApi.arrivals();
-      else result = await module.load();
-      const items = Array.isArray(result) ? result : module.rows.flatMap((key) => asArray(result?.[key]));
-      setRows(items);
-    } catch (e) { setRows([]); setError(getErrorMessage(e)); }
-    finally { setBusy(false); }
+      if (moduleId === 'frontdesk') {
+        result = mode === 'departures' ? await staffApi.departures() : await staffApi.arrivals();
+      } else {
+        result = await module.load();
+      }
+      if (moduleId === 'reports') {
+        setReportData(result);
+        setRows([]);
+      } else {
+        setReportData(null);
+        const items = Array.isArray(result) ? result : (module.rows || []).flatMap((key) => asArray(result?.[key]));
+        setRows(items);
+      }
+    } catch (e) {
+      setRows([]);
+      setReportData(null);
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [allowed, mode, module, moduleId]);
+
+  useEffect(() => {
+    load();
+  }, [load, session?.activeMembership?.membershipId, session?.activeBranch?._id]);
+
+  if (!module || !allowed.has(module.permission)) {
+    return (
+      <AdminShell navigation={navigation} activeKey={moduleId} title={module?.label || 'Module'} subtitle="Access control">
+        <Notice tone="error">This module is not assigned to your active role.</Notice>
+      </AdminShell>
+    );
   }
-
-  useEffect(() => { load(); }, [module?.id, mode, session?.activeMembership?.membershipId]);
-
-  if (!module || !allowed.has(module.permission)) return <Page><Title>Access unavailable</Title><Notice tone="error">This module is not assigned to the active role. The server independently checks every API request.</Notice></Page>;
 
   async function updateTask(item) {
     const id = idOf(item);
-    const status = module.id === 'housekeeping'
-      ? (item.status === 'IN_PROGRESS' ? 'COMPLETED' : 'IN_PROGRESS')
-      : (item.status === 'IN_PROGRESS' ? 'COMPLETED' : 'IN_PROGRESS');
-    setBusy(true); setError('');
+    const nextStatus = item.status === 'IN_PROGRESS' ? 'COMPLETED' : 'IN_PROGRESS';
+    setBusy(true);
+    setError('');
     try {
-      if (module.id === 'housekeeping') await staffApi.updateHousekeepingStatus(id, status);
-      else await staffApi.updateMaintenanceStatus(id, status);
+      if (moduleId === 'housekeeping') await staffApi.updateHousekeepingStatus(id, nextStatus);
+      else await staffApi.updateMaintenanceStatus(id, nextStatus);
       await load();
-    } catch (e) { setError(getErrorMessage(e)); }
-    finally { setBusy(false); }
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function runFrontdeskAction(item, action) {
     const label = action === 'checkin' ? 'Check in' : 'Check out';
     Alert.alert(`${label} guest?`, `Confirm this ${label.toLowerCase()} through the front desk workflow.`, [
       { text: 'Not now', style: 'cancel' },
-      { text: label, onPress: async () => {
-        setBusy(true); setError('');
-        try {
-          if (action === 'checkin') await staffApi.checkIn(idOf(item));
-          else await staffApi.checkOut(idOf(item));
-          await load();
-        } catch (e) { setError(getErrorMessage(e)); }
-        finally { setBusy(false); }
-      } },
+      {
+        text: label,
+        onPress: async () => {
+          setBusy(true);
+          setError('');
+          try {
+            if (action === 'checkin') await staffApi.checkIn(idOf(item));
+            else await staffApi.checkOut(idOf(item));
+            await load();
+          } catch (e) {
+            setError(getErrorMessage(e));
+          } finally {
+            setBusy(false);
+          }
+        },
+      },
     ]);
   }
 
@@ -137,37 +235,114 @@ export function AdminModuleScreen({ route }) {
   const canCheckIn = allowed.has('frontdesk.checkin');
   const canCheckOut = allowed.has('frontdesk.checkout');
 
-  return <Page>
-    <Title eyebrow="Authorized module">{module.label}</Title>
-    {module.id === 'frontdesk' && <View style={styles.moduleTabs}>
-      <Pressable onPress={() => setMode('arrivals')} style={[styles.moduleTab, mode === 'arrivals' && styles.moduleTabActive]}><Text style={styles.moduleTabText}>Arrivals</Text></Pressable>
-      <Pressable onPress={() => setMode('departures')} style={[styles.moduleTab, mode === 'departures' && styles.moduleTabActive]}><Text style={styles.moduleTabText}>Departures</Text></Pressable>
-    </View>}
-    {error ? <Notice tone="error">{error}</Notice> : null}
-    {busy && <Notice>Loading operational records…</Notice>}
-    {!rows.length && !busy && !error && <Notice>No records are available in this view.</Notice>}
-    {rows.map((item, index) => {
-      const guestName = item.guest?.name || item.guestName || item.name || 'Record';
-      const roomName = item.room?.roomNumber || item.roomNumber || item.number || '';
-      const dateText = item.checkIn ? `${new Date(item.checkIn).toLocaleDateString()} – ${new Date(item.checkOut).toLocaleDateString()}` : '';
-      const status = item.status || item.bookingStatus || item.paymentStatus || 'ACTIVE';
-      const manageable = module.id === 'housekeeping' ? canManageHousekeeping : module.id === 'maintenance' ? canManageMaintenance : false;
-      return <Card key={idOf(item) || index}>
-        <Text style={styles.cardHeading}>{guestName}{roomName ? ` · Room ${roomName}` : ''}</Text>
-        {!!item.issue && <Text style={styles.bodyText}>{item.issue}</Text>}
-        {!!item.description && <Text style={styles.bodyText}>{item.description}</Text>}
-        {!!dateText && <Text style={styles.bodyText}>{dateText}</Text>}
-        <Text style={styles.recordStatus}>{humanize(status)}{item.priority ? `  ·  ${humanize(item.priority)}` : ''}</Text>
-        {manageable && !['COMPLETED', 'CANCELLED'].includes(String(status).toUpperCase()) && <Button title={status === 'IN_PROGRESS' ? 'Mark completed' : 'Start task'} compact onPress={() => updateTask(item)} busy={busy} />}
-        {module.id === 'frontdesk' && mode === 'arrivals' && canCheckIn && <Button title="Check in" compact onPress={() => runFrontdeskAction(item, 'checkin')} busy={busy} />}
-        {module.id === 'frontdesk' && mode === 'departures' && canCheckOut && <Button title="Check out" compact onPress={() => runFrontdeskAction(item, 'checkout')} busy={busy} />}
-      </Card>;
-    })}
-    <Button title={busy ? 'Refreshing…' : 'Refresh'} secondary onPress={load} busy={busy} />
-  </Page>;
+  return (
+    <AdminShell navigation={navigation} activeKey={moduleId} title={module.label}>
+      <View style={styles.toolbarRow}>
+        {moduleId === 'frontdesk' ? (
+          <View style={styles.moduleTabs}>
+            <Pressable onPress={() => setMode('arrivals')} style={[styles.moduleTab, mode === 'arrivals' && styles.moduleTabActive]}>
+              <Text style={[styles.moduleTabText, mode === 'arrivals' && styles.moduleTabTextActive]}>Arrivals</Text>
+            </Pressable>
+            <Pressable onPress={() => setMode('departures')} style={[styles.moduleTab, mode === 'departures' && styles.moduleTabActive]}>
+              <Text style={[styles.moduleTabText, mode === 'departures' && styles.moduleTabTextActive]}>Departures</Text>
+            </Pressable>
+          </View>
+        ) : <View />}
+        <Button title={busy ? 'Refreshing…' : 'Refresh'} secondary compact onPress={load} busy={busy} />
+      </View>
+
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {busy && <Notice>Loading {module.label.toLowerCase()}…</Notice>}
+
+      {moduleId === 'reports' && reportData && (
+        <Card>
+          <Text style={styles.cardHeading}>Financial & Occupancy Summary</Text>
+          <Text style={styles.bodyText}>Total Guests: {reportData.totalGuests ?? 0}</Text>
+          <Text style={styles.bodyText}>Gross Collected: ₹{Number(reportData.revenue?.grossCollected || 0).toLocaleString('en-IN')}</Text>
+          <Text style={styles.bodyText}>Open Folios: {reportData.outstandingDues?.openFolios || 0}</Text>
+          <Text style={styles.bodyText}>
+            Outstanding Balance: ₹{Number(reportData.outstandingDues?.totalDue || 0).toLocaleString('en-IN')}
+          </Text>
+        </Card>
+      )}
+
+      {moduleId !== 'reports' && !rows.length && !busy && !error && (
+        <Notice>No records are available in {module.label}.</Notice>
+      )}
+
+      {rows.map((item, index) => {
+        const heading =
+          item.bookingReference
+          || item.guestId?.name
+          || item.guest?.name
+          || item.guestName
+          || item.hotelName
+          || item.userId?.name
+          || item.code
+          || item.title
+          || item.name
+          || (item.roomNumber ? `Room ${item.roomNumber}` : null)
+          || item.folioNumber
+          || 'Record';
+        const roomName = item.room?.roomNumber || item.roomNumber || item.number || '';
+        const dateText = item.checkIn ? `${new Date(item.checkIn).toLocaleDateString()} – ${new Date(item.checkOut).toLocaleDateString()}` : '';
+        const priceVal = item.totalAmount ?? item.amount ?? item.basePrice ?? item.price ?? item.balanceDue;
+        const status = item.status || item.bookingStatus || item.paymentStatus || (item.isPublished ? 'Published' : 'ACTIVE');
+        const manageable = moduleId === 'housekeeping' ? canManageHousekeeping : moduleId === 'maintenance' ? canManageMaintenance : false;
+
+        return (
+          <Card key={idOf(item) || index}>
+            <View style={styles.recordHeader}>
+              <Text style={styles.cardHeading}>
+                {heading}{roomName && !String(heading).includes(roomName) ? ` · Room ${roomName}` : ''}
+              </Text>
+              <Text style={styles.recordStatus}>{humanize(status)}</Text>
+            </View>
+            {!!item.roleId?.name && <Text style={styles.bodyText}>Role: {item.roleId.name}</Text>}
+            {!!item.userId?.email && <Text style={styles.bodyText}>{item.userId.email}</Text>}
+            {!!item.email && <Text style={styles.bodyText}>{item.email}{item.phone ? ` · ${item.phone}` : ''}</Text>}
+            {!!item.city && <Text style={styles.bodyText}>{[item.address, item.city, item.state].filter(Boolean).join(', ')}</Text>}
+            {!!item.issue && <Text style={styles.bodyText}>{item.issue}</Text>}
+            {!!item.message && <Text style={styles.bodyText}>{item.message}</Text>}
+            {!!item.description && <Text style={styles.bodyText}>{item.description}</Text>}
+            {!!dateText && <Text style={styles.bodyText}>{dateText}</Text>}
+            {priceVal !== undefined && priceVal !== null && (
+              <Text style={styles.amountText}>₹{Number(priceVal || 0).toLocaleString('en-IN')}</Text>
+            )}
+
+            {manageable && !['COMPLETED', 'CANCELLED'].includes(String(status).toUpperCase()) && (
+              <Button
+                title={status === 'IN_PROGRESS' ? 'Mark completed' : 'Start task'}
+                compact
+                onPress={() => updateTask(item)}
+                busy={busy}
+              />
+            )}
+            {moduleId === 'frontdesk' && mode === 'arrivals' && canCheckIn && (
+              <Button title="Check in" compact onPress={() => runFrontdeskAction(item, 'checkin')} busy={busy} />
+            )}
+            {moduleId === 'frontdesk' && mode === 'departures' && canCheckOut && (
+              <Button title="Check out" compact onPress={() => runFrontdeskAction(item, 'checkout')} busy={busy} />
+            )}
+            {moduleId === 'notifications' && !item.isRead && (
+              <Button
+                title="Mark as read"
+                secondary
+                compact
+                onPress={async () => {
+                  await staffApi.markNotificationRead(idOf(item));
+                  await load();
+                }}
+              />
+            )}
+          </Card>
+        );
+      })}
+    </AdminShell>
+  );
 }
 
-export function AdminProfileScreen() {
+export function AdminProfileScreen({ navigation }) {
   const { session, logout } = useAuth();
   const [form, setForm] = useState({ name: session?.user?.name || '', phone: session?.user?.phone || '' });
   const [message, setMessage] = useState('');
@@ -179,48 +354,84 @@ export function AdminProfileScreen() {
       setError('Enter a mobile number with exactly 10 digits, or leave it blank.');
       return;
     }
-    setBusy(true); setError(''); setMessage('');
-    try { await hotelApi.updateProfile({ ...form, phone: sanitizeMobileNumber(form.phone) || null }); setMessage('Profile updated.'); }
-    catch (e) { setError(getErrorMessage(e)); }
-    finally { setBusy(false); }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await hotelApi.updateProfile({ ...form, phone: sanitizeMobileNumber(form.phone) || null });
+      setMessage('Profile updated.');
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
   }
-  return <Page>
-    <Title eyebrow="Staff account">Profile & settings</Title>
-    <Card><Text style={styles.cardHeading}>{session?.activeMembership?.tenant?.name}</Text><Text style={styles.bodyText}>{session?.activeMembership?.role?.name} · {session?.activeBranch?.name || 'All assigned branches'}</Text><Text style={styles.bodyText}>{session?.user?.email}</Text></Card>
-    {error ? <Notice tone="error">{error}</Notice> : null}
-    {message ? <Notice>{message}</Notice> : null}
-    <Field label="Name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} />
-    <Field label="Mobile" value={form.phone} onChangeText={(phone) => setForm({ ...form, phone })} keyboardType="phone-pad" />
-    <Button title="Save profile" onPress={save} busy={busy} />
-    <Button title="Sign out" secondary onPress={logout} />
-  </Page>;
+
+  return (
+    <AdminShell navigation={navigation} activeKey="settings" title="Profile & Settings" subtitle="Staff account">
+      <Card>
+        <Text style={styles.cardHeading}>{session?.activeMembership?.tenant?.name}</Text>
+        <Text style={styles.bodyText}>{session?.activeMembership?.role?.name} · {session?.activeBranch?.name || 'All assigned branches'}</Text>
+        <Text style={styles.bodyText}>{session?.user?.email}</Text>
+      </Card>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {message ? <Notice>{message}</Notice> : null}
+      <Field label="Name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} />
+      <Field label="Mobile" value={form.phone} onChangeText={(phone) => setForm({ ...form, phone })} keyboardType="phone-pad" />
+      <Button title="Save profile" onPress={save} busy={busy} />
+      <Button title="Sign out" secondary onPress={logout} />
+    </AdminShell>
+  );
 }
 
 export function LoadingScreen() {
-  return <Page style={styles.splash}><Text style={styles.splashMark}>A</Text><Text style={styles.splashName}>AURELIA</Text><Text style={styles.splashCaption}>HOTEL COLLECTION</Text></Page>;
+  return (
+    <Page style={styles.splash}>
+      <Text style={styles.splashMark}>A</Text>
+      <Text style={styles.splashName}>AURELIA</Text>
+      <Text style={styles.splashCaption}>HOTEL COLLECTION</Text>
+    </Page>
+  );
 }
 
 const styles = StyleSheet.create({
-  adminMasthead: { minHeight: 178, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: colors.wine, padding: 19, marginHorizontal: -space.md, marginTop: -space.md, marginBottom: 22 },
-  adminShade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(40, 20, 23, 0.6)' },
-  adminEyebrow: { color: colors.brass, fontFamily: typography.sans, fontSize: 9, fontWeight: '700', letterSpacing: 1.4 },
-  adminTitle: { color: colors.white, fontFamily: typography.display, fontSize: 29, fontWeight: '600', marginTop: 6 },
-  adminSubtitle: { color: '#F1E8DE', fontFamily: typography.sans, fontSize: 11, marginTop: 4 },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  kpi: { width: '48%', marginBottom: 0, borderTopColor: colors.brass, borderTopWidth: 2 },
-  kpiValue: { color: colors.wine, fontFamily: typography.display, fontSize: 24, fontWeight: '600' },
-  kpiLabel: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, marginTop: 4 },
-  moduleGrid: { gap: 8, marginBottom: 12 },
-  moduleButton: { minHeight: 52, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white, paddingHorizontal: 14, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  moduleLabel: { color: colors.ink, fontFamily: typography.sans, fontSize: 12, fontWeight: '700' },
-  moduleArrow: { color: colors.wine, fontFamily: typography.display, fontSize: 24 },
-  cardHeading: { color: colors.ink, fontFamily: typography.display, fontSize: 19, fontWeight: '600', marginBottom: 5 },
-  bodyText: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, lineHeight: 19, marginTop: 3 },
-  recordStatus: { color: colors.green, fontFamily: typography.sans, fontWeight: '700', fontSize: 10, marginTop: 10 },
-  moduleTabs: { flexDirection: 'row', marginBottom: 12, gap: 8 },
-  moduleTab: { flex: 1, minHeight: 40, backgroundColor: colors.sand, justifyContent: 'center', alignItems: 'center', borderRadius: radius.sm },
-  moduleTabActive: { backgroundColor: colors.wine },
+  heroBanner: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: colors.wine,
+    borderRadius: radius.lg,
+    padding: 18,
+    marginBottom: 16,
+  },
+  heroBannerBody: { flex: 1, minWidth: 220 },
+  heroEyebrow: { color: colors.brass, fontFamily: typography.sans, fontSize: 10, fontWeight: '700', letterSpacing: 1.4 },
+  heroTitle: { color: colors.white, fontFamily: typography.display, fontSize: 26, fontWeight: '600', marginTop: 4 },
+  heroSub: { color: '#EFE5D6', fontFamily: typography.sans, fontSize: 12, marginTop: 4, lineHeight: 18 },
+  section: { gap: 12 },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  kpiCard: { flexBasis: '47%', flexGrow: 1, marginBottom: 0, borderTopColor: colors.brass, borderTopWidth: 2 },
+  kpiCardWide: { flexBasis: '22%' },
+  kpiValue: { color: colors.wine, fontFamily: typography.display, fontSize: 26, fontWeight: '600' },
+  kpiLabel: { color: colors.muted, fontFamily: typography.sans, fontSize: 11, marginTop: 4 },
+  summaryGrid: { gap: 10 },
+  summaryGridWide: { flexDirection: 'row', gap: 12 },
+  summaryCard: { flex: 1, marginBottom: 0 },
+  metricRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: colors.field },
+  metricValue: { fontWeight: '700', fontSize: 13, color: colors.wine },
+  toolbarRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 },
+  cardHeading: { color: colors.ink, fontFamily: typography.display, fontSize: 18, fontWeight: '600', flex: 1 },
+  recordHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, marginBottom: 4 },
+  bodyText: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, lineHeight: 19, marginTop: 2 },
+  amountText: { color: colors.wine, fontFamily: typography.sansBold, fontSize: 13, fontWeight: '700', marginTop: 6 },
+  recordStatus: { color: colors.green, fontFamily: typography.sans, fontWeight: '700', fontSize: 10, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: '#EDF6F2', borderRadius: radius.pill },
+  moduleTabs: { flexDirection: 'row', gap: 8, flex: 1, maxWidth: 280 },
+  moduleTab: { flex: 1, minHeight: 38, backgroundColor: colors.sand, justifyContent: 'center', alignItems: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.line },
+  moduleTabActive: { backgroundColor: colors.wine, borderColor: colors.wine },
   moduleTabText: { color: colors.ink, fontFamily: typography.sans, fontWeight: '700', fontSize: 11 },
+  moduleTabTextActive: { color: colors.white },
   splash: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },
   splashMark: { color: colors.brass, backgroundColor: colors.wine, width: 64, height: 64, textAlign: 'center', textAlignVertical: 'center', fontSize: 38, marginBottom: 12 },
   splashName: { color: colors.wine, fontSize: 19, fontWeight: '800', letterSpacing: 4 },

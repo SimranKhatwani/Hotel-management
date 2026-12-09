@@ -1,4 +1,4 @@
-import { apiRequest } from './apiClient';
+import { apiRequest, fetchAssetDataUri } from './apiClient';
 
 export const authApi = {
   login: (email, password) => apiRequest({ method: 'POST', url: '/auth/login', data: { email, password } }),
@@ -29,6 +29,11 @@ export const hotelApi = {
 
 export const staffApi = {
   dashboard: () => apiRequest({ method: 'GET', url: '/reports/dashboard' }),
+  branches: () => apiRequest({ method: 'GET', url: '/branches' }),
+  hotelProfiles: () => apiRequest({ method: 'GET', url: '/hotel-profile' }),
+  roomCategories: (params = {}) => apiRequest({ method: 'GET', url: '/room-categories', params }),
+  rates: (params = {}) => apiRequest({ method: 'GET', url: '/rates', params }),
+  coupons: (params = {}) => apiRequest({ method: 'GET', url: '/coupons', params }),
   bookings: (params = {}) => apiRequest({ method: 'GET', url: '/bookings', params }),
   arrivals: () => apiRequest({ method: 'GET', url: '/frontdesk/arrivals' }),
   departures: () => apiRequest({ method: 'GET', url: '/frontdesk/departures' }),
@@ -38,10 +43,28 @@ export const staffApi = {
   guests: () => apiRequest({ method: 'GET', url: '/guests' }),
   housekeeping: () => apiRequest({ method: 'GET', url: '/housekeeping/tasks' }),
   maintenance: () => apiRequest({ method: 'GET', url: '/maintenance' }),
+  services: (params = {}) => apiRequest({ method: 'GET', url: '/services', params }),
   serviceOrders: () => apiRequest({ method: 'GET', url: '/service-orders' }),
   payments: () => apiRequest({ method: 'GET', url: '/payments' }),
+  invoices: (params = {}) => apiRequest({ method: 'GET', url: '/invoices', params }),
   folios: () => apiRequest({ method: 'GET', url: '/folios' }),
+  staff: (params = {}) => apiRequest({ method: 'GET', url: '/staff', params }),
   notifications: () => apiRequest({ method: 'GET', url: '/notifications' }),
+  markNotificationRead: (id) => apiRequest({ method: 'PATCH', url: `/notifications/${id}/read` }),
   updateHousekeepingStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/housekeeping/tasks/${id}/status`, data: { status } }),
   updateMaintenanceStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/maintenance/${id}/status`, data: { status } }),
+  websiteContent: (params = {}) => apiRequest({ method: 'GET', url: '/website-content', params }),
+  createWebsiteContent: (data) => apiRequest({ method: 'POST', url: '/website-content', data }),
+  updateWebsiteContent: (id, data) => apiRequest({ method: 'PUT', url: `/website-content/${id}`, data }),
+  archiveWebsiteContent: (id) => apiRequest({ method: 'DELETE', url: `/website-content/${id}` }),
+  uploadWebsiteImages: (formData) => apiRequest({
+    method: 'POST',
+    url: '/website-content/uploads',
+    data: formData,
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }),
+  getWebsiteAssetPreview: (publicUrl) => {
+    const filename = String(publicUrl || '').split('/').pop();
+    return fetchAssetDataUri(`/website-content/assets/${encodeURIComponent(filename)}`);
+  },
 };

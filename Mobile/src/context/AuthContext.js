@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { authApi } from '../services/hotelApi';
+import { authApi, staffApi } from '../services/hotelApi';
 import { getRefreshToken, saveTokens, sessionStorage } from '../services/apiClient';
 
 const AuthContext = createContext(null);
@@ -7,6 +7,26 @@ export const useAuth = () => useContext(AuthContext);
 
 function normalizedAccountType(value) {
   return String(value || '').toUpperCase();
+}
+
+async function resolveAdminScope(activeMembership, existingBranch = null) {
+  if (!activeMembership) return { activeBranch: null, availableBranches: [] };
+  const assigned = (activeMembership.assignedBranches || []).map((entry) => entry.branch).filter(Boolean);
+  if (assigned.length > 0) {
+    const activeBranch = (existingBranch && assigned.find((b) => b._id === existingBranch._id))
+      || (assigned.length === 1 ? assigned[0] : existingBranch);
+    return { activeBranch, availableBranches: assigned };
+  }
+  try {
+    const res = await staffApi.branches();
+    const branches = res?.branches || [];
+    const activeBranch = (existingBranch && branches.find((b) => b._id === existingBranch._id))
+      || branches[0]
+      || null;
+    return { activeBranch, availableBranches: branches };
+  } catch {
+    return { activeBranch: existingBranch, availableBranches: [] };
+  }
 }
 
 export function AuthProvider({ children }) {
@@ -21,7 +41,22 @@ export function AuthProvider({ children }) {
         if (!saved) return;
         const current = await authApi.me();
         const currentUser = current?.user || current;
-        const restored = { ...saved, user: currentUser || saved.user };
+        const memberships = Array.isArray(current?.memberships) ? current.memberships : saved.memberships || [];
+        const activeMembership = saved.activeMembership
+          ? (memberships.find((m) => m.membershipId === saved.activeMembership.membershipId) || memberships[0] || saved.activeMembership)
+          : (normalizedAccountType(currentUser?.accountType) === 'TENANT_USER' && memberships.length === 1 ? memberships[0] : null);
+        let scope = { activeBranch: saved.activeBranch || null, availableBranches: saved.availableBranches || [] };
+        if (normalizedAccountType(currentUser?.accountType) === 'TENANT_USER' && activeMembership) {
+          scope = await resolveAdminScope(activeMembership, saved.activeBranch || null);
+        }
+        const restored = {
+          ...saved,
+          user: currentUser || saved.user,
+          memberships,
+          activeMembership,
+          activeBranch: scope.activeBranch,
+          availableBranches: scope.availableBranches,
+        };
         if (active) setSession(restored);
         await sessionStorage.save(restored);
       } catch {
@@ -51,21 +86,36 @@ export function AuthProvider({ children }) {
     const memberships = Array.isArray(result.memberships) ? result.memberships : [];
     const activeMembership = accountType === 'TENANT_USER' && memberships.length === 1 ? memberships[0] : null;
     const branches = activeMembership?.assignedBranches || [];
-    const activeBranch = branches.length === 1 ? branches[0].branch : null;
+    const initialBranch = branches.length === 1 ? branches[0].branch : null;
     const nextSession = {
       user,
       accountType,
       memberships,
       activeMembership,
-      activeBranch,
+      activeBranch: initialBranch,
+      availableBranches: branches.map((b) => b.branch).filter(Boolean),
     };
     await saveTokens(result.accessToken, result.refreshToken);
     await sessionStorage.save(nextSession);
+
+    if (accountType === 'TENANT_USER' && activeMembership) {
+      const scope = await resolveAdminScope(activeMembership, initialBranch);
+      nextSession.activeBranch = scope.activeBranch;
+      nextSession.availableBranches = scope.availableBranches;
+      await sessionStorage.save(nextSession);
+    }
+
     setSession(nextSession);
   }
 
   async function selectScope(activeMembership, activeBranch) {
-    const nextSession = { ...session, activeMembership, activeBranch: activeBranch || null };
+    const scope = await resolveAdminScope(activeMembership, activeBranch || null);
+    const nextSession = {
+      ...session,
+      activeMembership,
+      activeBranch: scope.activeBranch,
+      availableBranches: scope.availableBranches,
+    };
     await sessionStorage.save(nextSession);
     setSession(nextSession);
   }
