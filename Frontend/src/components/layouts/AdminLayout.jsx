@@ -18,7 +18,9 @@ import {
   Briefcase,
   BarChart3,
   Globe,
+  Image,
   Bell,
+  MessageSquare,
   Settings,
   LogOut,
   ChevronLeft,
@@ -65,10 +67,11 @@ const NAV_GROUPS = [
     label: 'Website Management',
     items: [
       { to: '/admin/cms/overview', label: 'Website Overview', icon: LayoutDashboard, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/dining', label: 'Dining & Restaurants', icon: UtensilsCrossed, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/spa', label: 'Spa & Wellness', icon: Sparkles, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/experiences', label: 'Experiences & Activities', icon: Briefcase, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/offers', label: 'Offers & Promotions', icon: Tag, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/dining', label: 'Dining', icon: UtensilsCrossed, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/wellness', label: 'Wellness & Experiences', icon: Sparkles, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/offers', label: 'Current Offers', icon: Tag, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/patrons', label: 'Notes from Our Patrons', icon: MessageSquare, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/gallery', label: 'Hotel Gallery', icon: Image, feature: 'websiteCms', permission: 'website.view' },
       { to: '/admin/cms/banners', label: 'Website Banners', icon: Globe, feature: 'websiteCms', permission: 'website.view' },
       { to: '/admin/cms/pages', label: 'Content Pages', icon: Building, feature: 'websiteCms', permission: 'website.view' },
     ],
@@ -121,7 +124,12 @@ export default function AdminLayout() {
 
   const renderSidebarLinks = (onItemClick) => (
     <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-      {NAV_GROUPS.map((group) => (
+      {NAV_GROUPS.map((group) => {
+        const visibleItems = group.items.filter(
+          (item) => !item.permission || permissions.has(item.permission)
+        );
+        if (visibleItems.length === 0) return null;
+        return (
         <div key={group.label}>
           {!collapsed && (
             <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-wider text-[#9A9184]">
@@ -129,7 +137,7 @@ export default function AdminLayout() {
             </div>
           )}
           <div className="space-y-0.5">
-            {group.items.filter((item) => !item.permission || permissions.has(item.permission)).map((item) => {
+            {visibleItems.map((item) => {
               const Icon = item.icon;
               const locked = item.feature && !hasPlanFeature(tenant.id, item.feature);
               return (
@@ -178,7 +186,8 @@ export default function AdminLayout() {
             })}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 

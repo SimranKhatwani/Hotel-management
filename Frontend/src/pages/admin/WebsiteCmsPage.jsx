@@ -20,19 +20,24 @@ import { ConfirmDialog, Modal } from '../../components/common/Modal';
 
 const SECTION_CONFIG = {
   overview: { label: 'Website Overview', types: null },
-  dining: { label: 'Dining & Restaurants', types: ['DINING'] },
+  dining: { label: 'Dining', types: ['DINING'] },
+  wellness: { label: 'Wellness & Experiences', types: ['SPA', 'EXPERIENCE'] },
   spa: { label: 'Spa & Wellness', types: ['SPA'] },
   experiences: { label: 'Experiences & Activities', types: ['EXPERIENCE'] },
-  offers: { label: 'Offers & Promotions', types: ['OFFER'] },
+  offers: { label: 'Current Offers', types: ['OFFER'] },
+  patrons: { label: 'Notes from Our Patrons', types: ['PATRON_NOTE'] },
+  gallery: { label: 'Hotel Gallery', types: ['GALLERY'] },
   banners: { label: 'Website Banners', types: ['BANNER'] },
   pages: { label: 'Content Pages', types: ['PAGE'] },
 };
 
 const CONTENT_TYPES = [
-  ['DINING', 'Dining & Restaurants'],
+  ['DINING', 'Dining'],
   ['SPA', 'Spa & Wellness'],
   ['EXPERIENCE', 'Experiences & Activities'],
-  ['OFFER', 'Offers & Promotions'],
+  ['OFFER', 'Current Offers'],
+  ['PATRON_NOTE', 'Notes from Our Patrons'],
+  ['GALLERY', 'Hotel Gallery'],
   ['BANNER', 'Website Banner'],
   ['PAGE', 'Content Page'],
 ];
@@ -76,6 +81,8 @@ function emptyForm(type = 'DINING') {
     desktopImage: '',
     mobileImage: '',
     contentBlocksText: '',
+    patronName: '',
+    rating: 5,
   };
 }
 
@@ -83,6 +90,8 @@ function formFromItem(item) {
   return {
     ...emptyForm(item.type),
     ...item,
+    patronName: item.patronName ?? '',
+    rating: item.rating ?? 5,
     facilitiesText: (item.facilities || []).join('\n'),
     treatmentsText: (item.treatments || [])
       .map((entry) => [entry.name, entry.description, entry.durationMinutes || '', entry.price ?? ''].join(' | '))
@@ -162,6 +171,8 @@ function serializeForm(form) {
     desktopImage: form.desktopImage,
     mobileImage: form.mobileImage,
     contentBlocks,
+    patronName: form.patronName,
+    rating: Number(form.rating || 5),
   };
 }
 
@@ -269,7 +280,7 @@ export default function WebsiteCmsPage() {
         page,
         limit: pagination.limit,
         status,
-        ...(config.types?.length === 1 ? { type: config.types[0] } : {}),
+        ...(config.types?.length ? { type: config.types.join(',') } : {}),
         ...(search.trim() ? { search: search.trim() } : {}),
       });
       setItems(response?.items || []);
@@ -443,6 +454,8 @@ export default function WebsiteCmsPage() {
   const showSpaFields = contentType === 'SPA';
   const showExperienceFields = contentType === 'EXPERIENCE';
   const showOfferFields = contentType === 'OFFER';
+  const showPatronFields = contentType === 'PATRON_NOTE';
+  const showGalleryFields = contentType === 'GALLERY';
   const showBannerFields = contentType === 'BANNER';
   const showPageFields = contentType === 'PAGE';
 
@@ -534,6 +547,11 @@ export default function WebsiteCmsPage() {
                     </span>
                   </div>
                   <h3 className="font-serif text-lg text-[#1C1917] truncate mt-1">{item.title}</h3>
+                  {item.type === 'PATRON_NOTE' && (
+                    <div className="text-xs text-[#8A6A33] font-medium mt-0.5">
+                      {'★'.repeat(Math.min(5, Math.max(1, Number(item.rating || 5))))} · {item.patronName || item.subtitle || 'Verified Patron'}
+                    </div>
+                  )}
                   <p className="text-xs text-[#78716C] line-clamp-2 mt-1">{item.shortDescription || item.subtitle || item.description}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -584,21 +602,44 @@ export default function WebsiteCmsPage() {
             {editorError && <div role="alert" className="p-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg lg:col-span-2">{editorError}</div>}
             <label className="block space-y-1">
               <span className="block text-xs font-medium text-slate-700">Content type</span>
-              <select value={form.type} disabled={Boolean(editingItem) || Boolean(config.types?.length === 1)} onChange={(event) => setField('type', event.target.value)} className="w-full px-3 py-2 text-sm border border-[#E6E0D4] rounded-lg bg-white">
-                {CONTENT_TYPES.map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+              <select
+                value={form.type}
+                disabled={Boolean(editingItem) || config.types?.length === 1}
+                onChange={(event) => setField('type', event.target.value)}
+                className="w-full px-3 py-2 text-sm border border-[#E6E0D4] rounded-lg bg-white"
+              >
+                {(config.types?.length
+                  ? CONTENT_TYPES.filter(([type]) => config.types.includes(type))
+                  : CONTENT_TYPES
+                ).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
               </select>
             </label>
-            <TextInput label="Title" value={form.title} onChange={(value) => setField('title', value)} required />
-            <TextInput label="Website display title / subtitle" value={form.subtitle} onChange={(value) => setField('subtitle', value)} />
-            <TextInput label="Category" value={form.category} onChange={(value) => setField('category', value)} placeholder="e.g. Heritage dining, Guided tour" />
+            <TextInput label={showPatronFields ? 'Patron note headline' : showGalleryFields ? 'Photo / Collection title' : 'Title'} value={form.title} onChange={(value) => setField('title', value)} required />
+            {showPatronFields && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <TextInput label="Patron name" value={form.patronName} onChange={(value) => setField('patronName', value)} required placeholder="e.g. Aarav & Meera" />
+                <label className="block space-y-1">
+                  <span className="block text-xs font-medium text-slate-700">Star rating</span>
+                  <select value={form.rating} onChange={(event) => setField('rating', Number(event.target.value))} className="w-full px-3 py-2 text-sm border border-[#E6E0D4] rounded-lg bg-white">
+                    {[5, 4, 3, 2, 1].map((stars) => (
+                      <option key={stars} value={stars}>{stars} {stars === 1 ? 'Star' : 'Stars'}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            <TextInput label={showPatronFields ? 'Stay / Suite context (optional)' : 'Website display title / subtitle'} value={form.subtitle} onChange={(value) => setField('subtitle', value)} />
+            <TextInput label="Category" value={form.category} onChange={(value) => setField('category', value)} placeholder={showGalleryFields ? 'e.g. Architecture, Suites, Dining, Grounds' : 'e.g. Heritage dining, Guided tour'} />
             {showPageFields && <TextInput label="Page key" value={form.pageKey} onChange={(value) => setField('pageKey', value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} required placeholder="home, about, dining, spa, experiences, contact, faq, privacy, terms" />}
-            <TextArea label="Short description" value={form.shortDescription} onChange={(value) => setField('shortDescription', value)} rows={2} />
-            <TextArea label="Detailed description" value={form.description} onChange={(value) => setField('description', value)} rows={4} />
+            <TextArea label={showPatronFields ? 'Patron quote / reflection' : showGalleryFields ? 'Photo caption' : 'Short description'} value={form.shortDescription} onChange={(value) => setField('shortDescription', value)} rows={showPatronFields ? 3 : 2} />
+            {!showPatronFields && <TextArea label="Detailed description" value={form.description} onChange={(value) => setField('description', value)} rows={4} />}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <TextInput label="CTA label" value={form.ctaLabel} onChange={(value) => setField('ctaLabel', value)} />
-              <TextInput label="CTA destination (relative path or HTTPS)" value={form.ctaDestination} onChange={(value) => setField('ctaDestination', value)} placeholder="/dining" />
-            </div>
+            {!showPatronFields && !showGalleryFields && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <TextInput label="CTA label" value={form.ctaLabel} onChange={(value) => setField('ctaLabel', value)} />
+                <TextInput label="CTA destination (relative path or HTTPS)" value={form.ctaDestination} onChange={(value) => setField('ctaDestination', value)} placeholder="/dining" />
+              </div>
+            )}
             <TextInput label="Display order" type="number" min="0" value={form.displayOrder} onChange={(value) => setField('displayOrder', value)} />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -705,7 +746,11 @@ export default function WebsiteCmsPage() {
             ) : (
               <div className="w-full aspect-[16/9] rounded-lg bg-[#EAE3D7] flex items-center justify-center text-[#8A6A33] mb-4"><ImagePlus className="w-8 h-8" /></div>
             )}
-            <div className="text-xs text-[#8A6A33] font-semibold">{form.subtitle || form.category || TYPE_LABELS[form.type]}</div>
+            <div className="text-xs text-[#8A6A33] font-semibold">
+              {showPatronFields
+                ? `${'★'.repeat(Math.min(5, Math.max(1, Number(form.rating || 5))))} · ${form.patronName || 'Patron Name'}`
+                : (form.subtitle || form.category || TYPE_LABELS[form.type])}
+            </div>
             <h3 className="font-serif text-2xl text-[#1C1917] mt-1">{form.title || 'Content title'}</h3>
             <p className="text-sm text-[#57534E] mt-2 whitespace-pre-wrap">{form.shortDescription || form.description || 'Your published description will appear here.'}</p>
             {previews.gallery.length > 0 && (

@@ -81,7 +81,10 @@ export async function listTenantWebsiteContent({ tenantId, propertyId, query }) 
   const { page, limit, skip } = parsePagination(query);
   const filter = { tenantId, propertyId };
 
-  if (query.type) filter.type = query.type.toUpperCase();
+  if (query.type) {
+    const types = String(query.type).split(',').map((entry) => entry.trim().toUpperCase()).filter(Boolean);
+    filter.type = types.length === 1 ? types[0] : { $in: types };
+  }
   if (query.status && query.status.toUpperCase() !== 'ALL') {
     filter.status = query.status.toUpperCase();
   } else if (!query.status) {

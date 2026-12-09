@@ -74,17 +74,21 @@ async function getTenantMembershipsSummary(userId) {
 
   const enriched = await Promise.all(
     activeMemberships.map(async (membership) => {
-      const assignments = await BranchAssignment.find({
-        membershipId: membership._id,
-        status: ENTITY_STATUS.ACTIVE,
-      })
-        .populate({ path: 'propertyId', select: 'name code city status' })
-        .lean();
+      const [assignments, permissionSet] = await Promise.all([
+        BranchAssignment.find({
+          membershipId: membership._id,
+          status: ENTITY_STATUS.ACTIVE,
+        })
+          .populate({ path: 'propertyId', select: 'name code city status' })
+          .lean(),
+        getPermissionCodesForRole(membership.roleId._id),
+      ]);
 
       return {
         membershipId: membership._id,
         tenant: membership.tenantId,
         role: membership.roleId,
+        permissions: Array.from(permissionSet),
         assignedBranches: assignments
           .filter((a) => a.propertyId?.status === ENTITY_STATUS.ACTIVE)
           .map((a) => ({

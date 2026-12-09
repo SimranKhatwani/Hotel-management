@@ -6,6 +6,8 @@ export const WEBSITE_CONTENT_TYPES = Object.freeze([
   'SPA',
   'EXPERIENCE',
   'OFFER',
+  'PATRON_NOTE',
+  'GALLERY',
   'BANNER',
   'PAGE',
 ]);
@@ -46,6 +48,8 @@ export const WEBSITE_CONTENT_FIELDS = Object.freeze([
   'desktopImage',
   'mobileImage',
   'contentBlocks',
+  'patronName',
+  'rating',
 ]);
 
 const treatmentSchema = new mongoose.Schema(
@@ -133,6 +137,8 @@ const websiteContentSchema = new mongoose.Schema(
     desktopImage: { type: String, trim: true, default: '' },
     mobileImage: { type: String, trim: true, default: '' },
     contentBlocks: { type: [contentBlockSchema], default: [] },
+    patronName: { type: String, trim: true, maxlength: 120, default: '' },
+    rating: { type: Number, min: 1, max: 5, default: 5 },
   },
   {
     timestamps: true,

@@ -74,6 +74,7 @@ const textFieldLimits = {
   terms: 5000,
   heading: 180,
   subheading: 300,
+  patronName: 120,
 };
 
 for (const [field, maxLength] of Object.entries(textFieldLimits)) {
@@ -106,6 +107,7 @@ createValidation.push(
   body('validUntil').optional({ nullable: true }).isISO8601(),
   body('couponId').optional({ nullable: true, checkFalsy: true }).isMongoId(),
   body('pageKey').optional({ checkFalsy: true }).trim().matches(/^[a-z0-9-]{1,80}$/),
+  body('rating').optional({ nullable: true }).isInt({ min: 1, max: 5 }),
   rejectUnknownFields(WEBSITE_CONTENT_FIELDS),
   validateRequest
 );
@@ -123,6 +125,7 @@ updateValidation.push(
   body('validUntil').optional({ nullable: true }).isISO8601(),
   body('couponId').optional({ nullable: true, checkFalsy: true }).isMongoId(),
   body('pageKey').optional({ checkFalsy: true }).trim().matches(/^[a-z0-9-]{1,80}$/),
+  body('rating').optional({ nullable: true }).isInt({ min: 1, max: 5 }),
   rejectUnknownFields(WEBSITE_CONTENT_FIELDS),
   validateRequest
 );
@@ -142,7 +145,13 @@ router.get(
   authorizePermission('website.view'),
   query('page').optional().isInt({ min: 1 }),
   query('limit').optional().isInt({ min: 1, max: 100 }),
-  query('type').optional().isIn(WEBSITE_CONTENT_TYPES),
+  query('type').optional().custom((value) => {
+    const types = String(value).split(',').map((entry) => entry.trim().toUpperCase()).filter(Boolean);
+    if (!types.length || types.some((entry) => !WEBSITE_CONTENT_TYPES.includes(entry))) {
+      throw new Error('Unsupported website content type.');
+    }
+    return true;
+  }),
   query('status').optional().isIn(['ACTIVE', 'INACTIVE', 'ALL']),
   query('search').optional().isString().trim().isLength({ max: 100 }),
   validateRequest,

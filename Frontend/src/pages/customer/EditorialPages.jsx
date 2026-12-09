@@ -441,14 +441,26 @@ export function GalleryPage() {
   const [cat, setCat] = useState('ALL');
   const [lightbox, setLightbox] = useState(null);
 
-  const publishedGalleryItems = items.flatMap((item) => [
-    ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
-    ...(item.galleryImages || []).map((url, index) => ({
-      url,
-      caption: `${item.title} ${index + 1}`,
-      category: item.category || item.type,
-    })),
-  ]);
+  const dedicatedGalleryItems = items
+    .filter((item) => item.type === 'GALLERY')
+    .flatMap((item) => [
+      ...(item.coverImage ? [{ url: item.coverImage, caption: item.shortDescription || item.title, category: item.category || 'Hotel Gallery' }] : []),
+      ...(item.galleryImages || []).map((url, index) => ({
+        url,
+        caption: item.shortDescription || `${item.title} ${index + 1}`,
+        category: item.category || 'Hotel Gallery',
+      })),
+    ]);
+  const publishedGalleryItems = items
+    .filter((item) => item.type !== 'GALLERY' && item.type !== 'PATRON_NOTE')
+    .flatMap((item) => [
+      ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
+      ...(item.galleryImages || []).map((url, index) => ({
+        url,
+        caption: `${item.title} ${index + 1}`,
+        category: item.category || item.type,
+      })),
+    ]);
   const propertyGalleryItems = (hotel?.gallery || []).map((url, index) => ({
     url,
     caption: `Hotel photo ${index + 1}`,
@@ -456,7 +468,7 @@ export function GalleryPage() {
   }));
   const fallbackGalleryItems = HOTEL_GALLERY_DEFAULTS.map((item) => ({ ...item, category: 'Hotel' }));
   const seenGalleryUrls = new Set();
-  const galleryItems = [...publishedGalleryItems, ...propertyGalleryItems, ...fallbackGalleryItems].filter((item) => {
+  const galleryItems = [...dedicatedGalleryItems, ...publishedGalleryItems, ...propertyGalleryItems, ...fallbackGalleryItems].filter((item) => {
     if (!item.url || seenGalleryUrls.has(item.url)) return false;
     seenGalleryUrls.add(item.url);
     return true;

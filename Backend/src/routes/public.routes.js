@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { param, query } from 'express-validator';
 import { validateRequest } from '../middleware/validateRequest.js';
+import { WEBSITE_CONTENT_TYPES } from '../models/websiteContent.model.js';
 import * as publicController from '../controllers/public.controller.js';
 import * as websiteContentController from '../controllers/websiteContent.controller.js';
 
@@ -19,7 +20,7 @@ const propertyIdValidation = [
 
 const websiteContentValidation = [
   ...propertyIdValidation,
-  query('type').optional().isIn(['DINING', 'SPA', 'EXPERIENCE', 'OFFER', 'BANNER', 'PAGE']),
+  query('type').optional().isIn(WEBSITE_CONTENT_TYPES),
 ];
 
 const availabilityValidation = [

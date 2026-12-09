@@ -69,15 +69,39 @@ export default function HomePage() {
     ...websiteItems.filter((item) => item.type === 'SPA').slice(0, 1),
     ...websiteItems.filter((item) => item.type === 'EXPERIENCE').slice(0, 1),
   ];
+  const patronNotes = useMemo(() => {
+    const cmsNotes = websiteItems
+      .filter((item) => item.type === 'PATRON_NOTE')
+      .map((item) => ({
+        id: item._id,
+        rating: Number(item.rating || 5),
+        title: item.title,
+        comment: item.shortDescription || item.description,
+        guestName: item.patronName || item.subtitle || item.category || 'Verified Patron',
+      }));
+    return cmsNotes.length ? cmsNotes : (state.reviews || []);
+  }, [websiteItems, state.reviews]);
   const galleryItems = useMemo(() => {
-    const publishedImages = websiteItems.flatMap((item) => [
-      ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
-      ...(item.galleryImages || []).map((url, index) => ({
-        url,
-        caption: `${item.title} ${index + 1}`,
-        category: item.category || item.type,
-      })),
-    ]);
+    const dedicatedGalleryImages = websiteItems
+      .filter((item) => item.type === 'GALLERY')
+      .flatMap((item) => [
+        ...(item.coverImage ? [{ url: item.coverImage, caption: item.shortDescription || item.title, category: item.category || 'Hotel Gallery' }] : []),
+        ...(item.galleryImages || []).map((url, index) => ({
+          url,
+          caption: item.shortDescription || `${item.title} ${index + 1}`,
+          category: item.category || 'Hotel Gallery',
+        })),
+      ]);
+    const publishedImages = websiteItems
+      .filter((item) => item.type !== 'GALLERY' && item.type !== 'PATRON_NOTE')
+      .flatMap((item) => [
+        ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
+        ...(item.galleryImages || []).map((url, index) => ({
+          url,
+          caption: `${item.title} ${index + 1}`,
+          category: item.category || item.type,
+        })),
+      ]);
     const propertyImages = (hotel?.gallery || []).map((url, index) => ({
       url,
       caption: `Hotel photo ${index + 1}`,
@@ -89,7 +113,7 @@ export default function HomePage() {
     }));
     const uniqueImages = new Set();
 
-    return [...publishedImages, ...propertyImages, ...fallbackImages].filter((item) => {
+    return [...dedicatedGalleryImages, ...publishedImages, ...propertyImages, ...fallbackImages].filter((item) => {
       if (!item.url || uniqueImages.has(item.url)) return false;
       uniqueImages.add(item.url);
       return true;
@@ -458,14 +482,14 @@ export default function HomePage() {
               Notes from Our Patrons
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {(state.reviews || []).slice(0, 3).map((rev) => (
+              {patronNotes.slice(0, 3).map((rev) => (
                 <blockquote
                   key={rev.id}
                   className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center gap-1 text-[#C4A46A]">
-                      {Array.from({ length: rev.rating }).map((_, i) => (
+                      {Array.from({ length: Math.min(5, Math.max(1, Number(rev.rating || 5))) }).map((_, i) => (
                         <Star key={i} className="w-3.5 h-3.5 fill-[#C4A46A]" />
                       ))}
                     </div>
