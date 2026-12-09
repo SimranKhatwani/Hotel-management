@@ -4,11 +4,15 @@ import { Menu, X } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 
 export default function CustomerLayout() {
-  const { auth, state, subscribeNewsletter } = useHotelSaaS();
+  const { auth, state, subscribeNewsletter, clearAdminTabSession } = useHotelSaaS();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    clearAdminTabSession();
+  }, [clearAdminTabSession]);
 
   const requestedPropertyId = new URLSearchParams(location.search).get('propertyId');
   const [preferredPropertyId, setPreferredPropertyId] = useState(() => {

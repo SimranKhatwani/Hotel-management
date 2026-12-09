@@ -546,6 +546,11 @@ export function HotelSaaSProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    try {
+      window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     loadPublicCatalog();
     loadCustomerData();
     loadAdminWorkspace();
@@ -664,7 +669,7 @@ export function HotelSaaSProvider({ children }) {
       }
 
       const branchId = firstMembership.assignedBranches?.[0]?.branch?._id || null;
-      setStorageToken(ADMIN_TOKEN_KEY, data.accessToken, true);
+      setStorageToken(ADMIN_TOKEN_KEY, data.accessToken, false);
       setLocalValue(ADMIN_TENANT_KEY, firstMembership.tenant._id);
       if (branchId) {
         setLocalValue(ADMIN_BRANCH_KEY, branchId);
@@ -703,16 +708,20 @@ export function HotelSaaSProvider({ children }) {
     showToast('Switched active branch.');
   };
 
+  const clearAdminTabSession = useCallback(() => {
+    setStorageToken(ADMIN_TOKEN_KEY, null);
+    setLocalValue(ADMIN_TENANT_KEY, null);
+    setLocalValue(ADMIN_BRANCH_KEY, null);
+    setAuth((prev) => (prev.adminUser ? { ...prev, adminUser: null } : prev));
+  }, []);
+
   const logoutHotelAdmin = async () => {
+    clearAdminTabSession();
     try {
       await authApi.logoutWithClient(adminClient);
     } catch {
       // ignore
     } finally {
-      setStorageToken(ADMIN_TOKEN_KEY, null);
-      setLocalValue(ADMIN_TENANT_KEY, null);
-      setLocalValue(ADMIN_BRANCH_KEY, null);
-      setAuth((prev) => ({ ...prev, adminUser: null }));
       showToast('Signed out of Hotel Admin.', 'info');
     }
   };
@@ -1570,6 +1579,7 @@ export function HotelSaaSProvider({ children }) {
     loginHotelAdmin,
     switchAdminBranch,
     logoutHotelAdmin,
+    clearAdminTabSession,
     createBooking,
     checkInBooking,
     checkOutBooking,

@@ -62,7 +62,7 @@ export const publicClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-function createAuthenticatedClient({ tokenKey, includeTenantHeaders = false }) {
+function createAuthenticatedClient({ tokenKey, includeTenantHeaders = false, persistToken = true }) {
   let refreshPromise = null;
 
   const client = axios.create({
@@ -114,7 +114,7 @@ function createAuthenticatedClient({ tokenKey, includeTenantHeaders = false }) {
               .then((res) => {
                 const nextToken = res?.data?.data?.accessToken;
                 if (!nextToken) throw new Error('No access token returned');
-                setStorageToken(tokenKey, nextToken, true);
+                setStorageToken(tokenKey, nextToken, persistToken);
                 return nextToken;
               })
               .finally(() => {
@@ -145,4 +145,5 @@ export const customerClient = createAuthenticatedClient({
 export const adminClient = createAuthenticatedClient({
   tokenKey: ADMIN_TOKEN_KEY,
   includeTenantHeaders: true,
+  persistToken: false,
 });

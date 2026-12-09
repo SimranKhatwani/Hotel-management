@@ -132,6 +132,7 @@ export default function AdminLayout() {
       settings: { gstRate: 12 },
     };
   const plan = getTenantPlan(tenant.id);
+  const publicWebsitePath = tenant?.slug ? `/${tenant.slug}` : state.hotels[0]?.slug ? `/${state.hotels[0].slug}` : '/grand-heritage-jaipur';
   const permissions = new Set(auth.adminUser.permissions || []);
   const unreadCount = state.notifications.filter(
     (n) => (n.tenantId === tenant.id || n.tenantId === 'ALL') && !n.read
@@ -247,18 +248,20 @@ export default function AdminLayout() {
         {renderSidebarLinks(undefined, true)}
 
         <div className="p-3 border-t border-[#E6E0D4] space-y-1.5 bg-[#FAF8F4]">
-          <Link
-            to="/"
+          <a
+            href={publicWebsitePath}
+            target="_blank"
+            rel="noopener noreferrer"
             className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#44403C] hover:bg-[#EFECE4] transition-colors"
           >
             <ExternalLink className="w-4 h-4 shrink-0 text-[#B6914F]" />
             {!collapsed && <span className="truncate">View Public Website</span>}
-          </Link>
+          </a>
           <button
             type="button"
-            onClick={() => {
-              logoutHotelAdmin();
-              navigate('/admin/login');
+            onClick={async () => {
+              await logoutHotelAdmin();
+              navigate('/admin/login', { replace: true });
             }}
             className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#991B1B] hover:bg-red-50 transition-colors cursor-pointer"
           >
@@ -288,19 +291,21 @@ export default function AdminLayout() {
             </div>
             {renderSidebarLinks(() => setMobileOpen(false), false)}
             <div className="p-3 border-t border-[#E6E0D4] space-y-1">
-              <Link
-                to="/"
+              <a
+                href={publicWebsitePath}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#44403C] hover:bg-[#EFECE4] rounded-lg"
               >
                 <ExternalLink className="w-4 h-4" />
                 View Public Website
-              </Link>
+              </a>
               <button
                 type="button"
-                onClick={() => {
-                  logoutHotelAdmin();
-                  navigate('/admin/login');
+                onClick={async () => {
+                  await logoutHotelAdmin();
+                  navigate('/admin/login', { replace: true });
                 }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#991B1B] hover:bg-red-50 rounded-lg"
               >

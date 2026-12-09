@@ -200,7 +200,7 @@ export default function AdminLoginPage() {
         )}
 
         <div className="pt-4 border-t border-[#E6E0D4] flex items-center justify-between text-xs text-[#6B655C]">
-          <Link to="/hotels" className="hover:text-[#1C1917]">
+          <Link to={primaryHotel?.slug ? `/${primaryHotel.slug}` : '/grand-heritage-jaipur'} className="hover:text-[#1C1917]">
             ← Public Hotel Website
           </Link>
         </div>
