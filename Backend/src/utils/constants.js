@@ -69,6 +69,16 @@ export const RATE_TYPES = Object.freeze({
   PERCENTAGE: 'PERCENTAGE',
 });
 
+export const MEAL_PLAN_SURCHARGES = Object.freeze({
+  ROOM_ONLY: 0,
+  EP: 0,
+  BREAKFAST: 600,
+  BREAKFAST_INCLUDED: 600,
+  CP: 600,
+  HALF_BOARD: 1400,
+  MAP: 1400,
+});
+
 export const GUEST_ID_TYPES = Object.freeze({
   PASSPORT: 'PASSPORT',
   AADHAAR: 'AADHAAR',

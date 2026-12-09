@@ -963,6 +963,7 @@ export function HotelSaaSProvider({ children }) {
         name: payload.name,
         description: payload.description || '',
         basePrice: Number(payload.basePrice),
+        ...(payload.breakfastPrice !== undefined && payload.breakfastPrice !== '' ? { breakfastPrice: Number(payload.breakfastPrice) } : {}),
         maxOccupancy: Number(payload.maxOccupancy || (payload.maxAdults || 2) + (payload.maxChildren || 0)),
         bedConfiguration: payload.bedType || payload.bedConfiguration || 'King Bed',
         amenities: payload.amenities || [],
@@ -987,6 +988,7 @@ export function HotelSaaSProvider({ children }) {
         }));
       }
       await loadAdminWorkspace();
+      loadPublicCatalog();
       return { ok: true, category: mappedCat };
     } catch (err) {
       const msg = extractErrorMessage(err, 'Failed to save room category.');

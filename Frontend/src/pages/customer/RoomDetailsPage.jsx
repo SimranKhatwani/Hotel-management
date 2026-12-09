@@ -57,7 +57,8 @@ export default function RoomDetailsPage() {
   const availableCount = availInfo ? Number(availInfo.availableCount || 0) : 0;
   const nightlyRate = availInfo?.averageNightlyRate ?? category.basePrice;
   const nights = calculateNights(checkIn, checkOut);
-  const mealPlan = (category.mealPlans || []).find((m) => m.id === selectedMealPlanId) || {
+  const activeMealPlans = availInfo?.mealPlans?.length ? availInfo.mealPlans : category.mealPlans || [];
+  const mealPlan = activeMealPlans.find((m) => m.id === selectedMealPlanId) || {
     id: 'ep',
     name: 'Room Only',
     extraPerNight: 0,
@@ -207,7 +208,7 @@ export default function RoomDetailsPage() {
               <div>
                 <label className="block text-xs font-medium text-[#262522]/70 mb-2">Meal Plan</label>
                 <div className="space-y-2">
-                  {(category.mealPlans || []).map((mp) => (
+                  {activeMealPlans.map((mp) => (
                     <label
                       key={mp.id}
                       className={`flex items-center justify-between p-3 rounded-md border text-sm cursor-pointer ${

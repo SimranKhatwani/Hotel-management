@@ -31,6 +31,11 @@ const roomCategorySchema = new mongoose.Schema(
       required: [true, 'Base price is required'],
       min: [0, 'Base price cannot be negative'],
     },
+    breakfastPrice: {
+      type: Number,
+      min: [0, 'Breakfast price cannot be negative'],
+      default: 600,
+    },
     maxOccupancy: {
       type: Number,
       required: [true, 'Max occupancy is required'],

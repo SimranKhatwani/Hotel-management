@@ -13,6 +13,7 @@ const router = Router();
 const createCategoryValidation = [
   body('name').trim().notEmpty().withMessage('Category name is required').isLength({ min: 2, max: 100 }),
   body('basePrice').isFloat({ min: 0 }).withMessage('basePrice must be a non-negative number'),
+  body('breakfastPrice').optional().isFloat({ min: 0 }).withMessage('breakfastPrice must be a non-negative number'),
   body('maxOccupancy').isInt({ min: 1 }).withMessage('maxOccupancy must be at least 1'),
   body('bedConfiguration').optional().isString(),
   body('amenities').optional().isArray(),
@@ -23,6 +24,7 @@ const createCategoryValidation = [
 const updateCategoryValidation = [
   body('name').optional().trim().isLength({ min: 2, max: 100 }),
   body('basePrice').optional().isFloat({ min: 0 }),
+  body('breakfastPrice').optional().isFloat({ min: 0 }).withMessage('breakfastPrice must be a non-negative number'),
   body('maxOccupancy').optional().isInt({ min: 1 }),
   body('bedConfiguration').optional().isString(),
   body('amenities').optional().isArray(),

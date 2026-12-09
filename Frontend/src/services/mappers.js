@@ -273,6 +273,7 @@ export function mapRoomCategory(cat, fallbackPropertyId = null) {
     name: cat.name,
     description: cat.description || '',
     basePrice: Number(cat.basePrice || 0),
+    breakfastPrice: Number(cat.breakfastPrice ?? 600),
     maxOccupancy: Number(cat.maxOccupancy || 2),
     maxAdults: Number(cat.maxOccupancy || 2),
     maxChildren: 1,
@@ -286,7 +287,7 @@ export function mapRoomCategory(cat, fallbackPropertyId = null) {
     status: cat.status,
     mealPlans: [
       { id: 'ep', code: 'ROOM_ONLY', name: 'Room Only', extraPerNight: 0 },
-      { id: 'cp', code: 'BREAKFAST_INCLUDED', name: 'Breakfast Included', extraPerNight: 0 },
+      { id: 'cp', code: 'BREAKFAST_INCLUDED', name: 'Breakfast Included', extraPerNight: Number(cat.breakfastPrice ?? 600) },
     ],
   };
 }

@@ -38,6 +38,7 @@ async function attachCategoryRoomCounts({ tenantId, propertyId = null, categorie
     const stats = countMap.get(cat._id.toString());
     return {
       ...cat,
+      breakfastPrice: cat.breakfastPrice ?? 600,
       totalRooms: stats?.totalRooms || 0,
       availableRooms: stats?.availableRooms || 0,
     };
@@ -159,6 +160,7 @@ export async function createRoomCategory({ tenantId, propertyId, payload }) {
           name: payload.name.trim(),
           description: payload.description?.trim() || '',
           basePrice: payload.basePrice,
+          breakfastPrice: payload.breakfastPrice !== undefined ? Number(payload.breakfastPrice) : 600,
           maxOccupancy: payload.maxOccupancy,
           bedConfiguration: payload.bedConfiguration?.trim() || '1 Queen Bed',
           amenities: payload.amenities || [],
@@ -293,6 +295,7 @@ export async function updateRoomCategory({
     'name',
     'description',
     'basePrice',
+    'breakfastPrice',
     'maxOccupancy',
     'bedConfiguration',
     'amenities',

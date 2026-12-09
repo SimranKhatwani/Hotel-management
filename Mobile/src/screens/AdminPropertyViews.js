@@ -132,7 +132,7 @@ export function AdminPropertyView({
           <View style={adminStyles.headerActions}>
             <Text style={adminStyles.cardSub}>{categories.length} room category(ies)</Text>
             <Pressable
-              onPress={() => openForm('category', { id: null, name: '', description: '', basePrice: '3500', maxOccupancy: '2', bedConfiguration: 'King Bed', totalRooms: '1' })}
+              onPress={() => openForm('category', { id: null, name: '', description: '', basePrice: '3500', breakfastPrice: '600', maxOccupancy: '2', bedConfiguration: 'King Bed', totalRooms: '1' })}
               style={adminStyles.actionBtn}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -156,7 +156,10 @@ export function AdminPropertyView({
                     {cat.bedConfiguration || 'Suite'} · Max {cat.maxOccupancy || 2} guests
                   </Text>
                 </View>
-                <Text style={adminStyles.cardPrice}>{money(cat.basePrice)}/n</Text>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={adminStyles.cardPrice}>{money(cat.basePrice)}/n</Text>
+                  <Text style={adminStyles.cardSub}>+{money(cat.breakfastPrice ?? 600)}/n breakfast</Text>
+                </View>
               </View>
               <View style={[adminStyles.wrapRow, { justifyContent: 'space-between' }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -188,6 +191,7 @@ export function AdminPropertyView({
                         name: cat.name || '',
                         description: cat.description || '',
                         basePrice: String(cat.basePrice || ''),
+                        breakfastPrice: String(cat.breakfastPrice ?? 600),
                         maxOccupancy: String(cat.maxOccupancy || 2),
                         bedConfiguration: cat.bedConfiguration || 'King Bed',
                         totalRooms: String(total),
@@ -217,6 +221,7 @@ export function AdminPropertyView({
               name: form.name.trim(),
               description: form.description || '',
               basePrice: Number(form.basePrice || 0),
+              breakfastPrice: Number(form.breakfastPrice || 0),
               maxOccupancy: Number(form.maxOccupancy || 2),
               bedConfiguration: form.bedConfiguration || 'King Bed',
               totalRooms: Number(form.totalRooms || 0),
@@ -231,20 +236,21 @@ export function AdminPropertyView({
           <Field label="Category Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} />
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}>
-              <Field label="Base Tariff (₹)" value={form.basePrice} onChangeText={(v) => setForm({ ...form, basePrice: v })} keyboardType="number-pad" />
+              <Field label="Room Tariff (₹/n) *" value={form.basePrice} onChangeText={(v) => setForm({ ...form, basePrice: v })} keyboardType="number-pad" />
             </View>
             <View style={adminStyles.halfCol}>
-              <Field label="Rooms Present" value={form.totalRooms} onChangeText={(v) => setForm({ ...form, totalRooms: v })} keyboardType="number-pad" />
+              <Field label="Breakfast (₹/n)" value={form.breakfastPrice} onChangeText={(v) => setForm({ ...form, breakfastPrice: v })} keyboardType="number-pad" />
             </View>
           </View>
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}>
-              <Field label="Max Guests" value={form.maxOccupancy} onChangeText={(v) => setForm({ ...form, maxOccupancy: v })} keyboardType="number-pad" />
+              <Field label="Rooms Present" value={form.totalRooms} onChangeText={(v) => setForm({ ...form, totalRooms: v })} keyboardType="number-pad" />
             </View>
             <View style={adminStyles.halfCol}>
-              <Field label="Bed Type" value={form.bedConfiguration} onChangeText={(v) => setForm({ ...form, bedConfiguration: v })} />
+              <Field label="Max Guests" value={form.maxOccupancy} onChangeText={(v) => setForm({ ...form, maxOccupancy: v })} keyboardType="number-pad" />
             </View>
           </View>
+          <Field label="Bed Type" value={form.bedConfiguration} onChangeText={(v) => setForm({ ...form, bedConfiguration: v })} />
           <Field label="Description" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} multiline />
         </FormModal>
       </>

@@ -24,6 +24,7 @@ export default function RoomCategoriesPage() {
     maxAdults: 2,
     maxChildren: 1,
     basePrice: 18000,
+    breakfastPrice: 600,
     description: '',
     amenitiesText: 'King Bed, Marble Bath, High-Speed Wi-Fi',
     totalRooms: 1,
@@ -39,6 +40,7 @@ export default function RoomCategoriesPage() {
       maxAdults: 2,
       maxChildren: 1,
       basePrice: 18000,
+      breakfastPrice: 600,
       description: '',
       amenitiesText: 'King Bed, Marble Bath, High-Speed Wi-Fi',
       totalRooms: 1,
@@ -56,6 +58,7 @@ export default function RoomCategoriesPage() {
       maxAdults: cat.maxAdults,
       maxChildren: cat.maxChildren,
       basePrice: cat.basePrice,
+      breakfastPrice: cat.breakfastPrice ?? 600,
       description: cat.description,
       amenitiesText: (cat.amenities || []).join(', '),
       totalRooms: roomCount,
@@ -75,13 +78,14 @@ export default function RoomCategoriesPage() {
       maxAdults: Number(form.maxAdults),
       maxChildren: Number(form.maxChildren),
       basePrice: Number(form.basePrice),
+      breakfastPrice: Number(form.breakfastPrice || 0),
       description: form.description.trim(),
       amenities: form.amenitiesText.split(',').map((s) => s.trim()).filter(Boolean),
       totalRooms: Number(form.totalRooms),
       image: form.image,
       mealPlans: [
         { id: 'ep', name: 'Room Only', extraPerNight: 0 },
-        { id: 'cp', name: 'Breakfast Included', extraPerNight: 1800 },
+        { id: 'cp', name: 'Breakfast Included', extraPerNight: Number(form.breakfastPrice || 0) },
       ],
     });
     setSaving(false);
@@ -121,11 +125,16 @@ export default function RoomCategoriesPage() {
               </div>
               <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-start justify-between gap-2">
                     <h2 className="font-serif text-lg font-medium text-[#1C1917]">{cat.name}</h2>
-                    <span className="font-serif text-base font-medium text-[#542B32] tabular-nums">
-                      {formatINR(cat.basePrice)}/n
-                    </span>
+                    <div className="text-right shrink-0">
+                      <div className="font-serif text-base font-medium text-[#542B32] tabular-nums">
+                        {formatINR(cat.basePrice)}/n
+                      </div>
+                      <div className="text-[11px] text-[#78716C] tabular-nums">
+                        +{formatINR(cat.breakfastPrice ?? 600)}/n breakfast
+                      </div>
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-semibold bg-[#FAF3E0] text-[#854D0E] border border-[#EAD6A4] tabular-nums">
@@ -203,9 +212,20 @@ export default function RoomCategoriesPage() {
               <input
                 type="number"
                 required
-                min={1000}
+                min={0}
                 value={form.basePrice}
                 onChange={(e) => setForm({ ...form, basePrice: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Breakfast Price / Night (INR) *</label>
+              <input
+                type="number"
+                required
+                min={0}
+                value={form.breakfastPrice}
+                onChange={(e) => setForm({ ...form, breakfastPrice: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>

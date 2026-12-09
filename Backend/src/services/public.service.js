@@ -87,11 +87,13 @@ export async function getPublicRoomCategories(propertyId) {
     propertyId,
     status: ENTITY_STATUS.ACTIVE,
   })
-    .select('name description basePrice maxOccupancy bedConfiguration amenities images')
+    .select('name description basePrice breakfastPrice maxOccupancy bedConfiguration amenities images')
     .sort({ basePrice: 1 })
     .lean();
 
-  return { categories };
+  return {
+    categories: categories.map((c) => ({ ...c, breakfastPrice: c.breakfastPrice ?? 600 })),
+  };
 }
 
 export async function getPublicAvailability({ propertyId, query }) {

@@ -184,6 +184,7 @@ export function HotelDetailScreen({ route }) {
   const [guest, setGuest] = useState({ name: '', phone: '', email: '' });
   const [couponCode, setCouponCode] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [mealPlanCode, setMealPlanCode] = useState('ROOM_ONLY');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -237,7 +238,7 @@ export function HotelDetailScreen({ route }) {
         checkOut: dates.checkOut,
         adults: Number(dates.adults),
         children: Number(dates.children),
-        rooms: [{ categoryId: selectedCategory.category?._id || selectedCategory._id || selectedCategory.categoryId, quantity: 1, mealPlan: 'ROOM_ONLY' }],
+        rooms: [{ categoryId: selectedCategory.category?._id || selectedCategory._id || selectedCategory.categoryId, quantity: 1, mealPlan: mealPlanCode }],
         couponCode: couponCode.trim() || undefined,
         guest: { name: guest.name || session?.user?.name, email: guest.email || session?.user?.email, phone: guestPhone },
         source: 'MOBILE_APP',
@@ -342,7 +343,38 @@ export function HotelDetailScreen({ route }) {
       <Field label="Mobile number" value={guest.phone} onChangeText={(value) => setGuest({ ...guest, phone: value })} placeholder="10-digit number" keyboardType="phone-pad" />
       <Field label="Email" value={guest.email} onChangeText={(value) => setGuest({ ...guest, email: value })} placeholder={session?.user?.email || 'Email'} keyboardType="email-address" autoCapitalize="none" />
       <Field label="Coupon code" value={couponCode} onChangeText={setCouponCode} placeholder="Optional" autoCapitalize="characters" />
-      <Notice>Room-only meal plan selected. Add-on services are not part of this booking API workflow yet.</Notice>
+      <Text style={styles.sectionLabel}>SELECT MEAL PLAN</Text>
+      {(() => {
+        const mealPlans = selectedCategory.mealPlans || [
+          { code: 'ROOM_ONLY', name: 'Room Only', extraPerNight: 0 },
+          { code: 'BREAKFAST_INCLUDED', name: 'Breakfast Included', extraPerNight: Number(selectedCategory.category?.breakfastPrice ?? 600) },
+        ];
+        const chosenMeal = mealPlans.find((m) => m.code === mealPlanCode) || mealPlans[0];
+        const stayNights = Number(selectedCategory.numberOfNights || 1);
+        const staySubtotal = Number(selectedCategory.minStayTotal ?? selectedCategory.category?.basePrice ?? 0) + (Number(chosenMeal?.extraPerNight || 0) * stayNights);
+        return (
+          <>
+            <View style={styles.segmentRow}>
+              {mealPlans.map((mp) => {
+                const active = mealPlanCode === mp.code;
+                return (
+                  <Pressable
+                    key={mp.code}
+                    onPress={() => setMealPlanCode(mp.code)}
+                    style={[styles.segment, active && styles.segmentActive, { minHeight: 46, paddingVertical: 6 }]}
+                  >
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{mp.name}</Text>
+                    <Text style={[styles.segmentText, active && styles.segmentTextActive, { fontSize: 9, opacity: 0.9 }]}>
+                      {mp.extraPerNight > 0 ? `+${money(mp.extraPerNight)} / night` : 'Included'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Notice>Estimated stay subtotal: {money(staySubtotal)} before GST ({stayNights} night{stayNights === 1 ? '' : 's'}).</Notice>
+          </>
+        );
+      })()}
       <Button title={busy ? 'Creating booking…' : 'Confirm booking'} onPress={createBooking} busy={busy} />
     </>}
     {confirmed?.booking && <Card>

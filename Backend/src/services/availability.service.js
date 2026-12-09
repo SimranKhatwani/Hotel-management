@@ -8,6 +8,7 @@ import {
 import {
   ACTIVE_BOOKING_INVENTORY_STATUSES,
   ENTITY_STATUS,
+  MEAL_PLAN_SURCHARGES,
   ROOM_STATUS,
 } from '../utils/constants.js';
 import { normalizeStayDates } from '../utils/dateHelpers.js';
@@ -145,6 +146,7 @@ export async function checkAvailability({
         name: category.name,
         description: category.description,
         basePrice: category.basePrice,
+        breakfastPrice: Number(category.breakfastPrice ?? MEAL_PLAN_SURCHARGES.BREAKFAST_INCLUDED),
         maxOccupancy: category.maxOccupancy,
         bedConfiguration: category.bedConfiguration,
         amenities: category.amenities,
@@ -163,6 +165,15 @@ export async function checkAvailability({
       minStayTotal: lowestRoomPricing.totalAmount,
       maxStayTotal: highestRoomPricing.totalAmount,
       nightlyBreakdown: lowestRoomPricing.nightlyBreakdown,
+      mealPlans: [
+        { id: 'ep', code: 'ROOM_ONLY', name: 'Room Only', extraPerNight: MEAL_PLAN_SURCHARGES.ROOM_ONLY },
+        {
+          id: 'cp',
+          code: 'BREAKFAST_INCLUDED',
+          name: 'Breakfast Included',
+          extraPerNight: Number(category.breakfastPrice ?? MEAL_PLAN_SURCHARGES.BREAKFAST_INCLUDED),
+        },
+      ],
       availableRooms: roomPricings.map(({ room: r, pricing: rp }) => ({
         _id: r._id,
         roomNumber: r.roomNumber,

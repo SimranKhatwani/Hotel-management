@@ -17,6 +17,7 @@ import {
   BOOKING_STATUS,
   ENTITY_STATUS,
   INVOICE_STATUS,
+  MEAL_PLAN_SURCHARGES,
   ROOM_STATUS,
 } from '../utils/constants.js';
 import {
@@ -124,16 +125,24 @@ export async function buildRoomPricingAndTotals({
       activeRules: rulesByCategory.get(cat._id.toString()) || [],
     });
 
-    subtotal = Number((subtotal + pricing.totalAmount).toFixed(2));
+    const mealPlanCode = String(entry.mealPlan || 'ROOM_ONLY').toUpperCase();
+    const isBreakfastPlan = ['BREAKFAST_INCLUDED', 'BREAKFAST', 'CP'].includes(mealPlanCode);
+    const mealPlanPerNight = isBreakfastPlan
+      ? Number(cat.breakfastPrice ?? MEAL_PLAN_SURCHARGES.BREAKFAST_INCLUDED)
+      : MEAL_PLAN_SURCHARGES[mealPlanCode] || 0;
+    const mealPlanTotal = Number((mealPlanPerNight * numberOfNights).toFixed(2));
+    const roomLineTotal = Number((pricing.totalAmount + mealPlanTotal).toFixed(2));
+
+    subtotal = Number((subtotal + roomLineTotal).toFixed(2));
     bookingRoomPayloads.push({
       tenantId,
       propertyId,
       roomId: entry.room._id,
       categoryId: cat._id,
       pricePerNight: pricing.averageNightlyRate,
-      mealPlan: entry.mealPlan || 'ROOM_ONLY',
+      mealPlan: mealPlanCode,
       numberOfNights,
-      lineTotal: pricing.totalAmount,
+      lineTotal: roomLineTotal,
       nightlyBreakdown: pricing.nightlyBreakdown,
     });
   }
