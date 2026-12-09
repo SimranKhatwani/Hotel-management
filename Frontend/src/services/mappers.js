@@ -281,6 +281,8 @@ export function mapRoomCategory(cat, fallbackPropertyId = null) {
     amenities: Array.isArray(cat.amenities) ? cat.amenities : [],
     images: cat.images?.length ? cat.images : [IMAGES.suiteInterior],
     image: cat.images?.[0] || IMAGES.suiteInterior,
+    totalRooms: cat.totalRooms ?? null,
+    availableRooms: cat.availableRooms ?? null,
     status: cat.status,
     mealPlans: [
       { id: 'ep', code: 'ROOM_ONLY', name: 'Room Only', extraPerNight: 0 },

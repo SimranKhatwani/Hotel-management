@@ -15,17 +15,24 @@ export default function HotelsPage() {
   const { state, bookingDraft } = useHotelSaaS();
   const [searchParams] = useSearchParams();
 
-  const hotel = state.hotels.find((h) => h.status === 'Active') || state.hotels[0];
+  const requestedHotelId = searchParams.get('hotelId');
+  const hotel =
+    state.hotels.find((h) => h.id === requestedHotelId) ||
+    state.hotels.find((h) => h.status === 'Active') ||
+    state.hotels[0];
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
 
   const checkIn = searchParams.get('checkIn') || bookingDraft.checkIn || addDays(TODAY, 1);
   const checkOut = searchParams.get('checkOut') || bookingDraft.checkOut || addDays(TODAY, 3);
+  const adults = Number(searchParams.get('adults') || bookingDraft.adults || 2);
+  const children = Number(searchParams.get('children') || bookingDraft.children || 0);
   const roomCount = Number(searchParams.get('rooms') || bookingDraft.roomCount || 1);
 
-  const { categoriesById: liveAvailability } = usePublicAvailability({
+  const { loading: availLoading, categoriesById: liveAvailability } = usePublicAvailability({
     propertyId: hotel?.id,
     checkIn,
     checkOut,
+    adults,
     numberOfRooms: roomCount,
   });
 
@@ -241,10 +248,16 @@ export default function HotelsPage() {
                         </div>
                         <div
                           className={`text-xs font-semibold pt-1 ${
-                            availCount > 0 ? 'text-[#173F35]' : 'text-[#991B1B]'
+                            availLoading
+                              ? 'text-[#78716C]'
+                              : availCount > 0
+                              ? 'text-[#173F35]'
+                              : 'text-[#991B1B]'
                           }`}
                         >
-                          {availCount > 0
+                          {availLoading
+                            ? `Checking availability for ${checkIn} → ${checkOut}…`
+                            : availCount > 0
                             ? `${availCount} suite(s) available for ${checkIn} → ${checkOut}`
                             : 'Sold out for selected dates'}
                         </div>
@@ -268,8 +281,8 @@ export default function HotelsPage() {
                           <Link
                             to={
                               canBook
-                                ? `/booking?hotelId=${hotel.id}&categoryId=${cat.id}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`
-                                : `/rooms/${hotel.slug}/${cat.id}`
+                                ? `/booking?hotelId=${hotel.id}&categoryId=${cat.id}&checkIn=${checkIn}&checkOut=${checkOut}&adults=${adults}&children=${children}&rooms=${roomCount}`
+                                : `/rooms/${hotel.slug}/${cat.id}?checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`
                             }
                             className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                               canBook
@@ -277,7 +290,7 @@ export default function HotelsPage() {
                                 : 'bg-[#EFECE4] text-[#78716C]'
                             }`}
                           >
-                            {canBook ? 'Reserve Now' : 'Check Other Dates'}
+                            {availLoading ? 'Checking…' : canBook ? 'Reserve Now' : 'Check Other Dates'}
                           </Link>
                         </div>
                       </div>

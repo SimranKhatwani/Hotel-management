@@ -7,7 +7,7 @@ import {
   PROTECTED_SYSTEM_ROLE_SET,
   ROLE_SCOPES,
 } from '../utils/constants.js';
-import { isValidObjectId, parsePagination } from '../utils/rbacHelpers.js';
+import { clearRbacCache, isValidObjectId, parsePagination } from '../utils/rbacHelpers.js';
 import { recordAuditLog } from './audit.service.js';
 
 function assertRoleVisibleToCaller(role, callerUser, resolvedTenant) {
@@ -176,6 +176,8 @@ export async function createRole({ payload, callerUser, resolvedTenant, callerPe
     );
   }
 
+  clearRbacCache();
+
   await recordAuditLog({
     tenantId: role.tenantId,
     userId: callerUser._id,
@@ -225,6 +227,7 @@ export async function updateRole({ roleId, payload, callerUser, resolvedTenant }
   }
 
   await role.save();
+  clearRbacCache();
   return { role: role.toJSON() };
 }
 
@@ -257,6 +260,7 @@ export async function deleteRole({ roleId, callerUser, resolvedTenant }) {
     RolePermission.deleteMany({ roleId: role._id }),
     Role.deleteOne({ _id: role._id }),
   ]);
+  clearRbacCache();
 }
 
 export async function getRolePermissions({ roleId, callerUser, resolvedTenant }) {
@@ -301,6 +305,8 @@ export async function replaceRolePermissions({
       }))
     );
   }
+
+  clearRbacCache();
 
   await recordAuditLog({
     tenantId: role.tenantId,

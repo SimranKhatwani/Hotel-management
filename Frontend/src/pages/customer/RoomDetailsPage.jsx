@@ -35,7 +35,7 @@ export default function RoomDetailsPage() {
     category?.mealPlans?.[0]?.id || 'ep'
   );
 
-  const { categoriesById: liveAvailability } = usePublicAvailability({
+  const { loading: availLoading, categoriesById: liveAvailability } = usePublicAvailability({
     propertyId: hotel?.id,
     checkIn,
     checkOut,
@@ -63,7 +63,7 @@ export default function RoomDetailsPage() {
     extraPerNight: 0,
   };
   const estimatedSubtotal = (nightlyRate + mealPlan.extraPerNight) * nights * roomCount;
-  const canProceed = availableCount >= roomCount;
+  const canProceed = !availLoading && availableCount >= roomCount;
 
   const handleReserve = () => {
     setBookingDraft((prev) => ({
@@ -151,10 +151,12 @@ export default function RoomDetailsPage() {
                 </div>
                 <span
                   className={`text-xs font-semibold ${
-                    availableRooms.length > 0 ? 'text-emerald-700' : 'text-red-700'
+                    availLoading ? 'text-[#78716C]' : availableCount > 0 ? 'text-emerald-700' : 'text-red-700'
                   }`}
                 >
-                  {availableRooms.length} rooms available
+                  {availLoading
+                    ? 'Checking availability…'
+                    : `${availableCount} ${availableCount === 1 ? 'room' : 'rooms'} available`}
                 </span>
               </div>
 
@@ -251,7 +253,11 @@ export default function RoomDetailsPage() {
                 onClick={handleReserve}
                 className="w-full py-3 bg-[#542B32] hover:bg-[#3f1f25] text-white text-sm font-semibold rounded-md transition-colors disabled:opacity-45 cursor-pointer"
               >
-                {canProceed ? 'Continue to Reservation' : 'Insufficient Inventory for Selected Dates'}
+                {availLoading
+                  ? 'Checking Room Availability…'
+                  : canProceed
+                  ? 'Continue to Reservation'
+                  : 'Insufficient Inventory for Selected Dates'}
               </button>
             </div>
           </aside>

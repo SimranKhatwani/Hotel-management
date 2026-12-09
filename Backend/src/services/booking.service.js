@@ -305,7 +305,8 @@ export async function createBooking({
   }
 
   const isCustomerCaller = callerUser?.accountType === ACCOUNT_TYPES.CUSTOMER;
-  if (isCustomerCaller) {
+  const isPublicOrCustomerCaller = !callerUser || isCustomerCaller;
+  if (isPublicOrCustomerCaller) {
     if (!property.isPublished) {
       throw new ApiError(403, 'This property is not published for customer bookings.');
     }
@@ -336,7 +337,7 @@ export async function createBooking({
       'Initial bookingStatus must be PENDING or CONFIRMED. Use Front Desk endpoints for check-in or check-out.'
     );
   }
-  if (isCustomerCaller && initialStatus !== BOOKING_STATUS.CONFIRMED && initialStatus !== BOOKING_STATUS.PENDING) {
+  if (isPublicOrCustomerCaller && initialStatus !== BOOKING_STATUS.CONFIRMED && initialStatus !== BOOKING_STATUS.PENDING) {
     throw new ApiError(400, 'Invalid initial booking status.');
   }
 

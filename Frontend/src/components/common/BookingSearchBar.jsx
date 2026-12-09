@@ -29,7 +29,7 @@ export default function BookingSearchBar({ initialHotelId = 'ALL', compact = fal
 
     setBookingDraft((prev) => ({
       ...prev,
-      hotelId: primaryHotel?.id || 'tenant-jaipur',
+      hotelId: primaryHotel?.id || '',
       categoryId: catId,
       checkIn,
       checkOut: safeCheckOut,
@@ -38,13 +38,14 @@ export default function BookingSearchBar({ initialHotelId = 'ALL', compact = fal
       roomCount: Number(roomCount),
     }));
 
+    const hotelQuery = primaryHotel?.id ? `&hotelId=${primaryHotel.id}` : '';
     if (selectedCategory !== 'ALL' && primaryHotel) {
       navigate(
         `/rooms/${primaryHotel.slug}/${selectedCategory}?checkIn=${checkIn}&checkOut=${safeCheckOut}&adults=${adults}&children=${children}&rooms=${roomCount}`
       );
     } else {
       navigate(
-        `/hotels?checkIn=${checkIn}&checkOut=${safeCheckOut}&adults=${adults}&children=${children}&rooms=${roomCount}`
+        `/hotels?checkIn=${checkIn}&checkOut=${safeCheckOut}&adults=${adults}&children=${children}&rooms=${roomCount}${hotelQuery}`
       );
     }
   };

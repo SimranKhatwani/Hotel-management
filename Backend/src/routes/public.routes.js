@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { param, query } from 'express-validator';
+import { body, param, query } from 'express-validator';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { WEBSITE_CONTENT_TYPES } from '../models/websiteContent.model.js';
 import * as publicController from '../controllers/public.controller.js';
@@ -46,6 +46,28 @@ const availabilityValidation = [
   query('numberOfRooms').optional().isInt({ min: 1, max: 20 }).withMessage('numberOfRooms must be between 1 and 20'),
 ];
 
+const publicBookingValidation = [
+  ...propertyIdValidation,
+  body('categoryId').optional().isMongoId().withMessage('Invalid categoryId format'),
+  body('numberOfRooms').optional().isInt({ min: 1, max: 20 }),
+  body('checkIn').notEmpty().isISO8601().withMessage('checkIn must be a valid ISO date'),
+  body('checkOut')
+    .notEmpty()
+    .isISO8601()
+    .withMessage('checkOut must be a valid ISO date')
+    .custom((value, { req }) => {
+      if (req.body.checkIn && new Date(value) <= new Date(req.body.checkIn)) {
+        throw new Error('checkOut must be strictly after checkIn');
+      }
+      return true;
+    }),
+  body('adults').optional().isInt({ min: 1, max: 50 }),
+  body('children').optional().isInt({ min: 0, max: 50 }),
+  body('guest.name').trim().notEmpty().withMessage('Guest name is required'),
+  body('guest.phone').trim().matches(/^\d{10}$/).withMessage('Guest phone must contain exactly 10 digits'),
+  body('guest.email').optional({ checkFalsy: true }).isEmail().withMessage('Invalid guest email'),
+];
+
 router.get('/hotels', listHotelsValidation, validateRequest, publicController.getHotels);
 router.get('/hotels/:slug', publicController.getHotelBySlug);
 router.get(
@@ -72,6 +94,12 @@ router.get(
   propertyIdValidation,
   validateRequest,
   publicController.getHotelServices
+);
+router.post(
+  '/hotels/:propertyId/bookings',
+  publicBookingValidation,
+  validateRequest,
+  publicController.createHotelBooking
 );
 
 export default router;

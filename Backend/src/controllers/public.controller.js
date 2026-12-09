@@ -1,6 +1,8 @@
 import { sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as publicService from '../services/public.service.js';
+import * as bookingService from '../services/booking.service.js';
+import { BOOKING_SOURCES } from '../utils/constants.js';
 
 export const getHotels = asyncHandler(async (req, res) => {
   const result = await publicService.listPublicHotels(req.query);
@@ -28,4 +30,22 @@ export const getHotelAvailability = asyncHandler(async (req, res) => {
 export const getHotelServices = asyncHandler(async (req, res) => {
   const result = await publicService.getPublicServices(req.params.propertyId);
   return sendSuccess(res, { statusCode: 200, message: 'Hotel services fetched successfully', data: result });
+});
+
+export const createHotelBooking = asyncHandler(async (req, res) => {
+  const result = await bookingService.createBooking({
+    propertyId: req.params.propertyId,
+    payload: {
+      ...req.body,
+      propertyId: req.params.propertyId,
+    },
+    callerUser: null,
+    sourceOverride: BOOKING_SOURCES.WEBSITE,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: 'Guest reservation created successfully',
+    data: result,
+  });
 });

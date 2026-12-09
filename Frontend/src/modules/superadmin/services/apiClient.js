@@ -93,7 +93,7 @@ export function extractApiErrorMessage(error, fallback = 'Something went wrong. 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -102,7 +102,7 @@ const apiClient = axios.create({
 export async function refreshSuperAdminToken() {
   if (!refreshPromise) {
     refreshPromise = axios
-      .post(`${API_BASE_URL}/auth/refresh-token`, {}, { withCredentials: true, timeout: 15000 })
+      .post(`${API_BASE_URL}/auth/refresh-token`, {}, { withCredentials: true, timeout: 30000 })
       .then((res) => {
         const nextToken = res?.data?.data?.accessToken;
         if (!nextToken) {

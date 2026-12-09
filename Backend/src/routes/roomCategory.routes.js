@@ -17,6 +17,7 @@ const createCategoryValidation = [
   body('bedConfiguration').optional().isString(),
   body('amenities').optional().isArray(),
   body('images').optional().isArray(),
+  body('totalRooms').optional().isInt({ min: 0, max: 500 }).withMessage('totalRooms must be between 0 and 500'),
 ];
 
 const updateCategoryValidation = [
@@ -27,6 +28,7 @@ const updateCategoryValidation = [
   body('amenities').optional().isArray(),
   body('images').optional().isArray(),
   body('status').optional().isIn(Object.values(ENTITY_STATUS)),
+  body('totalRooms').optional().isInt({ min: 0, max: 500 }).withMessage('totalRooms must be between 0 and 500'),
 ];
 
 router.use(authenticateUser, resolveTenant, validateTenantOwnership);

@@ -9,10 +9,25 @@ import {
 import { ApiError } from './apiError.js';
 import { ACCOUNT_TYPES, ENTITY_STATUS, MEMBERSHIP_STATUS, SYSTEM_ROLE_CODES } from './constants.js';
 
+const RBAC_CACHE_TTL_MS = 15000;
+const rolePermissionCache = new Map();
+const systemRoleCache = new Map();
+
+export function clearRbacCache() {
+  rolePermissionCache.clear();
+  systemRoleCache.clear();
+}
+
 /**
- * Fetches active permission codes assigned to a given roleId.
+ * Fetches active permission codes assigned to a given roleId (with short-TTL cache).
  */
 export async function getPermissionCodesForRole(roleId) {
+  const key = String(roleId);
+  const cached = rolePermissionCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return new Set(cached.codes);
+  }
+
   const mappings = await RolePermission.find({ roleId })
     .populate({ path: 'permissionId', select: 'code' })
     .lean();
@@ -23,18 +38,35 @@ export async function getPermissionCodesForRole(roleId) {
       codes.add(mapping.permissionId.code);
     }
   }
+  rolePermissionCache.set(key, {
+    codes: Array.from(codes),
+    expiresAt: Date.now() + RBAC_CACHE_TTL_MS,
+  });
   return codes;
 }
 
 /**
- * Fetches a system role by its unique code.
+ * Fetches a system role by its unique code (with short-TTL cache).
  */
 export async function getSystemRoleByCode(code) {
-  return Role.findOne({
-    code: code.toUpperCase(),
+  const normalized = code.toUpperCase();
+  const cached = systemRoleCache.get(normalized);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.role;
+  }
+
+  const role = await Role.findOne({
+    code: normalized,
     tenantId: null,
     status: ENTITY_STATUS.ACTIVE,
   }).lean();
+  if (role) {
+    systemRoleCache.set(normalized, {
+      role,
+      expiresAt: Date.now() + RBAC_CACHE_TTL_MS,
+    });
+  }
+  return role;
 }
 
 export function isValidObjectId(value) {

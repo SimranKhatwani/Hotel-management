@@ -658,15 +658,33 @@ export function HotelSaaSProvider({ children }) {
         return { ok: false, error: msg };
       }
 
+      const branchId = firstMembership.assignedBranches?.[0]?.branch?._id || null;
       setStorageToken(ADMIN_TOKEN_KEY, data.accessToken, true);
       setLocalValue(ADMIN_TENANT_KEY, firstMembership.tenant._id);
-      if (firstMembership.assignedBranches?.[0]?.branch?._id) {
-        setLocalValue(ADMIN_BRANCH_KEY, firstMembership.assignedBranches[0].branch._id);
+      if (branchId) {
+        setLocalValue(ADMIN_BRANCH_KEY, branchId);
       }
 
-      const adminUser = await loadAdminWorkspace(firstMembership.tenant._id);
-      showToast(`Signed in to ${adminUser?.hotelName || firstMembership.tenant.name}`);
-      return { ok: true, adminUser };
+      const initialAdminUser = {
+        id: data.user._id,
+        name: data.user.name,
+        email: data.user.email,
+        phone: data.user.phone || '',
+        role: firstMembership.role?.name || firstMembership.role?.code || 'Hotel Admin',
+        roleCode: firstMembership.role?.code || 'TENANT_OWNER',
+        tenantId: branchId || firstMembership.tenant._id,
+        realTenantId: firstMembership.tenant._id,
+        branchId,
+        hotelName: firstMembership.assignedBranches?.[0]?.branch?.name || firstMembership.tenant.name,
+        memberships: data.memberships,
+        permissions: firstMembership.permissions || [],
+      };
+      setAuth((prev) => ({ ...prev, adminUser: initialAdminUser }));
+
+      // Hydrate full branch workspace without blocking sign-in navigation
+      loadAdminWorkspace(firstMembership.tenant._id, branchId);
+      showToast(`Signed in to ${initialAdminUser.hotelName}`);
+      return { ok: true, adminUser: initialAdminUser };
     } catch (err) {
       const msg = extractErrorMessage(err, 'Invalid email or password.');
       showToast(msg, 'error');
@@ -731,6 +749,47 @@ export function HotelSaaSProvider({ children }) {
           });
         }
         await loadCustomerData();
+      } else if (!isAdminFlow) {
+        res = await publicApi.createGuestBooking(payload.tenantId, {
+          categoryId: payload.categoryId,
+          numberOfRooms: Number(payload.roomCount || 1),
+          checkIn: payload.checkIn,
+          checkOut: payload.checkOut,
+          adults: Number(payload.adults || 1),
+          children: Number(payload.children || 0),
+          mealPlan: payload.mealPlanId === 'cp' ? 'BREAKFAST_INCLUDED' : 'ROOM_ONLY',
+          couponCode: payload.couponCode || undefined,
+          specialRequests: payload.guestDetails?.specialRequests || payload.notes || '',
+          guest: {
+            name: payload.guestDetails?.name,
+            email: payload.guestDetails?.email || undefined,
+            phone: payload.guestDetails?.phone,
+            idType: ID_TYPE_TO_API[payload.guestDetails?.idType] || 'PASSPORT',
+            idNumber: payload.guestDetails?.idNumber || '',
+          },
+        });
+        const guestMapped = mapBooking(res.booking, {
+          rooms: res.bookingRooms || [],
+          categoriesById: Object.fromEntries(state.roomCategories.map((c) => [c.id, c])),
+          fallbackPropertyId: payload.tenantId,
+        });
+        if (guestMapped) {
+          guestMapped.mealPlanName =
+            payload.mealPlanId === 'cp'
+              ? 'Continental Plan (Breakfast)'
+              : payload.mealPlanId === 'map'
+              ? 'Modified American Plan'
+              : 'Room Only';
+          guestMapped.guestName = payload.guestDetails?.name || guestMapped.guestName;
+          guestMapped.guestEmail = payload.guestDetails?.email || guestMapped.guestEmail;
+          guestMapped.guestPhone = payload.guestDetails?.phone || guestMapped.guestPhone;
+          setState((prev) => ({
+            ...prev,
+            bookings: [guestMapped, ...prev.bookings.filter((b) => b.id !== guestMapped.id)],
+          }));
+        }
+        showToast(`Booking ${res.booking?.bookingNumber || guestMapped?.id} created.`);
+        return { ok: true, booking: guestMapped };
       } else {
         const body = {
           checkIn: payload.checkIn,
@@ -894,6 +953,7 @@ export function HotelSaaSProvider({ children }) {
         bedConfiguration: payload.bedType || payload.bedConfiguration || 'King Bed',
         amenities: payload.amenities || [],
         images: payload.image ? [payload.image] : payload.images || [],
+        ...(payload.totalRooms !== undefined && payload.totalRooms !== '' ? { totalRooms: Number(payload.totalRooms) } : {}),
       };
       if (payload.id) {
         await adminApi.updateRoomCategory(payload.id, body);

@@ -58,7 +58,7 @@ export function extractErrorMessage(error, fallback = 'Request failed. Please tr
 
 export const publicClient = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -68,7 +68,7 @@ function createAuthenticatedClient({ tokenKey, includeTenantHeaders = false }) {
   const client = axios.create({
     baseURL: API_BASE_URL,
     withCredentials: true,
-    timeout: 20000,
+    timeout: 30000,
     headers: { 'Content-Type': 'application/json' },
   });
 

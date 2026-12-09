@@ -33,7 +33,7 @@ export default function BookingCheckoutPage() {
   const activeHotels = state.hotels.filter((h) => h.status === 'Active');
 
   const initialHotelId =
-    searchParams.get('hotelId') || bookingDraft.hotelId || activeHotels[0]?.id || 'tenant-jaipur';
+    searchParams.get('hotelId') || bookingDraft.hotelId || activeHotels[0]?.id || '';
   const [hotelId, setHotelId] = useState(initialHotelId);
 
   const hotelCategories = state.roomCategories.filter((c) => c.tenantId === hotelId);
@@ -78,13 +78,13 @@ export default function BookingCheckoutPage() {
   const [paymentError, setPaymentError] = useState('');
 
   useEffect(() => {
-    if (!hotelId && activeHotels[0]?.id) {
+    if (activeHotels.length > 0 && (!hotelId || !activeHotels.some((h) => h.id === hotelId))) {
       setHotelId(activeHotels[0].id);
     }
   }, [hotelId, activeHotels]);
 
   useEffect(() => {
-    if (!categoryId && hotelCategories[0]?.id) {
+    if (hotelCategories.length > 0 && (!categoryId || !hotelCategories.some((c) => c.id === categoryId))) {
       setCategoryId(hotelCategories[0].id);
     }
   }, [categoryId, hotelCategories]);
@@ -103,7 +103,7 @@ export default function BookingCheckoutPage() {
     hotelCategories[0];
   const hotelServices = state.services.filter((s) => s.tenantId === hotel?.id && s.available);
 
-  const { categoriesById: liveAvailability } = usePublicAvailability({
+  const { loading: availLoading, categoriesById: liveAvailability } = usePublicAvailability({
     propertyId: hotel?.id,
     checkIn,
     checkOut,
@@ -185,6 +185,10 @@ export default function BookingCheckoutPage() {
 
   const validateStep1 = () => {
     if (!hotel || !category) return false;
+    if (availLoading) {
+      showToast('Checking live suite availability, please wait a moment.');
+      return false;
+    }
     if (availableCount < roomCount) {
       showToast(`Only ${availableCount} room(s) available for these dates.`, 'error');
       return false;
@@ -206,10 +210,6 @@ export default function BookingCheckoutPage() {
 
   const handleCompleteBooking = async () => {
     if (!validateStep1() || !validateStep2()) return;
-    if (!auth.customerUser) {
-      setPaymentError('Please sign in with your Guest Account before completing a reservation.');
-      return;
-    }
     setPaymentError('');
     setProcessing(true);
 
@@ -425,10 +425,10 @@ export default function BookingCheckoutPage() {
                     </div>
                     <span
                       className={`text-xs font-semibold ${
-                        availableCount >= roomCount ? 'text-emerald-700' : 'text-red-700'
+                        availLoading ? 'text-[#78716C]' : availableCount >= roomCount ? 'text-emerald-700' : 'text-red-700'
                       }`}
                     >
-                      {availableCount >= roomCount ? 'Available' : 'Unavailable'}
+                      {availLoading ? 'Checking…' : availableCount >= roomCount ? 'Available' : 'Unavailable'}
                     </span>
                   </div>
                 )}
@@ -615,13 +615,13 @@ export default function BookingCheckoutPage() {
                 </div>
 
                 {!auth.customerUser && (
-                  <div className="p-4 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-4 rounded-md bg-[#FAF8F4] border border-[#E6DEC8] text-xs text-[#57534E] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span>
-                      Guest account authentication is required to confirm a reservation in the database.
+                      Continuing as a Guest. Sign in or create an account if you want this booking saved to My Account.
                     </span>
                     <Link
                       to={`/auth/login?redirect=${encodeURIComponent(`/booking?hotelId=${hotel?.id || ''}&categoryId=${category?.id || ''}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`)}`}
-                      className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-md shrink-0 text-center"
+                      className="px-4 py-2 border border-[#542B32] text-[#542B32] font-semibold rounded-md shrink-0 text-center hover:bg-[#542B32]/5"
                     >
                       Sign In / Register
                     </Link>
@@ -718,13 +718,13 @@ export default function BookingCheckoutPage() {
                 </div>
 
                 {!auth.customerUser && (
-                  <div className="p-4 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-4 rounded-md bg-[#FAF8F4] border border-[#E6DEC8] text-xs text-[#57534E] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span>
-                      Guest account authentication is required to confirm a reservation in the database.
+                      Continuing as a Guest. Sign in or create an account if you want this booking saved to My Account.
                     </span>
                     <Link
                       to={`/auth/login?redirect=${encodeURIComponent(`/booking?hotelId=${hotel?.id || ''}&categoryId=${category?.id || ''}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`)}`}
-                      className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-md shrink-0 text-center"
+                      className="px-4 py-2 border border-[#542B32] text-[#542B32] font-semibold rounded-md shrink-0 text-center hover:bg-[#542B32]/5"
                     >
                       Sign In / Register
                     </Link>
@@ -845,13 +845,13 @@ export default function BookingCheckoutPage() {
                 )}
 
                 {!auth.customerUser && (
-                  <div className="p-4 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-4 rounded-md bg-[#FAF8F4] border border-[#E6DEC8] text-xs text-[#57534E] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <span>
-                      Guest account authentication is required to confirm a reservation in the database.
+                      Continuing as a Guest. Sign in or create an account if you want this booking saved to My Account.
                     </span>
                     <Link
                       to={`/auth/login?redirect=${encodeURIComponent(`/booking?hotelId=${hotel?.id || ''}&categoryId=${category?.id || ''}&checkIn=${checkIn}&checkOut=${checkOut}&rooms=${roomCount}`)}`}
-                      className="px-4 py-2 bg-[#542B32] text-white font-semibold rounded-md shrink-0 text-center"
+                      className="px-4 py-2 border border-[#542B32] text-[#542B32] font-semibold rounded-md shrink-0 text-center hover:bg-[#542B32]/5"
                     >
                       Sign In / Register
                     </Link>

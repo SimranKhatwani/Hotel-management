@@ -25,6 +25,7 @@ export default function RoomCategoriesPage() {
     basePrice: 18000,
     description: '',
     amenitiesText: 'King Bed, Marble Bath, High-Speed Wi-Fi',
+    totalRooms: 1,
     image: IMAGES.suiteInterior,
   });
 
@@ -39,12 +40,13 @@ export default function RoomCategoriesPage() {
       basePrice: 18000,
       description: '',
       amenitiesText: 'King Bed, Marble Bath, High-Speed Wi-Fi',
+      totalRooms: 1,
       image: IMAGES.suiteInterior,
     });
     setModalOpen(true);
   };
 
-  const openEdit = (cat) => {
+  const openEdit = (cat, roomCount) => {
     setForm({
       id: cat.id,
       name: cat.name,
@@ -55,6 +57,7 @@ export default function RoomCategoriesPage() {
       basePrice: cat.basePrice,
       description: cat.description,
       amenitiesText: (cat.amenities || []).join(', '),
+      totalRooms: roomCount,
       image: cat.image || IMAGES.suiteInterior,
     });
     setModalOpen(true);
@@ -72,6 +75,7 @@ export default function RoomCategoriesPage() {
       basePrice: Number(form.basePrice),
       description: form.description.trim(),
       amenities: form.amenitiesText.split(',').map((s) => s.trim()).filter(Boolean),
+      totalRooms: Number(form.totalRooms),
       image: form.image,
       mealPlans: [
         { id: 'ep', name: 'Room Only', extraPerNight: 0 },
@@ -106,41 +110,67 @@ export default function RoomCategoriesPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {categories.map((cat) => {
-          const roomCount = state.rooms.filter((r) => r.categoryId === cat.id && !r.archived).length;
+          const roomCount = cat.totalRooms ?? state.rooms.filter((r) => r.categoryId === cat.id && !r.archived).length;
           return (
             <div key={cat.id} className="bg-white border border-[#E6E0D4] rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
               <div className="aspect-[16/9]">
                 <SafeImage src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
               </div>
               <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <h2 className="font-serif text-xl font-medium text-[#1C1917]">{cat.name}</h2>
                     <span className="font-serif text-lg font-medium text-[#542B32] tabular-nums">
                       {formatINR(cat.basePrice)}/n
                     </span>
                   </div>
-                  <div className="text-xs text-[#78716C]">
-                    {cat.sizeSqFt} sq ft · {cat.bedType} · Max {cat.maxAdults}A/{cat.maxChildren}C · {roomCount} rooms linked
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full font-semibold bg-[#FAF3E0] text-[#854D0E] border border-[#EAD6A4] tabular-nums">
+                      {roomCount} {roomCount === 1 ? 'Room Present' : 'Rooms Present'}
+                    </span>
+                    <span>{cat.sizeSqFt} sq ft · {cat.bedType} · Max {cat.maxAdults}A/{cat.maxChildren}C</span>
                   </div>
                   <p className="text-sm text-[#57534E]">{cat.description}</p>
                 </div>
 
-                <div className="pt-3 border-t border-[#F0ECE1] flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(cat)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" /> Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDeleteId(cat.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-red-200 text-red-700 rounded-lg hover:bg-red-50 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
+                <div className="pt-3 border-t border-[#F0ECE1] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="text-[#57534E] font-medium">Rooms:</span>
+                    <button
+                      type="button"
+                      disabled={roomCount <= 0}
+                      onClick={() => saveRoomCategory(tenant.id, { ...cat, totalRooms: Math.max(0, roomCount - 1) })}
+                      className="w-7 h-7 rounded border border-[#E6E0D4] font-semibold hover:bg-[#FAF8F4] disabled:opacity-40 cursor-pointer"
+                      aria-label="Decrease room count"
+                    >
+                      −
+                    </button>
+                    <span className="w-7 text-center font-semibold tabular-nums">{roomCount}</span>
+                    <button
+                      type="button"
+                      onClick={() => saveRoomCategory(tenant.id, { ...cat, totalRooms: roomCount + 1 })}
+                      className="w-7 h-7 rounded border border-[#E6E0D4] font-semibold hover:bg-[#FAF8F4] cursor-pointer"
+                      aria-label="Increase room count"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(cat, roomCount)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(cat.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-red-200 text-red-700 rounded-lg hover:bg-red-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -213,6 +243,23 @@ export default function RoomCategoriesPage() {
                 onChange={(e) => setForm({ ...form, maxChildren: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Number of Rooms in This Category *
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={500}
+                required
+                value={form.totalRooms}
+                onChange={(e) => setForm({ ...form, totalRooms: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Shows how many physical rooms belong to this category. Increasing adds available room numbers; decreasing removes unbooked idle rooms.
+              </p>
             </div>
           </div>
           <div>

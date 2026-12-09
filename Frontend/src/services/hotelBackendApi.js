@@ -23,6 +23,8 @@ export const publicApi = {
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/services`)),
   getWebsiteContent: async (propertyId) =>
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/website-content`)),
+  createGuestBooking: async (propertyId, payload) =>
+    unwrap(await publicClient.post(`/public/hotels/${propertyId}/bookings`, payload)),
 };
 
 // ==================== AUTH API ====================
