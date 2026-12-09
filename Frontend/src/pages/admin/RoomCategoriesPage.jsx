@@ -108,19 +108,19 @@ export default function RoomCategoriesPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {categories.map((cat) => {
           const roomCount = cat.totalRooms ?? state.rooms.filter((r) => r.categoryId === cat.id && !r.archived).length;
           return (
             <div key={cat.id} className="bg-white border border-[#E6E0D4] rounded-xl overflow-hidden flex flex-col shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-              <div className="aspect-[16/9]">
+              <div className="h-44 overflow-hidden">
                 <SafeImage src={cat.image} alt={cat.name} className="w-full h-full object-cover" />
               </div>
-              <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                <div className="space-y-2">
+              <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="font-serif text-xl font-medium text-[#1C1917]">{cat.name}</h2>
-                    <span className="font-serif text-lg font-medium text-[#542B32] tabular-nums">
+                    <h2 className="font-serif text-lg font-medium text-[#1C1917]">{cat.name}</h2>
+                    <span className="font-serif text-base font-medium text-[#542B32] tabular-nums">
                       {formatINR(cat.basePrice)}/n
                     </span>
                   </div>
@@ -130,10 +130,10 @@ export default function RoomCategoriesPage() {
                     </span>
                     <span>{cat.sizeSqFt} sq ft · {cat.bedType} · Max {cat.maxAdults}A/{cat.maxChildren}C</span>
                   </div>
-                  <p className="text-sm text-[#57534E]">{cat.description}</p>
+                  <p className="text-xs text-[#57534E] line-clamp-2">{cat.description}</p>
                 </div>
 
-                <div className="pt-3 border-t border-[#F0ECE1] flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2.5 border-t border-[#F0ECE1] flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 text-xs">
                     <span className="text-[#57534E] font-medium">Rooms:</span>
                     <button
