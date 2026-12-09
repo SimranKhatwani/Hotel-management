@@ -62,8 +62,21 @@ export const archiveWebsiteContent = asyncHandler(async (req, res) => {
   return sendSuccess(res, { message: 'Website content archived successfully', data: result });
 });
 
+function streamWebsiteAsset(res, next, asset, cacheControl) {
+  res.setHeader('Cache-Control', cacheControl);
+  if (asset.source === 'gridfs') {
+    res.setHeader('Content-Type', asset.contentType);
+    asset.stream.on('error', next);
+    return asset.stream.pipe(res);
+  }
+  return res.sendFile(asset.filepath);
+}
+
 export const uploadWebsiteAssets = asyncHandler(async (req, res) => {
-  const assets = await websiteContentService.storeWebsiteAssets(req.files);
+  const assets = await websiteContentService.storeWebsiteAssets(req.files, {
+    tenantId: req.tenant._id,
+    propertyId: req.branch._id,
+  });
   await websiteContentService.auditWebsiteAssetUpload({
     tenantId: req.tenant._id,
     propertyId: req.branch._id,
@@ -85,18 +98,16 @@ export const getPublicWebsiteContent = asyncHandler(async (req, res) => {
   return sendSuccess(res, { message: 'Published website content fetched successfully', data: result });
 });
 
-export const getPublicWebsiteAsset = asyncHandler(async (req, res) => {
-  const filepath = await websiteContentService.getPublicWebsiteAssetPath(req.params.filename);
-  res.setHeader('Cache-Control', 'public, max-age=86400');
-  return res.sendFile(filepath);
+export const getPublicWebsiteAsset = asyncHandler(async (req, res, next) => {
+  const asset = await websiteContentService.getPublicWebsiteAsset(req.params.filename);
+  return streamWebsiteAsset(res, next, asset, 'public, max-age=86400');
 });
 
-export const getWebsiteAssetPreview = asyncHandler(async (req, res) => {
-  const filepath = await websiteContentService.getTenantWebsiteAssetPath({
+export const getWebsiteAssetPreview = asyncHandler(async (req, res, next) => {
+  const asset = await websiteContentService.getTenantWebsiteAsset({
     filename: req.params.filename,
     tenantId: req.tenant._id,
     propertyId: req.branch._id,
   });
-  res.setHeader('Cache-Control', 'private, max-age=300');
-  return res.sendFile(filepath);
+  return streamWebsiteAsset(res, next, asset, 'private, max-age=300');
 });

@@ -11,6 +11,8 @@ import {
   Plus,
   Search,
   Trash2,
+  Upload,
+  X,
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { adminApi, websiteImageUrl } from '../../services/hotelBackendApi';
@@ -486,7 +488,7 @@ export default function WebsiteCmsPage() {
       {error && <div role="alert" className="p-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg">{error}</div>}
 
       {section === 'overview' && (
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {CONTENT_TYPES.map(([type, label]) => (
             <div key={type} className="bg-white border border-[#E6E0D4] rounded-xl p-5">
               <div className="text-xs text-[#78716C]">{label}</div>
@@ -642,19 +644,95 @@ export default function WebsiteCmsPage() {
             )}
             <TextInput label="Display order" type="number" min="0" value={form.displayOrder} onChange={(value) => setField('displayOrder', value)} />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block space-y-1">
-                <span className="block text-xs font-medium text-slate-700">Upload cover image (JPEG, PNG, WebP; max 5 MB)</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => uploadImages(event.target.files, 'cover')} className="w-full text-xs" />
-              </label>
-              <label className="block space-y-1">
-                <span className="block text-xs font-medium text-slate-700">Add gallery images (up to 10 per upload)</span>
-                <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={(event) => uploadImages(event.target.files, 'gallery')} className="w-full text-xs" />
-              </label>
+            <div className="space-y-3 rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#1C1917]">Import Images from Computer</div>
+                  <p className="text-[11px] text-[#78716C]">JPEG, PNG, or WebP (max 5 MB each) · Stored directly in MongoDB GridFS</p>
+                </div>
+                {uploading && <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8A6A33]"><LoaderCircle className="w-3.5 h-3.5 animate-spin" /> Uploading…</span>}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="flex flex-col items-center justify-center gap-1.5 px-3 py-4 border border-dashed border-[#C4A46A] rounded-lg bg-white hover:bg-[#F7F3EA] cursor-pointer text-center transition-colors">
+                  <Upload className="w-4 h-4 text-[#542B32]" />
+                  <span className="text-xs font-semibold text-[#542B32]">{form.coverImage ? 'Replace cover image' : 'Choose cover image'}</span>
+                  <span className="text-[11px] text-[#78716C]">Select 1 file from computer</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(event) => {
+                      uploadImages(event.target.files, 'cover');
+                      event.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+
+                <label className="flex flex-col items-center justify-center gap-1.5 px-3 py-4 border border-dashed border-[#C4A46A] rounded-lg bg-white hover:bg-[#F7F3EA] cursor-pointer text-center transition-colors">
+                  <ImagePlus className="w-4 h-4 text-[#542B32]" />
+                  <span className="text-xs font-semibold text-[#542B32]">Add gallery photos</span>
+                  <span className="text-[11px] text-[#78716C]">Select up to 10 images at once</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(event) => {
+                      uploadImages(event.target.files, 'gallery');
+                      event.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+
+              {form.coverImage && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 bg-white border border-[#E6E0D4] rounded-lg">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <AdminContentImage src={form.coverImage} alt="Cover" className="w-10 h-10 rounded object-cover border border-[#E6E0D4] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[#1C1917]">Cover image ready</div>
+                      <div className="text-[11px] text-[#78716C] truncate">{form.coverImage}</div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setField('coverImage', '');
+                      setPreviews((prev) => ({ ...prev, cover: '' }));
+                    }}
+                    className="p-1 text-[#78716C] hover:text-red-700"
+                    title="Remove cover image"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {form.galleryImages.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-medium text-[#57534E]">Uploaded gallery images ({form.galleryImages.length})</div>
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
+                    {form.galleryImages.map((url, idx) => (
+                      <div key={`${url}-${idx}`} className="relative group aspect-square rounded-lg overflow-hidden border border-[#E6E0D4] bg-white">
+                        <AdminContentImage src={url} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setField('galleryImages', form.galleryImages.filter((_, i) => i !== idx))}
+                          className="absolute top-1 right-1 p-0.5 rounded-full bg-black/70 text-white opacity-90 hover:opacity-100"
+                          title="Remove photo"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <TextInput label="Or paste Cover image URL (optional)" value={form.coverImage} onChange={(value) => setField('coverImage', value)} placeholder="https://…" />
+              <TextArea label="Or paste Gallery image URLs (one per line)" value={form.galleryImages.join('\n')} onChange={(value) => setField('galleryImages', value.split('\n').map((entry) => entry.trim()).filter(Boolean))} rows={2} />
             </div>
-            {uploading && <p className="text-xs text-[#8A6A33]">Uploading image files…</p>}
-            <TextInput label="Cover image URL (optional)" value={form.coverImage} onChange={(value) => setField('coverImage', value)} placeholder="Uploaded image or https://…" />
-            <TextArea label="Gallery image URLs (one per line)" value={form.galleryImages.join('\n')} onChange={(value) => setField('galleryImages', value.split('\n').map((entry) => entry.trim()).filter(Boolean))} rows={2} />
 
             {showDiningFields && (
               <>

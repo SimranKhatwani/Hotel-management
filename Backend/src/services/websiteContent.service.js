@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import mongoose from 'mongoose';
 import { Coupon, Property, Tenant, WebsiteContent } from '../models/index.js';
 import { WEBSITE_CONTENT_FIELDS } from '../models/websiteContent.model.js';
 import { ApiError } from '../utils/apiError.js';
@@ -10,6 +12,31 @@ import { recordAuditLog } from './audit.service.js';
 import { WEBSITE_UPLOAD_DIR } from '../config/websiteUpload.js';
 
 const CONTENT_ASSET_PATH = '/public/website-assets/';
+const WEBSITE_GRIDFS_BUCKET = 'websiteAssets';
+
+export function getWebsiteAssetsBucket() {
+  if (!mongoose.connection?.db) {
+    throw new ApiError(503, 'Database connection is not ready for image storage.');
+  }
+  return new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+    bucketName: WEBSITE_GRIDFS_BUCKET,
+  });
+}
+
+async function uploadBufferToGridFS({ filename, buffer, mimeType, metadata = {} }) {
+  const bucket = getWebsiteAssetsBucket();
+  await new Promise((resolve, reject) => {
+    const uploadStream = bucket.openUploadStream(filename, {
+      metadata: {
+        contentType: mimeType,
+        ...metadata,
+      },
+    });
+    uploadStream.on('error', reject);
+    uploadStream.on('finish', resolve);
+    Readable.from(buffer).pipe(uploadStream);
+  });
+}
 
 function pickContentFields(payload) {
   return Object.fromEntries(
@@ -288,10 +315,9 @@ const imageTypeSignatures = [
   { extension: 'webp', mimeType: 'image/webp', matches: (buffer) => buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP' },
 ];
 
-export async function storeWebsiteAssets(files) {
+export async function storeWebsiteAssets(files, context = {}) {
   if (!files?.length) throw new ApiError(400, 'Select at least one image to upload.');
 
-  await fs.mkdir(WEBSITE_UPLOAD_DIR, { recursive: true });
   const saved = [];
 
   for (const file of files) {
@@ -303,13 +329,23 @@ export async function storeWebsiteAssets(files) {
     }
 
     const filename = `${randomUUID()}.${signature.extension}`;
-    const filepath = path.join(WEBSITE_UPLOAD_DIR, filename);
-    await fs.writeFile(filepath, file.buffer, { flag: 'wx' });
+    await uploadBufferToGridFS({
+      filename,
+      buffer: file.buffer,
+      mimeType: signature.mimeType,
+      metadata: {
+        originalName: file.originalname || filename,
+        size: file.size,
+        tenantId: context.tenantId ? String(context.tenantId) : null,
+        propertyId: context.propertyId ? String(context.propertyId) : null,
+      },
+    });
     saved.push({
       filename,
       url: `${CONTENT_ASSET_PATH}${filename}`,
       mimeType: signature.mimeType,
       size: file.size,
+      storage: 'gridfs',
     });
   }
 
@@ -338,7 +374,7 @@ function validateAssetFilename(filename) {
   return filename;
 }
 
-async function getReferencedAssetPath(filename, contentFilter, requirePublishedProperty = false) {
+async function getReferencedAsset(filename, contentFilter, requirePublishedProperty = false) {
   validateAssetFilename(filename);
   const publicUrl = `${CONTENT_ASSET_PATH}${filename}`;
   const content = await WebsiteContent.findOne({
@@ -367,18 +403,30 @@ async function getReferencedAssetPath(filename, contentFilter, requirePublishedP
     if (!tenant) throw new ApiError(404, 'Website image not found.');
   }
 
+  const bucket = getWebsiteAssetsBucket();
+  const [gridFile] = await bucket.find({ filename }).sort({ uploadDate: -1 }).limit(1).toArray();
+  if (gridFile) {
+    const ext = filename.split('.').pop();
+    const fallbackMime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    return {
+      source: 'gridfs',
+      contentType: gridFile.metadata?.contentType || fallbackMime,
+      stream: bucket.openDownloadStream(gridFile._id),
+    };
+  }
+
   const filepath = path.join(WEBSITE_UPLOAD_DIR, filename);
   try {
     await fs.access(filepath);
   } catch {
     throw new ApiError(404, 'Website image not found.');
   }
-  return filepath;
+  return { source: 'disk', filepath };
 }
 
-export async function getPublicWebsiteAssetPath(filename) {
+export async function getPublicWebsiteAsset(filename) {
   const now = new Date();
-  return getReferencedAssetPath(filename, {
+  return getReferencedAsset(filename, {
     status: ENTITY_STATUS.ACTIVE,
     isPublished: true,
     $and: [
@@ -388,8 +436,8 @@ export async function getPublicWebsiteAssetPath(filename) {
   }, true);
 }
 
-export async function getTenantWebsiteAssetPath({ filename, tenantId, propertyId }) {
-  return getReferencedAssetPath(filename, {
+export async function getTenantWebsiteAsset({ filename, tenantId, propertyId }) {
+  return getReferencedAsset(filename, {
     tenantId,
     propertyId,
     status: ENTITY_STATUS.ACTIVE,
