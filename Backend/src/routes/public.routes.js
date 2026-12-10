@@ -95,6 +95,18 @@ router.get(
   validateRequest,
   publicController.getHotelServices
 );
+router.get(
+  '/hotels/:propertyId/coupons',
+  propertyIdValidation,
+  validateRequest,
+  publicController.getHotelCoupons
+);
+router.post(
+  '/hotels/:propertyId/coupons/validate',
+  propertyIdValidation,
+  validateRequest,
+  publicController.validateHotelCoupon
+);
 router.post(
   '/hotels/:propertyId/bookings',
   publicBookingValidation,

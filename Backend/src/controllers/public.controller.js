@@ -32,6 +32,19 @@ export const getHotelServices = asyncHandler(async (req, res) => {
   return sendSuccess(res, { statusCode: 200, message: 'Hotel services fetched successfully', data: result });
 });
 
+export const getHotelCoupons = asyncHandler(async (req, res) => {
+  const result = await publicService.getPublicCoupons(req.params.propertyId);
+  return sendSuccess(res, { statusCode: 200, message: 'Available coupons fetched successfully', data: result });
+});
+
+export const validateHotelCoupon = asyncHandler(async (req, res) => {
+  const result = await publicService.validatePublicCoupon({
+    propertyId: req.params.propertyId,
+    payload: req.body,
+  });
+  return sendSuccess(res, { statusCode: 200, message: 'Coupon validated successfully', data: result });
+});
+
 export const createHotelBooking = asyncHandler(async (req, res) => {
   const result = await bookingService.createBooking({
     propertyId: req.params.propertyId,

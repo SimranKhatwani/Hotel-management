@@ -16,6 +16,8 @@ export const hotelApi = {
   categories: (propertyId) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/room-categories` }),
   availability: (propertyId, params) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/availability`, params }),
   services: (propertyId) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/services` }),
+  coupons: (propertyId) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/coupons` }),
+  validateCoupon: (propertyId, data) => apiRequest({ method: 'POST', url: `/public/hotels/${propertyId}/coupons/validate`, data }),
   websiteContent: (propertyId, params = {}) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/website-content`, params }),
   createBooking: (data) => apiRequest({ method: 'POST', url: '/customer/bookings', data }),
   myBookings: (params = {}) => apiRequest({ method: 'GET', url: '/customer/bookings', params }),

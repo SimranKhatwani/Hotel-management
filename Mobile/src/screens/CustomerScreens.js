@@ -178,6 +178,7 @@ export function HotelDetailScreen({ route }) {
   const [hotel, setHotel] = useState(initialHotel || null);
   const [categories, setCategories] = useState([]);
   const [services, setServices] = useState([]);
+  const [coupons, setCoupons] = useState([]);
   const [cmsItems, setCmsItems] = useState([]);
   const [availability, setAvailability] = useState(null);
   const [dates, setDates] = useState({ checkIn: route.params?.bookingSearch?.checkIn || nextDate(3), checkOut: route.params?.bookingSearch?.checkOut || nextDate(5), adults: route.params?.bookingSearch?.adults || '2', children: route.params?.bookingSearch?.children || '0' });
@@ -203,6 +204,7 @@ export function HotelDetailScreen({ route }) {
     if (!propertyId) return;
     hotelApi.categories(propertyId).then((result) => setCategories(result.categories || [])).catch((e) => setError(getErrorMessage(e)));
     hotelApi.services(propertyId).then((result) => setServices(result.services || [])).catch(() => setServices([]));
+    hotelApi.coupons(propertyId).then((result) => setCoupons(result.coupons || [])).catch(() => setCoupons([]));
     hotelApi.websiteContent(propertyId, { limit: 60 }).then((res) => setCmsItems(res.contents || res.items || [])).catch(() => setCmsItems([]));
     hotelApi.availability(propertyId, {
       checkIn: dates.checkIn,
@@ -351,6 +353,28 @@ export function HotelDetailScreen({ route }) {
       <Field label="Mobile number" value={guest.phone} onChangeText={(value) => setGuest({ ...guest, phone: value })} placeholder="10-digit number" keyboardType="phone-pad" />
       <Field label="Email" value={guest.email} onChangeText={(value) => setGuest({ ...guest, email: value })} placeholder={session?.user?.email || 'Email'} keyboardType="email-address" autoCapitalize="none" />
       <Field label="Coupon code" value={couponCode} onChangeText={setCouponCode} placeholder="Optional" autoCapitalize="characters" />
+      {coupons.length > 0 && (
+        <View style={{ marginBottom: 12 }}>
+          <Text style={styles.sectionLabel}>AVAILABLE COUPONS</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+            {coupons.map((cp) => {
+              const selected = couponCode.trim().toUpperCase() === cp.code;
+              const benefit = cp.discountType === 'PERCENTAGE' ? `${cp.discountValue}% OFF` : `${money(cp.discountValue)} OFF`;
+              return (
+                <Pressable
+                  key={cp._id || cp.code}
+                  onPress={() => setCouponCode(selected ? '' : cp.code)}
+                  style={[styles.filterChip, selected && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterLabel, selected && styles.filterLabelActive]}>
+                    {cp.code} · {benefit}{cp.minimumBookingAmount > 0 ? ` (Min ${money(cp.minimumBookingAmount)})` : ''}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
       <Text style={styles.sectionLabel}>SELECT MEAL PLAN</Text>
       {(() => {
         const mealPlans = selectedCategory.mealPlans || [

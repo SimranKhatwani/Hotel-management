@@ -1,8 +1,9 @@
-import { HotelService, Property, RoomCategory, Tenant } from '../models/index.js';
+import { Coupon, HotelService, Property, RoomCategory, Tenant } from '../models/index.js';
 import { ApiError } from '../utils/apiError.js';
 import { ENTITY_STATUS } from '../utils/constants.js';
 import { isValidObjectId, parsePagination } from '../utils/rbacHelpers.js';
 import { checkAvailability } from './availability.service.js';
+import { validateAndCalculateCoupon } from './coupon.service.js';
 
 const PUBLIC_HOTEL_PROJECTION =
   'name hotelName slug description city state country pincode gstRate checkInTime checkOutTime amenities policies images status isPublished';
@@ -123,4 +124,60 @@ export async function getPublicServices(propertyId) {
     .lean();
 
   return { services };
+}
+
+async function getPublishedPropertyTenantOrThrow(propertyId) {
+  if (!isValidObjectId(propertyId)) {
+    throw new ApiError(400, 'Invalid propertyId format.');
+  }
+  const property = await Property.findOne({
+    _id: propertyId,
+    status: ENTITY_STATUS.ACTIVE,
+    isPublished: true,
+  })
+    .select('_id tenantId')
+    .lean();
+  if (!property) {
+    throw new ApiError(404, 'Published hotel branch not found.');
+  }
+  const tenant = await Tenant.findOne({ _id: property.tenantId, status: ENTITY_STATUS.ACTIVE })
+    .select('_id')
+    .lean();
+  if (!tenant) {
+    throw new ApiError(404, 'Hotel is currently unavailable.');
+  }
+  return { propertyId: property._id, tenantId: tenant._id };
+}
+
+export async function getPublicCoupons(propertyId) {
+  const { tenantId } = await getPublishedPropertyTenantOrThrow(propertyId);
+  const now = new Date();
+  const coupons = await Coupon.find({
+    tenantId,
+    status: ENTITY_STATUS.ACTIVE,
+    validFrom: { $lte: now },
+    validUntil: { $gte: now },
+    $or: [
+      { usageLimit: null },
+      { $expr: { $lt: ['$usedCount', '$usageLimit'] } },
+    ],
+  })
+    .select('code discountType discountValue minimumBookingAmount maximumDiscount validFrom validUntil applicableCategories')
+    .sort({ validUntil: 1, discountValue: -1 })
+    .lean();
+
+  return { coupons };
+}
+
+export async function validatePublicCoupon({ propertyId, payload }) {
+  const { tenantId } = await getPublishedPropertyTenantOrThrow(propertyId);
+  if (!payload?.code || !String(payload.code).trim()) {
+    throw new ApiError(400, 'Coupon code is required.');
+  }
+  return validateAndCalculateCoupon({
+    tenantId,
+    code: String(payload.code).trim().toUpperCase(),
+    bookingAmount: Number(payload.bookingAmount || 0),
+    categoryIds: Array.isArray(payload.categoryIds) ? payload.categoryIds : [],
+  });
 }

@@ -21,7 +21,7 @@ import {
   formatINR,
 } from '../../utils/hotelLogic';
 import { usePublicAvailability } from '../../services/usePublicAvailability';
-import { customerApi } from '../../services/hotelBackendApi';
+import { customerApi, publicApi } from '../../services/hotelBackendApi';
 import { extractErrorMessage } from '../../services/apiClients';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../../utils/mobileNumber';
 
@@ -66,6 +66,7 @@ export default function BookingCheckoutPage() {
 
   // Add-on Services & Coupon
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
+  const [availableCoupons, setAvailableCoupons] = useState([]);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState('');
@@ -110,6 +111,25 @@ export default function BookingCheckoutPage() {
     adults,
     numberOfRooms: roomCount,
   });
+
+  useEffect(() => {
+    if (!hotel?.id) {
+      setAvailableCoupons([]);
+      return undefined;
+    }
+    let active = true;
+    publicApi
+      .getCoupons(hotel.id)
+      .then((res) => {
+        if (active) setAvailableCoupons(res?.coupons || []);
+      })
+      .catch(() => {
+        if (active) setAvailableCoupons([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [hotel?.id]);
 
   const availInfo = category ? liveAvailability[category.id] : null;
   const availableCount = availInfo ? Number(availInfo.availableCount || 0) : 0;
@@ -157,27 +177,35 @@ export default function BookingCheckoutPage() {
     );
   };
 
-  const handleApplyCoupon = async () => {
+  const handleApplyCoupon = async (overrideCode = null) => {
+    const rawCode = typeof overrideCode === 'string' ? overrideCode : couponInput;
+    const code = rawCode.trim().toUpperCase();
     setCouponError('');
-    if (!couponInput.trim()) return;
-    if (!auth.customerUser) {
-      setCouponError('Please sign in as a customer to validate and apply coupon codes.');
-      return;
+    if (!code) return;
+    if (typeof overrideCode === 'string') {
+      setCouponInput(code);
     }
     try {
-      const res = await customerApi.validateCoupon({
+      const payload = {
         propertyId: hotel?.id,
-        code: couponInput.trim().toUpperCase(),
+        code,
         bookingAmount: preDiscountSubtotal,
         categoryIds: category ? [category.id] : [],
-      });
+      };
+      const res = auth.customerUser
+        ? await customerApi.validateCoupon(payload)
+        : await publicApi.validateCoupon(hotel?.id, payload);
       const discount = Number(res?.discountAmount || 0);
       setAppliedCoupon({
-        code: couponInput.trim().toUpperCase(),
-        title: res?.coupon?.discountType || 'Offer',
+        code,
+        title: res?.coupon?.discountType === 'PERCENTAGE'
+          ? `${res.coupon.discountValue}% Off`
+          : res?.coupon?.discountValue
+            ? `${formatINR(res.coupon.discountValue)} Off`
+            : 'Offer',
         discountAmount: discount,
       });
-      showToast(`Coupon ${couponInput.trim().toUpperCase()} applied (-${formatINR(discount)}).`);
+      showToast(`Coupon ${code} applied (-${formatINR(discount)}).`);
     } catch (err) {
       setAppliedCoupon(null);
       setCouponError(extractErrorMessage(err, 'Invalid or inapplicable coupon code.'));
@@ -656,8 +684,7 @@ export default function BookingCheckoutPage() {
 
                 <div className="p-5 bg-[#F8F5EF] border border-[#EAE3D7] rounded-md space-y-3">
                   <label className="block text-xs font-semibold text-[#262522]/80">
-                    Have a Privilege or Coupon Code? (Try <code className="font-mono">WELCOME10</code> or{' '}
-                    <code className="font-mono">LUXURY500</code>)
+                    Have a Privilege or Coupon Code?
                   </label>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
@@ -672,7 +699,7 @@ export default function BookingCheckoutPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={handleApplyCoupon}
+                      onClick={() => handleApplyCoupon()}
                       className="px-5 py-2 bg-[#173F35] hover:bg-[#102e26] text-white text-xs font-semibold rounded-md cursor-pointer"
                     >
                       Apply
@@ -696,6 +723,57 @@ export default function BookingCheckoutPage() {
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       {appliedCoupon.code} applied: {appliedCoupon.title} (-{formatINR(discountAmount)})
                     </p>
+                  )}
+
+                  {availableCoupons.length > 0 && (
+                    <div className="pt-2 border-t border-[#E6DEC8] space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8A6A33]">
+                        Available Coupons ({availableCoupons.length})
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {availableCoupons.map((cp) => {
+                          const isApplied = appliedCoupon?.code === cp.code;
+                          const benefit = cp.discountType === 'PERCENTAGE'
+                            ? `${cp.discountValue}% OFF`
+                            : `${formatINR(cp.discountValue)} OFF`;
+                          return (
+                            <div
+                              key={cp._id || cp.code}
+                              className={`flex items-center justify-between gap-2 p-2.5 rounded-md border text-xs ${
+                                isApplied
+                                  ? 'bg-emerald-50 border-emerald-300'
+                                  : 'bg-white border-[#E6DEC8]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-[#1C1917]">{cp.code}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-[#FAF3E0] text-[#854D0E] font-semibold text-[10px]">
+                                    {benefit}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-[#57534E] mt-0.5 truncate">
+                                  {cp.minimumBookingAmount > 0 ? `Min ${formatINR(cp.minimumBookingAmount)}` : 'No min spend'}
+                                  {cp.maximumDiscount ? ` · Max ${formatINR(cp.maximumDiscount)}` : ''}
+                                  {cp.validUntil ? ` · Till ${new Date(cp.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}` : ''}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleApplyCoupon(cp.code)}
+                                className={`px-3 py-1.5 rounded font-semibold shrink-0 cursor-pointer ${
+                                  isApplied
+                                    ? 'bg-emerald-700 text-white'
+                                    : 'bg-[#542B32] hover:bg-[#3f1f25] text-white'
+                                }`}
+                              >
+                                {isApplied ? 'Applied' : 'Apply'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
 

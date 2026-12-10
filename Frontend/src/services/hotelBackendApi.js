@@ -35,6 +35,10 @@ export const publicApi = {
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/availability`, { params })),
   getServices: async (propertyId) =>
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/services`)),
+  getCoupons: async (propertyId) =>
+    unwrap(await publicClient.get(`/public/hotels/${propertyId}/coupons`)),
+  validateCoupon: async (propertyId, payload) =>
+    unwrap(await publicClient.post(`/public/hotels/${propertyId}/coupons/validate`, payload)),
   getWebsiteContent: async (propertyId) =>
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/website-content`)),
   createGuestBooking: async (propertyId, payload) =>
