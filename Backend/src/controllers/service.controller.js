@@ -1,6 +1,7 @@
 import { sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as hotelService from '../services/service.service.js';
+import * as tableReservationService from '../services/tableReservation.service.js';
 
 export const createService = asyncHandler(async (req, res) => {
   const result = await hotelService.createHotelService({
@@ -77,4 +78,36 @@ export const updateServiceOrderStatus = asyncHandler(async (req, res) => {
     membership: req.membership,
   });
   return sendSuccess(res, { statusCode: 200, message: 'Service order status updated successfully', data: result });
+});
+
+export const getTableReservations = asyncHandler(async (req, res) => {
+  const result = await tableReservationService.listAdminTableReservations({
+    tenantId: req.tenant._id,
+    callerUser: req.user,
+    callerRole: req.role,
+    membership: req.membership,
+    query: req.query,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Table reservations fetched successfully',
+    data: result,
+  });
+});
+
+export const updateTableReservationStatus = asyncHandler(async (req, res) => {
+  const result = await tableReservationService.updateTableReservationStatus({
+    reservationId: req.params.id,
+    tenantId: req.tenant._id,
+    status: req.body.status,
+    adminNote: req.body.adminNote,
+    callerUser: req.user,
+    callerRole: req.role,
+    membership: req.membership,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Table reservation status updated successfully',
+    data: result,
+  });
 });

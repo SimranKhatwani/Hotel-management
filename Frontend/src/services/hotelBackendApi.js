@@ -43,6 +43,8 @@ export const publicApi = {
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/website-content`)),
   createGuestBooking: async (propertyId, payload) =>
     unwrap(await publicClient.post(`/public/hotels/${propertyId}/bookings`, payload)),
+  createTableReservation: async (propertyId, payload) =>
+    unwrap(await publicClient.post(`/public/hotels/${propertyId}/table-reservations`, payload)),
 };
 
 // ==================== AUTH API ====================
@@ -78,6 +80,16 @@ export const customerApi = {
     unwrap(await customerClient.get(`/customer/bookings/${bookingId}/folio`)),
   recordPayment: async (payload) => unwrap(await customerClient.post('/payments', payload)),
   validateCoupon: async (payload) => unwrap(await customerClient.post('/coupons/validate', payload)),
+  getNotifications: async (params = {}) =>
+    unwrap(await customerClient.get('/customer/notifications', { params: { limit: 100, ...params } })),
+  markNotificationRead: async (id) => unwrap(await customerClient.patch(`/customer/notifications/${id}/read`)),
+  markAllNotificationsRead: async () => unwrap(await customerClient.patch('/customer/notifications/read-all')),
+  getTableReservations: async (params = {}) =>
+    unwrap(await customerClient.get('/customer/table-reservations', { params: { limit: 100, ...params } })),
+  createTableReservation: async (payload) =>
+    unwrap(await customerClient.post('/customer/table-reservations', payload)),
+  cancelTableReservation: async (id, reason = '') =>
+    unwrap(await customerClient.post(`/customer/table-reservations/${id}/cancel`, { reason })),
 };
 
 // ==================== HOTEL ADMIN API ====================
@@ -278,6 +290,10 @@ export const adminApi = {
   createServiceOrder: async (payload) => unwrap(await adminClient.post('/service-orders', payload)),
   updateServiceOrderStatus: async (id, status) =>
     unwrap(await adminClient.patch(`/service-orders/${id}/status`, { status })),
+  getTableReservations: async (params = {}) =>
+    unwrap(await adminClient.get('/service-orders/table-reservations', { params: { limit: 100, ...params } })),
+  updateTableReservationStatus: async (id, status, adminNote = '') =>
+    unwrap(await adminClient.patch(`/service-orders/table-reservations/${id}/status`, { status, adminNote })),
 
   getNotifications: async (params = {}) =>
     unwrap(await adminClient.get('/notifications', { params: { limit: 100, ...params } })),

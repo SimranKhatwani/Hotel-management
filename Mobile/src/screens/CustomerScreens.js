@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { CalendarDays, Heart, KeyRound } from 'lucide-react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Bell, CalendarDays, Heart, KeyRound, Utensils } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
@@ -204,8 +204,65 @@ export function HotelDetailScreen({ route }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(null);
+  const [tableVenue, setTableVenue] = useState(null);
+  const [tableForm, setTableForm] = useState({
+    reservationDate: nextDate(1),
+    timeSlot: '07:00 PM (Early Dinner)',
+    partySize: '2',
+    seatingPreference: 'Courtyard Seating',
+    guestName: '',
+    guestPhone: '',
+    guestEmail: '',
+    specialRequests: '',
+  });
+  const [tableResult, setTableResult] = useState(null);
+  const [tableError, setTableError] = useState('');
   const propertyId = recordId(hotel);
   const { session } = useAuth();
+
+  function openTableModal(item) {
+    setTableVenue(item);
+    setTableResult(null);
+    setTableError('');
+    setTableForm({
+      reservationDate: dates.checkIn || nextDate(1),
+      timeSlot: '07:00 PM (Early Dinner)',
+      partySize: '2',
+      seatingPreference: item?.facilities?.[0] || 'Courtyard Seating',
+      guestName: guest.name || session?.user?.name || '',
+      guestPhone: sanitizeMobileNumber(guest.phone || session?.user?.phone || ''),
+      guestEmail: guest.email || session?.user?.email || '',
+      specialRequests: '',
+    });
+  }
+
+  async function submitTableReservation() {
+    const cleanPhone = sanitizeMobileNumber(tableForm.guestPhone);
+    if (!tableForm.guestName.trim()) return setTableError('Guest name is required.');
+    if (!isValidMobileNumber(cleanPhone)) return setTableError('Enter a valid 10-digit mobile number.');
+    setBusy(true); setTableError('');
+    try {
+      const res = await hotelApi.createTableReservation({
+        propertyId,
+        diningContentId: tableVenue?._id,
+        venueTitle: tableVenue?.title || `${recordName(hotel)} Dining`,
+        venueLocation: tableVenue?.location || '',
+        guestName: tableForm.guestName.trim(),
+        guestPhone: cleanPhone,
+        guestEmail: tableForm.guestEmail.trim(),
+        reservationDate: tableForm.reservationDate.trim(),
+        timeSlot: tableForm.timeSlot,
+        partySize: Number(tableForm.partySize || 2),
+        seatingPreference: tableForm.seatingPreference,
+        specialRequests: tableForm.specialRequests.trim(),
+      });
+      setTableResult(res?.reservation || res);
+    } catch (e) {
+      setTableError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -320,6 +377,11 @@ export function HotelDetailScreen({ route }) {
                   {item.facilities.slice(0, 4).map((fac, idx) => (
                     <Text style={styles.amenity} key={`${item._id}-fac-${idx}`}>{fac}</Text>
                   ))}
+                </View>
+              )}
+              {item.type === 'DINING' && (
+                <View style={{ marginTop: 10 }}>
+                  <Button title="Reserve a Table" compact onPress={() => openTableModal(item)} />
                 </View>
               )}
             </View>
@@ -451,12 +513,53 @@ export function HotelDetailScreen({ route }) {
       <Button title={busy ? 'Saving…' : 'Pay at Hotel'} secondary onPress={payAtHotel} busy={busy} />
     </Card>}
     {message ? <Notice>{message}</Notice> : null}
+    <Modal visible={Boolean(tableVenue)} animationType="slide" transparent onRequestClose={() => setTableVenue(null)}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalSheet}>
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <Title eyebrow="Culinary Concierge" subtitle={tableVenue?.location || recordName(hotel)}>
+              {tableVenue?.title || 'Reserve a Table'}
+            </Title>
+            {tableError ? <Notice tone="error">{tableError}</Notice> : null}
+            {tableResult ? (
+              <>
+                <Notice>
+                  Table request {tableResult.reservationNumber} submitted (Pending confirmation). Updates will appear in your Profile Notifications.
+                </Notice>
+                <Button title="Done" onPress={() => setTableVenue(null)} />
+              </>
+            ) : (
+              <>
+                <Field label="Date (YYYY-MM-DD)" value={tableForm.reservationDate} onChangeText={(v) => setTableForm({ ...tableForm, reservationDate: v })} />
+                <Text style={styles.sectionLabel}>PREFERRED TIME SLOT</Text>
+                <View style={styles.amenityRow}>
+                  {['12:30 PM (Lunch)', '04:30 PM (High Tea)', '07:00 PM (Early Dinner)', '08:30 PM (Prime Dinner)'].map((slot) => (
+                    <Pressable key={slot} onPress={() => setTableForm({ ...tableForm, timeSlot: slot })} style={[styles.filterChip, tableForm.timeSlot === slot && styles.filterChipActive]}>
+                      <Text style={[styles.filterLabel, tableForm.timeSlot === slot && styles.filterLabelActive]}>{slot}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <View style={{ height: 10 }} />
+                <Field label="Number of Guests" value={tableForm.partySize} onChangeText={(v) => setTableForm({ ...tableForm, partySize: v })} keyboardType="number-pad" />
+                <Field label="Guest Name *" value={tableForm.guestName} onChangeText={(v) => setTableForm({ ...tableForm, guestName: v })} />
+                <Field label="Mobile (10 digits) *" value={tableForm.guestPhone} onChangeText={(v) => setTableForm({ ...tableForm, guestPhone: v })} keyboardType="phone-pad" />
+                <Field label="Email" value={tableForm.guestEmail} onChangeText={(v) => setTableForm({ ...tableForm, guestEmail: v })} autoCapitalize="none" keyboardType="email-address" />
+                <Field label="Special Requests" value={tableForm.specialRequests} onChangeText={(v) => setTableForm({ ...tableForm, specialRequests: v })} multiline />
+                <Button title={busy ? 'Submitting…' : 'Confirm Table Request'} onPress={submitTableReservation} busy={busy} />
+                <Button title="Cancel" secondary onPress={() => setTableVenue(null)} />
+              </>
+            )}
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   </Page>;
 }
 
 const bookingGroups = ['UPCOMING', 'ONGOING', 'COMPLETED', 'CANCELLED'];
 
 export function BookingsScreen({ navigation }) {
+  const { liveEventCount } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [activeGroup, setActiveGroup] = useState('UPCOMING');
   const [error, setError] = useState('');
@@ -468,7 +571,7 @@ export function BookingsScreen({ navigation }) {
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [liveEventCount]);
 
   const visible = useMemo(() => bookings.filter((booking) => {
     const status = String(booking.bookingStatus || booking.status || '').toUpperCase();
@@ -504,6 +607,7 @@ export function BookingsScreen({ navigation }) {
 
 export function BookingDetailScreen({ route }) {
   const { bookingId } = route.params;
+  const { liveEventCount } = useAuth();
   const [data, setData] = useState(null);
   const [payments, setPayments] = useState(null);
   const [error, setError] = useState('');
@@ -515,7 +619,7 @@ export function BookingDetailScreen({ route }) {
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
-  useEffect(() => { load(); }, [bookingId]);
+  useEffect(() => { load(); }, [bookingId, liveEventCount]);
   const booking = data?.booking || data;
 
   async function showPayments() {
@@ -571,11 +675,27 @@ export function SavedHotelsScreen() {
 }
 
 export function ProfileScreen({ navigation }) {
-  const { session, logout } = useAuth();
+  const { session, logout, liveEventCount, refreshUnreadCount } = useAuth();
   const [profile, setProfile] = useState({ name: session?.user?.name || '', phone: session?.user?.phone || '' });
+  const [notifications, setNotifications] = useState([]);
+  const [tableReservations, setTableReservations] = useState([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  async function loadCustomerUpdates() {
+    try {
+      const [notifRes, tableRes] = await Promise.all([
+        hotelApi.notifications({ limit: 50 }).catch(() => ({ notifications: [] })),
+        hotelApi.tableReservations({ limit: 50 }).catch(() => ({ reservations: [] })),
+      ]);
+      setNotifications(notifRes?.notifications || []);
+      setTableReservations(tableRes?.reservations || []);
+      refreshUnreadCount?.();
+    } catch {
+      // Ignore transient refresh errors
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -585,6 +705,42 @@ export function ProfileScreen({ navigation }) {
     }).catch((e) => { if (active) setError(getErrorMessage(e)); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    loadCustomerUpdates();
+  }, [liveEventCount]);
+
+  async function markRead(id) {
+    try {
+      await hotelApi.markNotificationRead(id);
+      setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, isRead: true } : n)));
+      refreshUnreadCount?.();
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function markAllRead() {
+    try {
+      await hotelApi.markAllNotificationsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      refreshUnreadCount?.();
+    } catch {
+      // Ignore
+    }
+  }
+
+  async function cancelTable(id) {
+    setBusy(true);
+    try {
+      await hotelApi.cancelTableReservation(id, 'Cancelled from mobile profile');
+      await loadCustomerUpdates();
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     if (!isValidMobileNumber(sanitizeMobileNumber(profile.phone), true)) {
@@ -597,6 +753,8 @@ export function ProfileScreen({ navigation }) {
     finally { setBusy(false); }
   }
 
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
   return <Page>
     <View style={styles.profileHero}>
       <View style={styles.profileMonogram}><Text style={styles.profileInitial}>{(profile.name || session?.user?.name || 'G').slice(0, 1).toUpperCase()}</Text></View>
@@ -604,19 +762,57 @@ export function ProfileScreen({ navigation }) {
       <Text style={styles.profileEmail}>{session?.user?.email || ''}</Text>
       <Text style={styles.profileCaption}>GUEST CIRCLE MEMBER</Text>
     </View>
+
+    <View style={styles.rowBetween}>
+      <Title eyebrow="Live Alerts" subtitle="Real-time updates from bookings & dining.">Notifications</Title>
+      {unreadCount > 0 && <Button title="Mark all read" compact secondary onPress={markAllRead} />}
+    </View>
+    {!notifications.length && <Notice>No live notifications yet.</Notice>}
+    {notifications.slice(0, 10).map((n) => (
+      <Pressable key={n._id} onPress={() => !n.isRead && markRead(n._id)}>
+        <Card style={!n.isRead ? styles.unreadCard : undefined}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.eyebrow}>{String(n.eventType || 'UPDATE').replaceAll('_', ' ')}</Text>
+            {!n.isRead && <Text style={styles.statusPill}>NEW</Text>}
+          </View>
+          <Text style={styles.hotelName}>{n.title}</Text>
+          <Text style={styles.bodyText}>{n.message}</Text>
+          <Text style={styles.muted}>{formatDate(n.createdAt)}</Text>
+        </Card>
+      </Pressable>
+    ))}
+
+    <View style={{ marginTop: 10 }}>
+      <Title eyebrow="Culinary" subtitle="Table reservation requests & approvals.">Dining Tables</Title>
+      {!tableReservations.length && <Notice>No table reservations yet. Reserve from any hotel Dining section.</Notice>}
+      {tableReservations.map((r) => {
+        const st = String(r.status || 'PENDING').toUpperCase();
+        return (
+          <Card key={r._id}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionLabel}>{r.reservationNumber}</Text>
+              <Text style={styles.statusPill}>{st}</Text>
+            </View>
+            <Text style={styles.hotelName}>{r.venueTitle}</Text>
+            <Text style={styles.bodyText}>{r.reservationDate} · {r.timeSlot} · {r.partySize} Guest(s)</Text>
+            {!!r.adminNote && <Text style={styles.muted}>Note: {r.adminNote}</Text>}
+            {st !== 'CANCELLED' && <Button title="Cancel table" compact secondary onPress={() => cancelTable(r._id)} />}
+          </Card>
+        );
+      })}
+    </View>
+
     <Title eyebrow="Your account">My profile</Title>
     <View style={styles.accountMenu}>
       <Pressable style={styles.accountRow} onPress={() => navigation.navigate('My Bookings')}><CalendarDays size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>My bookings</Text><Text style={styles.accountHint}>Upcoming, completed and cancelled stays</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
       <Pressable style={styles.accountRow} onPress={() => navigation.navigate('Saved')}><Heart size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Saved hotels</Text><Text style={styles.accountHint}>Your bookmarked collection</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
       <Pressable style={styles.accountRow} onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })}><KeyRound size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Change password</Text><Text style={styles.accountHint}>Secure your guest account</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
     </View>
-    <Text style={styles.unavailableNote}>Payment history and reviews are not currently available through the customer API.</Text>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {message ? <Notice>{message}</Notice> : null}
     <Field label="Name" value={profile.name} onChangeText={(value) => setProfile({ ...profile, name: value })} />
     <Field label="Mobile" value={profile.phone} onChangeText={(value) => setProfile({ ...profile, phone: value })} keyboardType="phone-pad" />
     <Button title="Save profile" onPress={save} busy={busy} />
-    <Notice>Password reset is available from the sign-in screen. Notification preferences and saved guest profiles are not exposed by the current customer API.</Notice>
     <Button title="Sign out" secondary onPress={logout} />
   </Page>;
 }
@@ -700,4 +896,7 @@ const styles = StyleSheet.create({
   accountHint: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, marginTop: 3 },
   accountChevron: { color: colors.brass, fontSize: 23 },
   unavailableNote: { color: colors.muted, fontFamily: typography.sans, fontSize: 10, lineHeight: 16, marginBottom: 16 },
+  unreadCard: { borderColor: colors.brass, backgroundColor: '#FDF9F0' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(22,18,15,0.55)', justifyContent: 'flex-end', alignItems: 'center' },
+  modalSheet: { width: '100%', maxWidth: 560, maxHeight: '88%', backgroundColor: colors.paper, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, padding: space.md, borderWidth: 1, borderColor: colors.line },
 });

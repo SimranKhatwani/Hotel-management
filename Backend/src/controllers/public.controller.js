@@ -2,6 +2,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as publicService from '../services/public.service.js';
 import * as bookingService from '../services/booking.service.js';
+import * as tableReservationService from '../services/tableReservation.service.js';
 import { BOOKING_SOURCES } from '../utils/constants.js';
 
 export const getHotels = asyncHandler(async (req, res) => {
@@ -52,13 +53,27 @@ export const createHotelBooking = asyncHandler(async (req, res) => {
       ...req.body,
       propertyId: req.params.propertyId,
     },
-    callerUser: null,
+    callerUser: req.user || null,
     sourceOverride: BOOKING_SOURCES.WEBSITE,
   });
 
   return sendSuccess(res, {
     statusCode: 201,
     message: 'Guest reservation created successfully',
+    data: result,
+  });
+});
+
+export const createTableReservation = asyncHandler(async (req, res) => {
+  const result = await tableReservationService.createTableReservation({
+    propertyId: req.params.propertyId,
+    payload: req.body,
+    callerUser: req.user || null,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: 'Table reservation request submitted successfully',
     data: result,
   });
 });

@@ -28,6 +28,12 @@ export const hotelApi = {
   profile: () => apiRequest({ method: 'GET', url: '/users/profile' }),
   updateProfile: (data) => apiRequest({ method: 'PUT', url: '/users/profile', data }),
   payAtHotel: (bookingId, amount) => apiRequest({ method: 'POST', url: '/payments', data: { bookingId, amount, method: 'PAY_AT_HOTEL' } }),
+  notifications: (params = {}) => apiRequest({ method: 'GET', url: '/customer/notifications', params: { limit: 100, ...params } }),
+  markNotificationRead: (id) => apiRequest({ method: 'PATCH', url: `/customer/notifications/${id}/read` }),
+  markAllNotificationsRead: () => apiRequest({ method: 'PATCH', url: '/customer/notifications/read-all' }),
+  tableReservations: (params = {}) => apiRequest({ method: 'GET', url: '/customer/table-reservations', params: { limit: 100, ...params } }),
+  createTableReservation: (data) => apiRequest({ method: 'POST', url: '/customer/table-reservations', data }),
+  cancelTableReservation: (id, reason = '') => apiRequest({ method: 'POST', url: `/customer/table-reservations/${id}/cancel`, data: { reason } }),
 };
 
 export const staffApi = {
@@ -95,6 +101,8 @@ export const staffApi = {
   serviceOrders: (params = {}) => apiRequest({ method: 'GET', url: '/service-orders', params: { limit: 100, ...params } }),
   createServiceOrder: (data) => apiRequest({ method: 'POST', url: '/service-orders', data }),
   updateServiceOrderStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/service-orders/${id}/status`, data: { status } }),
+  tableReservations: (params = {}) => apiRequest({ method: 'GET', url: '/service-orders/table-reservations', params: { limit: 100, ...params } }),
+  updateTableReservationStatus: (id, status, adminNote = '') => apiRequest({ method: 'PATCH', url: `/service-orders/table-reservations/${id}/status`, data: { status, adminNote } }),
 
   payments: (params = {}) => apiRequest({ method: 'GET', url: '/payments', params: { limit: 100, ...params } }),
   createPayment: (data) => apiRequest({ method: 'POST', url: '/payments', data }),

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { authApi, staffApi } from '../services/hotelApi';
-import { getRefreshToken, saveTokens, sessionStorage } from '../services/apiClient';
+import { authApi, hotelApi, staffApi } from '../services/hotelApi';
+import { getAccessToken, getRefreshToken, saveTokens, sessionStorage } from '../services/apiClient';
+import { createMobileSocket } from '../services/socketClient';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -32,6 +33,25 @@ async function resolveAdminScope(activeMembership, existingBranch = null) {
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [booting, setBooting] = useState(true);
+  const [liveEventCount, setLiveEventCount] = useState(0);
+  const [latestNotification, setLatestNotification] = useState(null);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const refreshUnreadCount = async (currentSession = session) => {
+    if (!currentSession?.user) {
+      setUnreadNotifications(0);
+      return;
+    }
+    try {
+      const res = currentSession.accountType === 'CUSTOMER'
+        ? await hotelApi.notifications({ isRead: 'false', limit: 1 })
+        : await staffApi.notifications({ isRead: 'false', limit: 1 });
+      const count = res?.unreadCount ?? res?.pagination?.total ?? (res?.notifications || []).filter((n) => !n.isRead).length;
+      setUnreadNotifications(Number(count || 0));
+    } catch {
+      // Ignore background count lookup errors
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -67,6 +87,39 @@ export function AuthProvider({ children }) {
     })();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    let socket = null;
+    let active = true;
+    (async () => {
+      if (!session?.user?._id) {
+        setUnreadNotifications(0);
+        return;
+      }
+      refreshUnreadCount(session);
+      const token = await getAccessToken();
+      if (!active || !token) return;
+      socket = createMobileSocket({
+        token,
+        tenantId: session?.activeMembership?.tenant?._id || null,
+      });
+      if (!socket) return;
+
+      const bump = () => setLiveEventCount((c) => c + 1);
+      socket.on('notification:new', ({ notification }) => {
+        if (notification) setLatestNotification(notification);
+        setUnreadNotifications((c) => c + 1);
+        bump();
+      });
+      socket.on('booking:updated', bump);
+      socket.on('table-reservation:new', bump);
+      socket.on('table-reservation:updated', bump);
+    })();
+    return () => {
+      active = false;
+      if (socket) socket.disconnect();
+    };
+  }, [session?.user?._id, session?.accountType, session?.activeMembership?.tenant?._id]);
 
   async function signIn(userType, email, password) {
     const result = await authApi.login(email.trim(), password);
@@ -124,11 +177,23 @@ export function AuthProvider({ children }) {
     const refreshToken = await getRefreshToken();
     try { await authApi.logout(refreshToken); } catch { /* Local session is cleared regardless. */ }
     await sessionStorage.clear();
+    setUnreadNotifications(0);
+    setLatestNotification(null);
     setSession(null);
   }
 
   return (
-    <AuthContext.Provider value={{ session, booting, signIn, selectScope, logout }}>
+    <AuthContext.Provider value={{
+      session,
+      booting,
+      liveEventCount,
+      latestNotification,
+      unreadNotifications,
+      refreshUnreadCount,
+      signIn,
+      selectScope,
+      logout,
+    }}>
       {children}
     </AuthContext.Provider>
   );

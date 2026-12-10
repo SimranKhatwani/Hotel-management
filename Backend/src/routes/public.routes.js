@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { body, param, query } from 'express-validator';
+import { optionalAuthenticateUser } from '../middleware/authenticate.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { WEBSITE_CONTENT_TYPES } from '../models/websiteContent.model.js';
 import * as publicController from '../controllers/public.controller.js';
@@ -107,11 +108,30 @@ router.post(
   validateRequest,
   publicController.validateHotelCoupon
 );
+const tableReservationValidation = [
+  ...propertyIdValidation,
+  body('guestName').trim().notEmpty().withMessage('Guest name is required'),
+  body('guestPhone').trim().matches(/^\d{10}$/).withMessage('Guest phone must contain exactly 10 digits'),
+  body('guestEmail').optional({ checkFalsy: true }).isEmail().withMessage('Invalid guest email'),
+  body('reservationDate').trim().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage('reservationDate must be YYYY-MM-DD'),
+  body('timeSlot').trim().notEmpty().withMessage('timeSlot is required'),
+  body('partySize').optional().isInt({ min: 1, max: 30 }),
+];
+
 router.post(
   '/hotels/:propertyId/bookings',
+  optionalAuthenticateUser,
   publicBookingValidation,
   validateRequest,
   publicController.createHotelBooking
+);
+
+router.post(
+  '/hotels/:propertyId/table-reservations',
+  optionalAuthenticateUser,
+  tableReservationValidation,
+  validateRequest,
+  publicController.createTableReservation
 );
 
 export default router;

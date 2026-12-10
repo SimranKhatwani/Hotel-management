@@ -45,3 +45,29 @@ export const authenticateUser = asyncHandler(async (req, _res, next) => {
   req.user = user;
   next();
 });
+
+/**
+ * Populates req.user when a valid Bearer token is present, allowing guest access otherwise.
+ */
+export const optionalAuthenticateUser = asyncHandler(async (req, _res, next) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return next();
+  }
+  try {
+    const decoded = verifyAccessToken(token);
+    if (decoded?.sub) {
+      const user = await User.findById(decoded.sub);
+      if (user && user.status === USER_STATUS.ACTIVE) {
+        req.user = user;
+      }
+    }
+  } catch {
+    // Public routes ignore expired or invalid optional tokens and proceed as guest.
+  }
+  return next();
+});

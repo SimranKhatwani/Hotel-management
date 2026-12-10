@@ -31,7 +31,7 @@ import { recordAuditLog } from './audit.service.js';
 import { ensureAndRecalculateFolio } from './folio.service.js';
 import { computeCouponDiscountAmount, validateAndCalculateCoupon } from './coupon.service.js';
 import { findOrCreateGuest } from './guest.service.js';
-import { createNotification } from './notification.service.js';
+import { createNotification, notifyCustomerAndBroadcast } from './notification.service.js';
 import { calculateRoomStayPricing } from './rate.service.js';
 import { syncRoomReservationState } from './room.service.js';
 import { getUnavailableRoomIds, normalizeStayDates } from './availability.service.js';
@@ -550,6 +550,24 @@ export async function createBooking({
       session
     );
 
+    await notifyCustomerAndBroadcast({
+      tenantId: effectiveTenantId,
+      propertyId: property._id,
+      booking,
+      guestId: guest?._id || booking.guestId,
+      email: guest?.email || null,
+      eventType:
+        booking.bookingStatus === BOOKING_STATUS.CONFIRMED ? 'BOOKING_CONFIRMED' : 'NEW_BOOKING',
+      title: `Booking ${booking.bookingNumber} ${booking.bookingStatus === BOOKING_STATUS.CONFIRMED ? 'Confirmed' : 'Received'}`,
+      message: `Your stay at ${property.hotelName || property.name} (${checkInDate.toISOString().slice(0, 10)} → ${checkOutDate.toISOString().slice(0, 10)}) is ${booking.bookingStatus.toLowerCase()}.`,
+      entityType: 'Booking',
+      entityId: booking._id,
+      idempotencyKey: `customer:booking:${booking._id}:created`,
+      socketEvent: 'booking:updated',
+      socketPayload: { booking: booking.toJSON() },
+      session,
+    });
+
     await recordAuditLog(
       {
         tenantId: effectiveTenantId,
@@ -926,6 +944,21 @@ export async function updateBooking({
       session
     );
 
+    await notifyCustomerAndBroadcast({
+      tenantId,
+      propertyId: booking.propertyId,
+      booking,
+      guestId: booking.guestId,
+      eventType: 'BOOKING_UPDATED',
+      title: `Booking ${booking.bookingNumber} Updated`,
+      message: `Your reservation ${booking.bookingNumber} (${booking.checkIn.toISOString().slice(0, 10)} → ${booking.checkOut.toISOString().slice(0, 10)}) was updated by the hotel.`,
+      entityType: 'Booking',
+      entityId: booking._id,
+      socketEvent: 'booking:updated',
+      socketPayload: { booking: booking.toJSON() },
+      session,
+    });
+
     return {
       booking: booking.toJSON(),
       bookingRooms: updatedBookingRooms,
@@ -997,6 +1030,23 @@ export async function updateBookingStatus({
     entityType: 'Booking',
     entityId: booking._id,
     metadata: { bookingStatus: nextStatus },
+  });
+
+  await notifyCustomerAndBroadcast({
+    tenantId,
+    propertyId: booking.propertyId,
+    booking,
+    guestId: booking.guestId,
+    eventType: 'BOOKING_STATUS_UPDATED',
+    title: `Booking ${booking.bookingNumber} ${nextStatus === BOOKING_STATUS.CONFIRMED ? 'Confirmed' : nextStatus}`,
+    message:
+      nextStatus === BOOKING_STATUS.CONFIRMED
+        ? `Great news! Your reservation ${booking.bookingNumber} has been confirmed by the hotel.`
+        : `Reservation ${booking.bookingNumber} status updated to ${nextStatus}.`,
+    entityType: 'Booking',
+    entityId: booking._id,
+    socketEvent: 'booking:updated',
+    socketPayload: { booking: booking.toJSON() },
   });
 
   return { booking: booking.toJSON() };
@@ -1086,6 +1136,22 @@ export async function cancelBooking({
       bookingNumber: updatedBooking.bookingNumber,
       reason: updatedBooking.cancellationReason,
     },
+  });
+
+  await notifyCustomerAndBroadcast({
+    tenantId: updatedBooking.tenantId,
+    propertyId: updatedBooking.propertyId,
+    booking: updatedBooking,
+    guestId: updatedBooking.guestId,
+    email: cancelGuest?.email || null,
+    eventType: 'BOOKING_CANCELLED',
+    title: `Booking ${updatedBooking.bookingNumber} Cancelled`,
+    message: `Your reservation ${updatedBooking.bookingNumber} has been cancelled. Reason: ${updatedBooking.cancellationReason}`,
+    entityType: 'Booking',
+    entityId: updatedBooking._id,
+    idempotencyKey: `customer:booking:${updatedBooking._id}:cancelled`,
+    socketEvent: 'booking:updated',
+    socketPayload: { booking: updatedBooking.toJSON() },
   });
 
   await recordAuditLog({

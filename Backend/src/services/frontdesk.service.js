@@ -30,7 +30,7 @@ import { buildRoomPricingAndTotals, calculateGstTax } from './booking.service.js
 import { computeCouponDiscountAmount } from './coupon.service.js';
 import { ensureAndRecalculateFolio } from './folio.service.js';
 import { generateOrFinalizeInvoice } from './invoice.service.js';
-import { createNotification } from './notification.service.js';
+import { createNotification, notifyCustomerAndBroadcast } from './notification.service.js';
 import { recordOrProcessPayment } from './payment.service.js';
 import { syncRoomReservationState } from './room.service.js';
 
@@ -402,6 +402,23 @@ export async function checkInGuest({
       session
     );
 
+    await notifyCustomerAndBroadcast({
+      tenantId: booking.tenantId,
+      propertyId: booking.propertyId,
+      booking,
+      guestId: booking.guestId,
+      email: guest?.email || null,
+      eventType: 'GUEST_CHECK_IN',
+      title: `Checked In — Room ${rooms.map((r) => r.roomNumber).join(', ')}`,
+      message: `Welcome! Your reservation ${booking.bookingNumber} is now checked in (Room ${rooms.map((r) => r.roomNumber).join(', ')}).`,
+      entityType: 'Booking',
+      entityId: booking._id,
+      idempotencyKey: `customer:booking:${booking._id}:checked_in`,
+      socketEvent: 'booking:updated',
+      socketPayload: { booking: booking.toJSON() },
+      session,
+    });
+
     await recordAuditLog(
       {
         tenantId: booking.tenantId,
@@ -541,6 +558,22 @@ export async function checkOutGuest({
       },
       session
     );
+
+    await notifyCustomerAndBroadcast({
+      tenantId: booking.tenantId,
+      propertyId: booking.propertyId,
+      booking,
+      guestId: booking.guestId,
+      eventType: 'GUEST_CHECK_OUT',
+      title: `Checked Out (${booking.bookingNumber})`,
+      message: `Thank you for staying with us! Your booking ${booking.bookingNumber} has been checked out.`,
+      entityType: 'Booking',
+      entityId: booking._id,
+      idempotencyKey: `customer:booking:${booking._id}:checked_out`,
+      socketEvent: 'booking:updated',
+      socketPayload: { booking: booking.toJSON() },
+      session,
+    });
 
     await createNotification(
       {

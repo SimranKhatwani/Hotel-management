@@ -847,6 +847,7 @@ export function AdminPropertyView({
   if (moduleId === 'restaurant' || moduleId === 'services') {
     const services = data.services || [];
     const orders = data.orders || [];
+    const tableReservations = data.tableReservations || [];
     const bookings = data.bookings || [];
     const isRestaurant = moduleId === 'restaurant';
 
@@ -855,6 +856,49 @@ export function AdminPropertyView({
         {isRestaurant && (
           <>
             <View style={adminStyles.headerActions}>
+              <Text style={adminStyles.cardSub}>{tableReservations.length} dining table reservation(s)</Text>
+            </View>
+            {!tableReservations.length && <Notice>No dining table reservations yet.</Notice>}
+            {tableReservations.map((r) => {
+              const st = String(r.status || 'PENDING').toUpperCase();
+              return (
+                <Card key={r._id}>
+                  <View style={adminStyles.rowBetween}>
+                    <Text style={adminStyles.cardTitle}>{r.venueTitle}</Text>
+                    <StatusChip label={st} tone={st === 'APPROVED' ? 'green' : st === 'CANCELLED' ? 'red' : 'brass'} />
+                  </View>
+                  <Text style={adminStyles.cardSub}>
+                    {r.reservationNumber} · {r.guestName} ({r.guestPhone})
+                  </Text>
+                  <Text style={adminStyles.cardSub}>
+                    {r.reservationDate} · {r.timeSlot} · {r.partySize} Guest(s) · {r.seatingPreference}
+                  </Text>
+                  {!!r.specialRequests && <Text style={adminStyles.cardSub}>Note: {r.specialRequests}</Text>}
+                  {canEdit && st !== 'CANCELLED' && (
+                    <View style={adminStyles.wrapRow}>
+                      {st !== 'APPROVED' && (
+                        <Pressable
+                          onPress={() => runAction(() => helpers.updateTableReservationStatus(r._id, 'APPROVED'), 'Table approved & guest notified.')}
+                          style={adminStyles.actionBtn}
+                          disabled={mutating}
+                        >
+                          <Text style={adminStyles.actionBtnText}>Approve Table</Text>
+                        </Pressable>
+                      )}
+                      <Pressable
+                        onPress={() => runAction(() => helpers.updateTableReservationStatus(r._id, 'CANCELLED'), 'Table cancelled & guest notified.')}
+                        style={adminStyles.dangerBtn}
+                        disabled={mutating}
+                      >
+                        <Text style={adminStyles.dangerBtnText}>Cancel</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </Card>
+              );
+            })}
+
+            <View style={[adminStyles.headerActions, { marginTop: 12 }]}>
               <Text style={adminStyles.cardSub}>{orders.length} active dining / service order(s)</Text>
               {canEdit && bookings.length > 0 && services.length > 0 && (
                 <Pressable

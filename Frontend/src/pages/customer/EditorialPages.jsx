@@ -5,6 +5,7 @@ import { useOutletContext } from 'react-router-dom';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
 import { Modal } from '../../components/common/Modal';
+import TableReservationModal from '../../components/common/TableReservationModal';
 import WebsiteContentLink from '../../components/common/WebsiteContentLink';
 import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent';
 import { websiteImageUrl } from '../../services/hotelBackendApi';
@@ -381,6 +382,7 @@ export function ExperiencesPage({ spaOnly = false }) {
 
 export function DiningPage() {
   const { hotel, items, loading, error } = useCurrentHotelContent();
+  const [reserveVenue, setReserveVenue] = useState(null);
   const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'dining');
   const restaurants = items.filter((item) => item.type === 'DINING');
   const isSingleVenue = restaurants.length === 1;
@@ -533,21 +535,28 @@ export function DiningPage() {
                     ) : (
                       <span className="text-[11px] text-[#78716C]">Walk-ins &amp; suite dining welcome</span>
                     )}
-                    <WebsiteContentLink
-                      content={restaurant}
-                      defaultTo="/contact"
-                      className="inline-flex items-center justify-center px-4 py-2 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg transition-colors"
+                    <button
+                      type="button"
+                      onClick={() => setReserveVenue(restaurant)}
+                      className="inline-flex items-center justify-center px-4 py-2 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                     >
                       {restaurant.ctaLabel && !restaurant.ctaLabel.toLowerCase().includes('explore')
                         ? restaurant.ctaLabel
                         : 'Reserve a Table'}
-                    </WebsiteContentLink>
+                    </button>
                   </div>
                 </div>
               </article>
             ))}
           </div>
         </ContentStatus>
+
+        <TableReservationModal
+          open={Boolean(reserveVenue)}
+          onClose={() => setReserveVenue(null)}
+          hotel={hotel}
+          venue={reserveVenue}
+        />
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   setStorageToken,
 } from '../services/apiClients';
 import { adminApi, authApi, customerApi, publicApi } from '../services/hotelBackendApi';
+import { createRealtimeSocket } from '../services/socketClient';
 import {
   BOOKING_STATUS_TO_API,
   HOUSEKEEPING_TO_API,
@@ -77,7 +78,10 @@ export function HotelSaaSProvider({ children }) {
     services: [],
     menuItems: [],
     restaurantOrders: [],
+    tableReservations: [],
+    customerTableReservations: [],
     notifications: [],
+    customerNotifications: [],
     wishlist: loadWishlist(),
     reviews: [],
     galleryItems: HOTEL_GALLERY_DEFAULTS,
@@ -260,7 +264,11 @@ export function HotelSaaSProvider({ children }) {
         return null;
       }
 
-      const bookingsRes = await customerApi.getBookings({ limit: 100 });
+      const [bookingsRes, customerNotifsRes, customerTablesRes] = await Promise.all([
+        customerApi.getBookings({ limit: 100 }),
+        customerApi.getNotifications({ limit: 100 }).catch(() => ({ notifications: [] })),
+        customerApi.getTableReservations({ limit: 100 }).catch(() => ({ reservations: [] })),
+      ]);
       const rawBookings = bookingsRes?.bookings || [];
 
       const detailedBookings = await Promise.all(
@@ -300,6 +308,11 @@ export function HotelSaaSProvider({ children }) {
         accountType: me.user.accountType,
       };
 
+      const mappedCustomerNotifs = (customerNotifsRes?.notifications || []).map((n) =>
+        mapNotification(n)
+      );
+      const customerTables = customerTablesRes?.reservations || [];
+
       setAuth((prev) => ({ ...prev, customerUser: userObj }));
       setState((prev) => {
         const hasAdminSession = Boolean(getStorageItem(ADMIN_TOKEN_KEY));
@@ -307,6 +320,8 @@ export function HotelSaaSProvider({ children }) {
           ...prev,
           bookings: hasAdminSession && prev.bookings.length > 0 ? prev.bookings : mappedBookings,
           payments: hasAdminSession && prev.payments.length > 0 ? prev.payments : mappedPayments,
+          customerNotifications: mappedCustomerNotifs,
+          customerTableReservations: customerTables,
           loadingCustomer: false,
         };
       });
@@ -404,6 +419,7 @@ export function HotelSaaSProvider({ children }) {
         staffRes,
         servicesRes,
         ordersRes,
+        tableReservationsRes,
         notifsRes,
       ] = await Promise.all([
         adminApi.getRoomCategories().catch(() => ({ categories: [] })),
@@ -420,6 +436,7 @@ export function HotelSaaSProvider({ children }) {
         adminApi.getStaff().catch(() => ({ staff: [] })),
         adminApi.getServices().catch(() => ({ services: [] })),
         adminApi.getServiceOrders().catch(() => ({ orders: [] })),
+        adminApi.getTableReservations().catch(() => ({ reservations: [] })),
         adminApi.getNotifications().catch(() => ({ notifications: [] })),
       ]);
 
@@ -531,6 +548,7 @@ export function HotelSaaSProvider({ children }) {
         services: mappedServices,
         menuItems: mappedMenuItems,
         restaurantOrders: mappedOrders,
+        tableReservations: tableReservationsRes?.reservations || [],
         notifications: mappedNotifs,
         loadingAdmin: false,
       }));
@@ -555,6 +573,92 @@ export function HotelSaaSProvider({ children }) {
     loadCustomerData();
     loadAdminWorkspace();
   }, [loadPublicCatalog, loadCustomerData, loadAdminWorkspace]);
+
+  // Real-time Socket.IO stream for authenticated customer portal
+  useEffect(() => {
+    const token = getStorageItem(CUSTOMER_TOKEN_KEY);
+    if (!auth.customerUser?.id || !token) return undefined;
+    const socket = createRealtimeSocket({ token });
+    if (!socket) return undefined;
+
+    socket.on('notification:new', ({ notification }) => {
+      if (!notification) return;
+      const mapped = mapNotification(notification);
+      setState((prev) => {
+        if (prev.customerNotifications.some((item) => item.id === mapped.id)) return prev;
+        return {
+          ...prev,
+          customerNotifications: [mapped, ...prev.customerNotifications],
+        };
+      });
+      showToast(`${mapped.title}: ${mapped.message}`, 'info');
+    });
+
+    socket.on('booking:updated', () => {
+      loadCustomerData();
+    });
+
+    socket.on('table-reservation:updated', ({ reservation }) => {
+      if (reservation?._id) {
+        setState((prev) => {
+          const exists = prev.customerTableReservations.some((item) => item._id === reservation._id);
+          return {
+            ...prev,
+            customerTableReservations: exists
+              ? prev.customerTableReservations.map((item) =>
+                  item._id === reservation._id ? { ...item, ...reservation } : item
+                )
+              : [reservation, ...prev.customerTableReservations],
+          };
+        });
+      }
+      loadCustomerData();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [auth.customerUser?.id, loadCustomerData, showToast]);
+
+  // Real-time Socket.IO stream for authenticated Hotel Admin console
+  useEffect(() => {
+    const token = getStorageItem(ADMIN_TOKEN_KEY);
+    if (!auth.adminUser?.id || !token) return undefined;
+    const socket = createRealtimeSocket({
+      token,
+      tenantId: auth.adminUser?.realTenantId || null,
+    });
+    if (!socket) return undefined;
+
+    socket.on('notification:new', ({ notification }) => {
+      if (!notification) return;
+      const mapped = mapNotification(notification, auth.adminUser?.branchId);
+      setState((prev) => {
+        if (prev.notifications.some((item) => item.id === mapped.id)) return prev;
+        return {
+          ...prev,
+          notifications: [mapped, ...prev.notifications],
+        };
+      });
+      showToast(mapped.title || 'New hotel notification', 'info');
+    });
+
+    socket.on('table-reservation:new', () => {
+      loadAdminWorkspace();
+    });
+
+    socket.on('table-reservation:updated', () => {
+      loadAdminWorkspace();
+    });
+
+    socket.on('booking:updated', () => {
+      loadAdminWorkspace();
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [auth.adminUser?.id, auth.adminUser?.realTenantId, auth.adminUser?.branchId, loadAdminWorkspace, showToast]);
 
   // ==================== PLAN & FEATURE HELPERS ====================
   const getTenantPlan = useCallback(
@@ -651,6 +755,11 @@ export function HotelSaaSProvider({ children }) {
     } finally {
       setStorageToken(CUSTOMER_TOKEN_KEY, null);
       setAuth((prev) => ({ ...prev, customerUser: null }));
+      setState((prev) => ({
+        ...prev,
+        customerNotifications: [],
+        customerTableReservations: [],
+      }));
       showToast('Signed out of customer account.', 'info');
     }
   };
@@ -1479,6 +1588,58 @@ export function HotelSaaSProvider({ children }) {
     return updateOrderStatus(orderId, 'Delivered');
   };
 
+  // ==================== TABLE RESERVATIONS ====================
+  const createTableReservation = async (propertyId, payload) => {
+    try {
+      const hasCustomer = Boolean(getStorageItem(CUSTOMER_TOKEN_KEY) && auth.customerUser);
+      const data = hasCustomer
+        ? await customerApi.createTableReservation({ propertyId, ...payload })
+        : await publicApi.createTableReservation(propertyId, payload);
+      if (hasCustomer) {
+        await loadCustomerData();
+      }
+      if (auth.adminUser) {
+        await loadAdminWorkspace();
+      }
+      showToast('Table reservation submitted.');
+      return { ok: true, reservation: data?.reservation };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to reserve table.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const updateTableReservationStatus = async (reservationId, status, adminNote = '') => {
+    try {
+      await adminApi.updateTableReservationStatus(reservationId, status, adminNote);
+      await loadAdminWorkspace();
+      showToast(
+        status === 'APPROVED'
+          ? 'Table reservation approved & guest notified.'
+          : 'Table reservation cancelled & guest notified.'
+      );
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update table reservation.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const cancelCustomerTableReservation = async (reservationId, reason = '') => {
+    try {
+      await customerApi.cancelTableReservation(reservationId, reason);
+      await loadCustomerData();
+      showToast('Table reservation cancelled.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to cancel table reservation.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
   // ==================== HOTEL PROFILE & CMS ====================
   const updateHotelProfile = async (branchId, updates) => {
     try {
@@ -1536,6 +1697,33 @@ export function HotelSaaSProvider({ children }) {
       await adminApi.markAllNotificationsRead();
       await loadAdminWorkspace();
       showToast('All notifications marked read.');
+    } catch (err) {
+      showToast(extractErrorMessage(err, 'Failed to update notifications.'), 'error');
+    }
+  };
+
+  const markCustomerNotificationRead = async (id) => {
+    try {
+      await customerApi.markNotificationRead(id);
+      setState((prev) => ({
+        ...prev,
+        customerNotifications: prev.customerNotifications.map((item) =>
+          item.id === id ? { ...item, read: true } : item
+        ),
+      }));
+    } catch {
+      // ignore
+    }
+  };
+
+  const markAllCustomerNotificationsRead = async () => {
+    try {
+      await customerApi.markAllNotificationsRead();
+      setState((prev) => ({
+        ...prev,
+        customerNotifications: prev.customerNotifications.map((item) => ({ ...item, read: true })),
+      }));
+      showToast('All notifications marked as read.');
     } catch (err) {
       showToast(extractErrorMessage(err, 'Failed to update notifications.'), 'error');
     }
@@ -1629,12 +1817,17 @@ export function HotelSaaSProvider({ children }) {
     createRoomServiceOrder,
     updateOrderStatus,
     postOrderToGuestBill,
+    createTableReservation,
+    updateTableReservationStatus,
+    cancelCustomerTableReservation,
     saveService,
     deleteService,
     updateHotelProfile,
     updateHotelCms,
     markNotificationRead,
     markAllNotificationsRead,
+    markCustomerNotificationRead,
+    markAllCustomerNotificationsRead,
     toggleWishlist,
     addReview,
     subscribeNewsletter,

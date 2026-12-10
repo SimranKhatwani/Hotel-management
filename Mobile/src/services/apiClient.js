@@ -42,6 +42,7 @@ export async function saveTokens(accessToken, refreshToken) {
   if (refreshToken) await tokenStorage.set(REFRESH_KEY, refreshToken);
 }
 
+export const getAccessToken = () => tokenStorage.get(ACCESS_KEY);
 export const getRefreshToken = () => tokenStorage.get(REFRESH_KEY);
 
 const client = axios.create({

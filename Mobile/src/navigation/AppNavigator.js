@@ -48,6 +48,7 @@ function AuthNavigator() {
 }
 
 function CustomerTabs() {
+  const { unreadNotifications } = useAuth();
   const icons = { Home: House, Explore: Search, 'My Bookings': CalendarDays, Saved: Heart, Profile: UserRound };
   const tabOptions = {
     headerShown: false,
@@ -62,6 +63,7 @@ function CustomerTabs() {
       const Icon = icons[name];
       return <Tabs.Screen key={name} name={name} component={component} options={{
         tabBarLabel: name === 'Saved' ? 'Saved Hotels' : name,
+        tabBarBadge: name === 'Profile' && unreadNotifications > 0 ? unreadNotifications : undefined,
         tabBarIcon: ({ focused, color }) => <Icon color={color} size={19} strokeWidth={focused ? 2.2 : 1.8} />,
       }} />;
     })}

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
+import TableReservationModal from '../../components/common/TableReservationModal';
 import WebsiteContentLink from '../../components/common/WebsiteContentLink';
 import { NotFoundPage } from './EditorialPages';
 import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent';
@@ -82,6 +83,7 @@ export default function HotelDetailsPage() {
   const [roomCount, setRoomCount] = useState(
     Number(searchParams.get('rooms') || bookingDraft.roomCount || 1)
   );
+  const [reserveVenue, setReserveVenue] = useState(null);
 
   const { categoriesById: liveAvailability } = usePublicAvailability({
     propertyId: hotel?.id,
@@ -431,11 +433,15 @@ export default function HotelDetailsPage() {
                   {restaurant.menuInformation && (
                     <p className="text-[11px] text-[#57534E] leading-relaxed">{restaurant.menuInformation}</p>
                   )}
-                  <WebsiteContentLink content={restaurant} defaultTo="/dining" className="inline-block text-xs font-semibold text-[#542B32] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => setReserveVenue(restaurant)}
+                    className="inline-block text-xs font-semibold text-[#542B32] hover:underline cursor-pointer"
+                  >
                     {restaurant.ctaLabel && !restaurant.ctaLabel.toLowerCase().includes('explore')
                       ? restaurant.ctaLabel
                       : 'Reserve a Table →'}
-                  </WebsiteContentLink>
+                  </button>
                 </article>
               ))}
             </div>
@@ -575,6 +581,13 @@ export default function HotelDetailsPage() {
           </div>
         </section>
       </div>
+
+      <TableReservationModal
+        open={Boolean(reserveVenue)}
+        onClose={() => setReserveVenue(null)}
+        hotel={hotel}
+        venue={reserveVenue}
+      />
     </div>
   );
 }

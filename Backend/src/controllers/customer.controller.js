@@ -2,6 +2,8 @@ import { BOOKING_SOURCES } from '../utils/constants.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as bookingService from '../services/booking.service.js';
+import * as notificationService from '../services/notification.service.js';
+import * as tableReservationService from '../services/tableReservation.service.js';
 
 export const createCustomerBooking = asyncHandler(async (req, res) => {
   const requestedSource =
@@ -59,6 +61,79 @@ export const cancelCustomerBooking = asyncHandler(async (req, res) => {
   return sendSuccess(res, {
     statusCode: 200,
     message: 'Booking cancelled successfully',
+    data: result,
+  });
+});
+
+export const getCustomerNotifications = asyncHandler(async (req, res) => {
+  const result = await notificationService.listCustomerNotifications({
+    customerUserId: req.user._id,
+    query: req.query,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Customer notifications fetched successfully',
+    data: result,
+  });
+});
+
+export const markCustomerNotificationRead = asyncHandler(async (req, res) => {
+  const result = await notificationService.markCustomerNotificationRead({
+    notificationId: req.params.id,
+    customerUserId: req.user._id,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Notification marked as read',
+    data: result,
+  });
+});
+
+export const markAllCustomerNotificationsRead = asyncHandler(async (req, res) => {
+  const result = await notificationService.markAllCustomerNotificationsRead({
+    customerUserId: req.user._id,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'All customer notifications marked as read',
+    data: result,
+  });
+});
+
+export const createCustomerTableReservation = asyncHandler(async (req, res) => {
+  const result = await tableReservationService.createTableReservation({
+    propertyId: req.body.propertyId,
+    payload: req.body,
+    callerUser: req.user,
+  });
+  return sendSuccess(res, {
+    statusCode: 201,
+    message: 'Table reservation submitted successfully',
+    data: result,
+  });
+});
+
+export const getCustomerTableReservations = asyncHandler(async (req, res) => {
+  const result = await tableReservationService.listCustomerTableReservations({
+    customerUserId: req.user._id,
+    query: req.query,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Customer table reservations fetched successfully',
+    data: result,
+  });
+});
+
+export const cancelCustomerTableReservation = asyncHandler(async (req, res) => {
+  const result = await tableReservationService.cancelCustomerTableReservation({
+    reservationId: req.params.id,
+    customerUserId: req.user._id,
+    reason: req.body.reason,
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Table reservation cancelled successfully',
     data: result,
   });
 });

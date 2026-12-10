@@ -108,14 +108,16 @@ async function loadModuleDataset(moduleId) {
     }
     case 'restaurant':
     case 'services': {
-      const [servRes, ordRes, bookingsRes] = await Promise.all([
+      const [servRes, ordRes, tableRes, bookingsRes] = await Promise.all([
         staffApi.services(),
         staffApi.serviceOrders(),
+        moduleId === 'restaurant' ? staffApi.tableReservations().catch(() => ({ reservations: [] })) : Promise.resolve({ reservations: [] }),
         staffApi.bookings(),
       ]);
       return {
         services: servRes.services || [],
         orders: ordRes.orders || [],
+        tableReservations: tableRes.reservations || [],
         bookings: bookingsRes.bookings || [],
       };
     }
@@ -266,7 +268,7 @@ export function AdminHomeScreen({ navigation }) {
 
 export function AdminModuleScreen({ navigation, route }) {
   const { moduleId } = route.params;
-  const { session } = useAuth();
+  const { session, liveEventCount } = useAuth();
   const meta = MODULE_META[moduleId] || { title: 'Module', subtitle: 'Operations module', editPerm: null };
 
   const permissions = useMemo(
@@ -307,6 +309,12 @@ export function AdminModuleScreen({ navigation, route }) {
     setNotice('');
     load(false);
   }, [moduleId, session?.activeBranch?._id]);
+
+  useEffect(() => {
+    if (liveEventCount > 0) {
+      load(true);
+    }
+  }, [liveEventCount, load]);
 
   const runAction = async (fn, successMsg = 'Saved.') => {
     setMutating(true);

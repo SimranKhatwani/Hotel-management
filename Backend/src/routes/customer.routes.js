@@ -37,4 +37,12 @@ router.get('/bookings/:bookingId/payments', authorizePermission('customer.bookin
 router.get('/bookings/:bookingId/invoice', authorizePermission('customer.booking.view'), invoiceController.getInvoiceByBooking);
 router.get('/bookings/:bookingId/folio', authorizePermission('customer.booking.view'), folioController.getFolioByBooking);
 
+router.get('/notifications', customerController.getCustomerNotifications);
+router.patch('/notifications/read-all', customerController.markAllCustomerNotificationsRead);
+router.patch('/notifications/:id/read', customerController.markCustomerNotificationRead);
+
+router.get('/table-reservations', customerController.getCustomerTableReservations);
+router.post('/table-reservations', customerController.createCustomerTableReservation);
+router.post('/table-reservations/:id/cancel', customerController.cancelCustomerTableReservation);
+
 export default router;

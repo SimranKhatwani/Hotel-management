@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Trash2, Pencil, Receipt } from 'lucide-react';
+import { Plus, Trash2, Pencil, Receipt, CheckCircle2, XCircle, Utensils } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
@@ -16,15 +16,20 @@ export default function RestaurantPage() {
     createRoomServiceOrder,
     updateOrderStatus,
     postOrderToGuestBill,
+    updateTableReservationStatus,
   } = useHotelSaaS();
 
   const allowed = hasPlanFeature(tenant.id, 'restaurantPos');
-  const [tab, setTab] = useState('orders');
+  const [tab, setTab] = useState('tables');
   const [menuModal, setMenuModal] = useState(false);
   const [orderModal, setOrderModal] = useState(false);
 
   const menu = state.menuItems.filter((m) => m.tenantId === tenant.id);
   const orders = state.restaurantOrders.filter((o) => o.tenantId === tenant.id);
+  const tableReservations = (state.tableReservations || []).filter(
+    (r) => !r.propertyId || r.propertyId?._id === tenant.id || r.propertyId === tenant.id
+  );
+  const pendingTablesCount = tableReservations.filter((r) => r.status === 'PENDING').length;
   const occupiedBookings = state.bookings.filter(
     (b) => b.tenantId === tenant.id && b.status === 'Checked-in'
   );
@@ -67,7 +72,19 @@ export default function RestaurantPage() {
             Manage in-room dining menus, kitchen orders, and direct folio billing.
           </p>
         </div>
-        <div className="flex gap-1 p-1 bg-white border border-[#E6E0D4] rounded-lg shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+        <div className="flex flex-wrap gap-1 p-1 bg-white border border-[#E6E0D4] rounded-lg shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+          <button
+            type="button"
+            onClick={() => setTab('tables')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer inline-flex items-center gap-1.5 ${tab === 'tables' ? 'bg-[#542B32] text-white' : 'text-[#57534E]'}`}
+          >
+            <span>Table Reservations ({tableReservations.length})</span>
+            {pendingTablesCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-white font-bold">
+                {pendingTablesCount}
+              </span>
+            )}
+          </button>
           <button type="button" onClick={() => setTab('orders')} className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${tab === 'orders' ? 'bg-[#542B32] text-white' : 'text-[#57534E]'}`}>
             Room Service Orders ({orders.length})
           </button>
@@ -77,7 +94,90 @@ export default function RestaurantPage() {
         </div>
       </div>
 
-      {tab === 'orders' ? (
+      {tab === 'tables' ? (
+        <div className="bg-white border border-[#E6E0D4] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+          {!tableReservations.length ? (
+            <div className="p-10 text-center text-sm text-[#57534E]">
+              No dining table reservations yet. Guests booking from the Dining page appear here in real time.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-[#FAF8F4] text-[11px] uppercase tracking-[0.08em] text-[#78716C] border-b border-[#E6E0D4]">
+                  <tr>
+                    <th className="text-left px-5 py-3.5 font-semibold">Ref</th>
+                    <th className="text-left px-5 py-3.5 font-semibold">Guest</th>
+                    <th className="text-left px-5 py-3.5 font-semibold">Venue &amp; Seating</th>
+                    <th className="text-left px-5 py-3.5 font-semibold">Schedule</th>
+                    <th className="text-left px-5 py-3.5 font-semibold">Status</th>
+                    <th className="text-right px-5 py-3.5 font-semibold">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0ECE1]">
+                  {tableReservations.map((r) => (
+                    <tr key={r._id}>
+                      <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#542B32]">
+                        {r.reservationNumber}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="font-medium text-[#1C1917]">{r.guestName}</div>
+                        <div className="text-xs text-[#57534E]">{r.guestPhone}{r.guestEmail ? ` · ${r.guestEmail}` : ''}</div>
+                        {r.specialRequests && (
+                          <div className="text-[11px] text-[#8A6A33] mt-0.5">Note: {r.specialRequests}</div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="font-medium text-[#1C1917] inline-flex items-center gap-1.5">
+                          <Utensils className="w-3.5 h-3.5 text-[#C4A46A]" />
+                          <span>{r.venueTitle}</span>
+                        </div>
+                        <div className="text-xs text-[#57534E]">
+                          {r.seatingPreference || 'Standard'} · {r.partySize} Guest(s)
+                        </div>
+                      </td>
+                      <td className="px-5 py-3.5 text-xs text-[#1C1917] tabular-nums">
+                        <div className="font-semibold">{r.reservationDate}</div>
+                        <div className="text-[#57534E]">{r.timeSlot}</div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <StatusBadge
+                          status={
+                            r.status === 'APPROVED'
+                              ? 'Confirmed'
+                              : r.status === 'CANCELLED'
+                                ? 'Cancelled'
+                                : 'Pending'
+                          }
+                        />
+                      </td>
+                      <td className="px-5 py-3.5 text-right space-x-2 whitespace-nowrap">
+                        {r.status !== 'APPROVED' && r.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            onClick={() => updateTableReservationStatus(r._id, 'APPROVED')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                          </button>
+                        )}
+                        {r.status !== 'CANCELLED' && (
+                          <button
+                            type="button"
+                            onClick={() => updateTableReservationStatus(r._id, 'CANCELLED')}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold rounded-lg cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Cancel
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : tab === 'orders' ? (
         <div className="space-y-4">
           <div className="flex justify-end">
             <button

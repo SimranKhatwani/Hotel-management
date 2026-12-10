@@ -11,6 +11,9 @@ import {
   KeyRound,
   LogOut,
   Eye,
+  Bell,
+  Utensils,
+  CheckCheck,
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -22,6 +25,8 @@ import { formatINR } from '../../utils/hotelLogic';
 
 const ACCOUNT_TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'tables', label: 'Dining Tables', icon: Utensils },
   { id: 'profile', label: 'My Profile', icon: User },
   { id: 'upcoming', label: 'Upcoming Bookings', icon: CalendarClock },
   { id: 'past', label: 'Past Bookings', icon: History },
@@ -42,6 +47,9 @@ export default function CustomerAccountPage() {
     updateCustomerProfile,
     logoutCustomer,
     cancelBooking,
+    cancelCustomerTableReservation,
+    markCustomerNotificationRead,
+    markAllCustomerNotificationsRead,
     addReview,
     showToast,
   } = useHotelSaaS();
@@ -89,6 +97,9 @@ export default function CustomerAccountPage() {
   const myReviews = state.reviews.filter(
     (r) => r.guestEmail?.toLowerCase() === userEmail
   );
+  const myNotifications = state.customerNotifications || [];
+  const unreadNotificationCount = myNotifications.filter((n) => !n.read).length;
+  const myTableReservations = state.customerTableReservations || [];
 
   const renderBookingRows = (list, allowCancel = false) => {
     if (list.length === 0) {
@@ -197,7 +208,12 @@ export default function CustomerAccountPage() {
                   }
                 >
                   <Icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
+                  <span className="flex-1">{tab.label}</span>
+                  {tab.id === 'notifications' && unreadNotificationCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-white font-bold">
+                      {unreadNotificationCount}
+                    </span>
+                  )}
                 </NavLink>
               );
             })}
@@ -219,7 +235,7 @@ export default function CustomerAccountPage() {
         <div className="lg:col-span-9 space-y-6">
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="bg-white border border-[#E6DEC8] rounded-xl p-5">
                   <div className="text-xs text-[#57534E]">Upcoming &amp; Active Stays</div>
                   <div className="font-serif text-3xl text-[#542B32] mt-1 tabular-nums">
@@ -232,12 +248,138 @@ export default function CustomerAccountPage() {
                     {pastBookings.length}
                   </div>
                 </div>
+                <Link
+                  to="/account/notifications"
+                  className="bg-white border border-[#E6DEC8] rounded-xl p-5 hover:border-[#C4A46A] transition-colors"
+                >
+                  <div className="text-xs text-[#57534E]">Unread Alerts</div>
+                  <div className="font-serif text-3xl text-[#8A6A33] mt-1 tabular-nums">
+                    {unreadNotificationCount}
+                  </div>
+                </Link>
               </div>
 
               <div className="space-y-3">
                 <h2 className="font-serif text-2xl text-[#262522]">Upcoming &amp; Active Reservations</h2>
                 {renderBookingRows(upcomingBookings, true)}
               </div>
+            </div>
+          )}
+
+          {activeTab === 'notifications' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-2xl text-[#262522]">Live Notifications</h2>
+                  <p className="text-xs text-[#57534E] mt-0.5">
+                    Real-time updates for room reservations, check-ins, payments, and dining tables.
+                  </p>
+                </div>
+                {myNotifications.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllCustomerNotificationsRead}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-white border border-[#E6DEC8] rounded-lg hover:bg-[#FAF8F4] cursor-pointer"
+                  >
+                    <CheckCheck className="w-4 h-4" /> Mark All Read
+                  </button>
+                )}
+              </div>
+
+              <div className="bg-white border border-[#EAE3D7] rounded-xl divide-y divide-[#F0ECE1]">
+                {!myNotifications.length ? (
+                  <div className="p-10 text-center text-sm text-[#57534E]">
+                    No notifications yet. Status updates from the hotel will appear here live.
+                  </div>
+                ) : (
+                  myNotifications.map((n) => (
+                    <div
+                      key={n.id}
+                      onClick={() => !n.read && markCustomerNotificationRead(n.id)}
+                      className={`p-4 flex items-start justify-between gap-4 transition-colors ${
+                        n.read ? 'opacity-75' : 'bg-amber-50/40 cursor-pointer hover:bg-amber-50/70'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <Bell className={`w-4 h-4 mt-1 shrink-0 ${n.read ? 'text-[#78716C]' : 'text-[#8A6A33]'}`} />
+                        <div>
+                          <div className="text-[11px] font-semibold text-[#8A6A33]">
+                            {n.category} · <span className="tabular-nums text-[#78716C]">{n.createdAt}</span>
+                          </div>
+                          <div className="text-sm font-semibold text-[#1C1917]">{n.title}</div>
+                          <p className="text-xs text-[#57534E] mt-0.5 leading-relaxed">{n.message}</p>
+                        </div>
+                      </div>
+                      {!n.read && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 whitespace-nowrap">
+                          New
+                        </span>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'tables' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-serif text-2xl text-[#262522]">My Dining Table Reservations</h2>
+                <Link
+                  to="/dining"
+                  className="px-4 py-2 bg-[#542B32] text-white text-xs font-semibold rounded-lg"
+                >
+                  Reserve Another Table
+                </Link>
+              </div>
+              {!myTableReservations.length ? (
+                <div className="bg-white border border-[#EAE3D7] rounded-xl p-10 text-center space-y-3">
+                  <p className="text-sm text-[#57534E]">No table reservations yet.</p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {myTableReservations.map((r) => (
+                    <div
+                      key={r._id}
+                      className="bg-white border border-[#EAE3D7] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                          <span className="font-mono font-semibold text-[#542B32]">{r.reservationNumber}</span>
+                          <span>·</span>
+                          <span>{r.propertyId?.hotelName || r.propertyId?.name || hotel?.name}</span>
+                          <StatusBadge
+                            status={
+                              r.status === 'APPROVED'
+                                ? 'Confirmed'
+                                : r.status === 'CANCELLED'
+                                  ? 'Cancelled'
+                                  : 'Pending'
+                            }
+                          />
+                        </div>
+                        <div className="font-serif text-xl text-[#1C1917]">{r.venueTitle}</div>
+                        <div className="text-xs text-[#57534E] tabular-nums">
+                          {r.reservationDate} · {r.timeSlot} · {r.partySize} Guest(s) · {r.seatingPreference}
+                        </div>
+                        {r.adminNote && (
+                          <div className="text-xs text-[#8A6A33]">Hotel Note: {r.adminNote}</div>
+                        )}
+                      </div>
+                      {r.status !== 'CANCELLED' && (
+                        <button
+                          type="button"
+                          onClick={() => cancelCustomerTableReservation(r._id, 'Cancelled by customer')}
+                          className="px-3.5 py-2 border border-red-200 text-red-700 text-xs font-semibold rounded-lg hover:bg-red-50 cursor-pointer self-start sm:self-center"
+                        >
+                          Cancel Table
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

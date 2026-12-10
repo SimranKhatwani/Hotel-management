@@ -1,6 +1,7 @@
-import { Notification, Tenant } from '../models/index.js';
+import { Guest, Notification, Tenant, User } from '../models/index.js';
+import { emitToProperty, emitToUser } from '../realtime/socket.js';
 import { ApiError } from '../utils/apiError.js';
-import { ACCOUNT_TYPES, SYSTEM_ROLE_CODES } from '../utils/constants.js';
+import { ACCOUNT_TYPES, SYSTEM_ROLE_CODES, USER_STATUS } from '../utils/constants.js';
 import {
   assertPropertyAccess,
   getAccessibleBranchFilter,
@@ -16,6 +17,7 @@ export async function createNotification(
     tenantId,
     propertyId = null,
     recipientUserId = null,
+    audience = 'STAFF',
     eventType,
     template = null,
     title,
@@ -39,7 +41,7 @@ export async function createNotification(
   }
 
   let targetRecipient = recipientUserId;
-  if (!targetRecipient && tenantId) {
+  if (!targetRecipient && audience !== 'CUSTOMER' && tenantId) {
     const tenant = await Tenant.findById(tenantId).select('ownerUserId').session(session).lean();
     targetRecipient = tenant?.ownerUserId || null;
   }
@@ -62,6 +64,7 @@ export async function createNotification(
         tenantId,
         propertyId,
         recipientUserId: targetRecipient,
+        audience,
         eventType,
         title,
         message,
@@ -142,12 +145,126 @@ export async function createNotification(
     await notification.save(sessionOpts(session));
   }
 
+  const serialized = notification.toJSON();
+  if (audience === 'CUSTOMER') {
+    if (targetRecipient) {
+      emitToUser(targetRecipient, 'notification:new', { notification: serialized });
+    }
+  } else {
+    emitToProperty({ tenantId, propertyId }, 'notification:new', { notification: serialized });
+  }
+
   return notification;
+}
+
+export async function resolveCustomerUserId({
+  userId = null,
+  booking = null,
+  guestId = null,
+  email = null,
+  session = null,
+}) {
+  if (userId) return userId;
+  if (booking?.customerUserId) return booking.customerUserId;
+  if (booking?.createdBy) {
+    const creator = await User.findOne({
+      _id: booking.createdBy,
+      accountType: ACCOUNT_TYPES.CUSTOMER,
+      status: USER_STATUS.ACTIVE,
+    })
+      .select('_id')
+      .session(session)
+      .lean();
+    if (creator) return creator._id;
+  }
+
+  const resolvedGuestId = guestId || booking?.guestId || null;
+  let resolvedEmail = email ? String(email).trim().toLowerCase() : '';
+  if (resolvedGuestId) {
+    const guest = await Guest.findById(resolvedGuestId)
+      .select('userId email')
+      .session(session)
+      .lean();
+    if (guest?.userId) return guest.userId;
+    if (!resolvedEmail && guest?.email) {
+      resolvedEmail = String(guest.email).trim().toLowerCase();
+    }
+  }
+
+  if (resolvedEmail) {
+    const customer = await User.findOne({
+      email: resolvedEmail,
+      accountType: ACCOUNT_TYPES.CUSTOMER,
+      status: USER_STATUS.ACTIVE,
+    })
+      .select('_id')
+      .session(session)
+      .lean();
+    if (customer) return customer._id;
+  }
+
+  return null;
+}
+
+/**
+ * Persists a customer-facing notification (when linked to a customer user) and emits live Socket.IO updates.
+ */
+export async function notifyCustomerAndBroadcast({
+  tenantId,
+  propertyId = null,
+  userId = null,
+  booking = null,
+  guestId = null,
+  email = null,
+  eventType,
+  title,
+  message,
+  entityType = null,
+  entityId = null,
+  idempotencyKey = null,
+  socketEvent = null,
+  socketPayload = null,
+  session = null,
+}) {
+  const customerUserId = await resolveCustomerUserId({
+    userId,
+    booking,
+    guestId,
+    email,
+    session,
+  });
+
+  if (customerUserId) {
+    await createNotification(
+      {
+        tenantId,
+        propertyId,
+        recipientUserId: customerUserId,
+        audience: 'CUSTOMER',
+        eventType,
+        title,
+        message,
+        entityType,
+        entityId,
+        idempotencyKey,
+      },
+      session
+    );
+  }
+
+  if (socketEvent) {
+    if (customerUserId) {
+      emitToUser(customerUserId, socketEvent, socketPayload);
+    }
+    emitToProperty({ tenantId, propertyId }, socketEvent, socketPayload);
+  }
+
+  return customerUserId;
 }
 
 export async function listNotifications({ tenantId, callerUser, callerRole, membership, query }) {
   const { page, limit, skip } = parsePagination(query);
-  const filter = { tenantId };
+  const filter = { tenantId, audience: { $ne: 'CUSTOMER' } };
 
   const branchFilter = await getAccessibleBranchFilter({
     tenantId,
@@ -231,7 +348,7 @@ export async function markAllNotificationsRead({
   membership,
   requestedPropertyId = null,
 }) {
-  const filter = { tenantId, isRead: false };
+  const filter = { tenantId, audience: { $ne: 'CUSTOMER' }, isRead: false };
 
   const branchFilter = await getAccessibleBranchFilter({
     tenantId,
@@ -249,5 +366,62 @@ export async function markAllNotificationsRead({
     $set: { isRead: true, readAt: new Date() },
   });
 
+  return { modifiedCount: result.modifiedCount };
+}
+
+export async function listCustomerNotifications({ customerUserId, query = {} }) {
+  const { page, limit, skip } = parsePagination(query);
+  const filter = { recipientUserId: customerUserId, audience: 'CUSTOMER' };
+
+  if (query.isRead !== undefined) {
+    filter.isRead = query.isRead === 'true';
+  }
+
+  const [notifications, total, unreadCount] = await Promise.all([
+    Notification.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    Notification.countDocuments(filter),
+    Notification.countDocuments({ recipientUserId: customerUserId, audience: 'CUSTOMER', isRead: false }),
+  ]);
+
+  return {
+    notifications,
+    unreadCount,
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.ceil(total / limit) || 1,
+    },
+  };
+}
+
+export async function markCustomerNotificationRead({ notificationId, customerUserId }) {
+  if (!isValidObjectId(notificationId)) {
+    throw new ApiError(400, 'Invalid notification ID format.');
+  }
+
+  const notification = await Notification.findOne({
+    _id: notificationId,
+    recipientUserId: customerUserId,
+    audience: 'CUSTOMER',
+  });
+  if (!notification) {
+    throw new ApiError(404, 'Notification not found.');
+  }
+
+  if (!notification.isRead) {
+    notification.isRead = true;
+    notification.readAt = new Date();
+    await notification.save();
+  }
+
+  return { notification: notification.toJSON() };
+}
+
+export async function markAllCustomerNotificationsRead({ customerUserId }) {
+  const result = await Notification.updateMany(
+    { recipientUserId: customerUserId, audience: 'CUSTOMER', isRead: false },
+    { $set: { isRead: true, readAt: new Date() } }
+  );
   return { modifiedCount: result.modifiedCount };
 }

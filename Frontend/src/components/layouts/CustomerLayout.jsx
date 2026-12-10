@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Bell, Menu, X } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 
 export default function CustomerLayout() {
@@ -54,6 +54,8 @@ export default function CustomerLayout() {
     state.hotels.find((candidate) => candidate.status === 'Active') ||
     state.hotels[0];
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
+
+  const unreadCustomerNotifs = (state.customerNotifications || []).filter((n) => !n.read).length;
 
   const handleNewsletter = (e) => {
     e.preventDefault();
@@ -128,6 +130,21 @@ export default function CustomerLayout() {
           </nav>
 
           <div className="flex items-center gap-3 shrink-0">
+            {auth.customerUser && (
+              <Link
+                to="/account/notifications"
+                className="relative p-2 rounded-lg text-[#542B32] hover:bg-[#EAE3D7]/60 transition-colors"
+                aria-label="Customer Notifications"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCustomerNotifs > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCustomerNotifs > 9 ? '9+' : unreadCustomerNotifs}
+                  </span>
+                )}
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => navigate('/booking')}

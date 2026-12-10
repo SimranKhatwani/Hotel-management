@@ -28,3 +28,4 @@ export { ServiceOrder } from './serviceOrder.model.js';
 export { HousekeepingTask } from './housekeepingTask.model.js';
 export { MaintenanceRequest } from './maintenanceRequest.model.js';
 export { WebsiteContent } from './websiteContent.model.js';
+export { TableReservation, TABLE_RESERVATION_STATUS } from './tableReservation.model.js';

@@ -20,6 +20,12 @@ const notificationSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    audience: {
+      type: String,
+      enum: ['STAFF', 'CUSTOMER'],
+      default: 'STAFF',
+      index: true,
+    },
     eventType: {
       type: String,
       required: true,
@@ -86,7 +92,7 @@ const notificationSchema = new mongoose.Schema(
   }
 );
 
-notificationSchema.index({ tenantId: 1, recipientUserId: 1, isRead: 1, createdAt: -1 });
+notificationSchema.index({ tenantId: 1, audience: 1, recipientUserId: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index(
   { idempotencyKey: 1 },
   { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } }

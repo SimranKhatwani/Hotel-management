@@ -18,7 +18,7 @@ import {
 import { sessionOpts, withTransaction } from '../utils/transactionHelper.js';
 import { recordAuditLog } from './audit.service.js';
 import { ensureAndRecalculateFolio, round2 } from './folio.service.js';
-import { createNotification } from './notification.service.js';
+import { createNotification, notifyCustomerAndBroadcast } from './notification.service.js';
 import { paymentAdapter } from './paymentAdapter.js';
 
 export async function recordOrProcessPayment({
@@ -148,6 +148,23 @@ export async function recordOrProcessPayment({
         },
         session
       );
+
+      await notifyCustomerAndBroadcast({
+        tenantId: booking.tenantId,
+        propertyId: booking.propertyId,
+        booking,
+        guestId: booking.guestId,
+        email: guest?.email || null,
+        eventType: 'PAYMENT_CONFIRMED',
+        title: `Payment Confirmed (${booking.bookingNumber})`,
+        message: `Payment of INR ${amount} via ${method} has been recorded for your booking ${booking.bookingNumber}.`,
+        entityType: 'Payment',
+        entityId: payment._id,
+        idempotencyKey: `customer:payment:${payment._id}:confirmed`,
+        socketEvent: 'booking:updated',
+        socketPayload: { bookingId: booking._id, paymentStatus: booking.paymentStatus },
+        session,
+      });
     }
 
     await recordAuditLog(
@@ -357,6 +374,25 @@ export async function refundPayment({
       session
     );
 
+    const refundedBooking = await Booking.findById(payment.bookingId).session(session);
+    if (refundedBooking) {
+      await notifyCustomerAndBroadcast({
+        tenantId: payment.tenantId,
+        propertyId: payment.propertyId,
+        booking: refundedBooking,
+        guestId: refundedBooking.guestId,
+        eventType: 'PAYMENT_REFUNDED',
+        title: `Refund Processed (${refundedBooking.bookingNumber})`,
+        message: `A refund of INR ${refundAmount} has been issued for booking ${refundedBooking.bookingNumber}.`,
+        entityType: 'Payment',
+        entityId: refundEntry._id,
+        idempotencyKey: `customer:refund:${refundEntry._id}`,
+        socketEvent: 'booking:updated',
+        socketPayload: { bookingId: refundedBooking._id, paymentStatus: refundedBooking.paymentStatus },
+        session,
+      });
+    }
+
     return { payment: payment.toJSON(), refundRecord: refundEntry.toJSON() };
   });
 }
@@ -533,6 +569,23 @@ export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }
           },
           session
         );
+
+        await notifyCustomerAndBroadcast({
+          tenantId: booking.tenantId,
+          propertyId: booking.propertyId,
+          booking,
+          guestId: booking.guestId,
+          email: guest?.email || null,
+          eventType: 'PAYMENT_CONFIRMED',
+          title: `Payment Received (${booking.bookingNumber})`,
+          message: `Your payment of ${amount} ${expectedCurrency} is confirmed for booking ${booking.bookingNumber}.`,
+          entityType: 'Payment',
+          entityId: affectedPayment._id,
+          idempotencyKey: `customer:payment:${affectedPayment._id}:confirmed`,
+          socketEvent: 'booking:updated',
+          socketPayload: { bookingId: booking._id, paymentStatus: booking.paymentStatus },
+          session,
+        });
 
         await recordAuditLog(
           {
