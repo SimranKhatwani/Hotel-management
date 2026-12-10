@@ -5,6 +5,7 @@ import {
   Coupon,
   Guest,
   HousekeepingTask,
+  Property,
   Room,
 } from '../models/index.js';
 import { ApiError } from '../utils/apiError.js';
@@ -343,7 +344,8 @@ export async function checkInGuest({
       const taxableAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
       const avgNightlyPerRoom =
         bookingRoomPayloads.reduce((s, r) => s + r.pricePerNight, 0) / bookingRoomPayloads.length;
-      const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom);
+      const propertyDoc = await Property.findById(booking.propertyId).select('gstRate').session(session).lean();
+      const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom, propertyDoc?.gstRate ?? null);
       const totalAmount = Number((taxableAmount + taxAmount).toFixed(2));
 
       booking.numberOfRooms = bookingRoomPayloads.length;

@@ -13,7 +13,7 @@ export default function AdminSettingsPage() {
 
   const [settings, setSettings] = useState({
     currency: tenant.settings?.currency || 'INR',
-    gstRate: tenant.settings?.gstRate ?? 18,
+    gstRate: tenant.settings?.gstRate ?? 12,
     autoAssignRooms: tenant.settings?.autoAssignRooms ?? true,
     requireAdvancePercent: tenant.settings?.requireAdvancePercent ?? 25,
     invoicePrefix: tenant.settings?.invoicePrefix || 'INV',

@@ -1483,6 +1483,10 @@ export function HotelSaaSProvider({ children }) {
       if (updates.city !== undefined) payload.city = updates.city;
       if (updates.state !== undefined) payload.state = updates.state;
       if (updates.gstin !== undefined) payload.GSTIN = updates.gstin;
+      const nextGstRate = updates.gstRate ?? updates.settings?.gstRate;
+      if (nextGstRate !== undefined && nextGstRate !== '') {
+        payload.gstRate = Number(nextGstRate);
+      }
       if (updates.checkInTime !== undefined) payload.checkInTime = updates.checkInTime;
       if (updates.checkOutTime !== undefined) payload.checkOutTime = updates.checkOutTime;
       if (updates.isPublished !== undefined) payload.isPublished = Boolean(updates.isPublished);

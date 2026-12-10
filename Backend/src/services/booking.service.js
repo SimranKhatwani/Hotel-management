@@ -42,8 +42,12 @@ function generateBookingNumber() {
   return `BK-${datePart}-${randPart}`;
 }
 
-export function calculateGstTax(taxableAmount, averageNightlyRatePerRoom) {
-  // Standard Indian hospitality GST slab: 12% up to 7500/night, 18% above 7500/night
+export function calculateGstTax(taxableAmount, averageNightlyRatePerRoom, customGstRate = null) {
+  if (customGstRate !== null && customGstRate !== undefined && Number.isFinite(Number(customGstRate))) {
+    const rate = Math.max(0, Math.min(28, Number(customGstRate))) / 100;
+    return Number((taxableAmount * rate).toFixed(2));
+  }
+  // Default Indian hospitality GST slab: 12% up to 7500/night, 18% above 7500/night
   const rate = averageNightlyRatePerRoom > 7500 ? 0.18 : 0.12;
   return Number((taxableAmount * rate).toFixed(2));
 }
@@ -440,7 +444,7 @@ export async function createBooking({
     const taxableAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
     const avgNightlyPerRoom =
       bookingRoomPayloads.reduce((s, r) => s + r.pricePerNight, 0) / bookingRoomPayloads.length;
-    const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom);
+    const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom, property.gstRate ?? null);
     const totalAmount = Number((taxableAmount + taxAmount).toFixed(2));
 
     // Resolve guest
@@ -869,7 +873,8 @@ export async function updateBooking({
       const taxableAmount = Math.max(0, Number((subtotal - discountAmount).toFixed(2)));
       const avgNightlyPerRoom =
         bookingRoomPayloads.reduce((s, r) => s + r.pricePerNight, 0) / bookingRoomPayloads.length;
-      const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom);
+      const propertyDoc = await Property.findById(booking.propertyId).select('gstRate').session(session).lean();
+      const taxAmount = calculateGstTax(taxableAmount, avgNightlyPerRoom, propertyDoc?.gstRate ?? null);
       const totalAmount = Number((taxableAmount + taxAmount).toFixed(2));
 
       booking.checkIn = nextCheckInDate;

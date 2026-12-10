@@ -256,7 +256,7 @@ export function mapPropertyToHotel(prop, subscription = null, tenantObj = null) 
     },
     settings: {
       currency: 'INR',
-      gstRate: 12,
+      gstRate: prop.gstRate !== undefined && prop.gstRate !== null ? Number(prop.gstRate) : 12,
       autoAssignRooms: true,
       requireAdvancePercent: 25,
       invoicePrefix: 'INV',

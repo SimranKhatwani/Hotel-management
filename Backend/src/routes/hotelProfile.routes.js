@@ -15,6 +15,7 @@ const profileValidation = [
   body('email').optional({ nullable: true, checkFalsy: true }).isEmail().normalizeEmail(),
   body('phone').optional({ nullable: true, checkFalsy: true }).trim().matches(/^\d{10}$/).withMessage('Phone number must contain exactly 10 digits'),
   body('GSTIN').optional({ nullable: true, checkFalsy: true }).trim().isLength({ min: 15, max: 15 }),
+  body('gstRate').optional().isFloat({ min: 0, max: 28 }).withMessage('gstRate must be between 0 and 28'),
   body('amenities').optional().isArray(),
   body('policies').optional().isArray(),
   body('images').optional().isArray(),

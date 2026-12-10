@@ -53,6 +53,8 @@ export function AdminPropertyView({
       address: profile.address || '',
       city: profile.city || '',
       state: profile.state || '',
+      GSTIN: profile.GSTIN || '',
+      gstRate: String(profile.gstRate ?? 12),
       checkInTime: profile.checkInTime || '14:00',
       checkOutTime: profile.checkOutTime || '11:00',
       isPublished: profile.isPublished !== false,
@@ -90,6 +92,14 @@ export function AdminPropertyView({
           </View>
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}>
+              <Field label="GSTIN" value={draft.GSTIN} onChangeText={(v) => updateField('GSTIN', v)} autoCapitalize="characters" />
+            </View>
+            <View style={adminStyles.halfCol}>
+              <Field label="GST Rate (%)" value={draft.gstRate} onChangeText={(v) => updateField('gstRate', v)} keyboardType="number-pad" />
+            </View>
+          </View>
+          <View style={adminStyles.halfRow}>
+            <View style={adminStyles.halfCol}>
               <Field label="Check-in Time" value={draft.checkInTime} onChangeText={(v) => updateField('checkInTime', v)} />
             </View>
             <View style={adminStyles.halfCol}>
@@ -113,6 +123,8 @@ export function AdminPropertyView({
                 address: draft.address,
                 city: draft.city,
                 state: draft.state,
+                GSTIN: draft.GSTIN || null,
+                gstRate: draft.gstRate !== '' ? Number(draft.gstRate) : 12,
                 checkInTime: draft.checkInTime,
                 checkOutTime: draft.checkOutTime,
                 isPublished: Boolean(draft.isPublished),

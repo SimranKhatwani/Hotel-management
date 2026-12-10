@@ -17,6 +17,7 @@ export default function HotelProfilePage() {
     city: tenant.city,
     state: tenant.state,
     gstin: tenant.gstin,
+    gstRate: tenant.settings?.gstRate ?? 12,
     checkInTime: tenant.checkInTime,
     checkOutTime: tenant.checkOutTime,
     description: tenant.description,
@@ -49,6 +50,7 @@ export default function HotelProfilePage() {
       city: form.city,
       state: form.state,
       gstin: form.gstin,
+      gstRate: form.gstRate !== '' ? Number(form.gstRate) : 12,
       checkInTime: form.checkInTime,
       checkOutTime: form.checkOutTime,
       description: form.description,
@@ -161,14 +163,28 @@ export default function HotelProfilePage() {
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">GSTIN</label>
-            <input
-              type="text"
-              value={form.gstin}
-              onChange={(e) => setForm({ ...form, gstin: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">GSTIN</label>
+              <input
+                type="text"
+                value={form.gstin}
+                onChange={(e) => setForm({ ...form, gstin: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">GST Rate (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={28}
+                step="0.5"
+                value={form.gstRate}
+                onChange={(e) => setForm({ ...form, gstRate: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

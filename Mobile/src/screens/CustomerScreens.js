@@ -360,6 +360,8 @@ export function HotelDetailScreen({ route }) {
         const chosenMeal = mealPlans.find((m) => m.code === mealPlanCode) || mealPlans[0];
         const stayNights = Number(selectedCategory.numberOfNights || 1);
         const staySubtotal = Number(selectedCategory.minStayTotal ?? selectedCategory.category?.basePrice ?? 0) + (Number(chosenMeal?.extraPerNight || 0) * stayNights);
+        const gstRate = Number(hotel?.gstRate ?? 12);
+        const gstAmount = Math.round((staySubtotal * gstRate) / 100);
         return (
           <>
             <View style={styles.segmentRow}>
@@ -379,7 +381,7 @@ export function HotelDetailScreen({ route }) {
                 );
               })}
             </View>
-            <Notice>Estimated stay subtotal: {money(staySubtotal)} before GST ({stayNights} night{stayNights === 1 ? '' : 's'}).</Notice>
+            <Notice>Subtotal: {money(staySubtotal)} + GST ({gstRate}%): {money(gstAmount)} = Est. {money(staySubtotal + gstAmount)} ({stayNights} night{stayNights === 1 ? '' : 's'}).</Notice>
           </>
         );
       })()}

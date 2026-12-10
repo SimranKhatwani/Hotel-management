@@ -82,6 +82,12 @@ const propertySchema = new mongoose.Schema(
       trim: true,
       default: null,
     },
+    gstRate: {
+      type: Number,
+      min: [0, 'GST rate cannot be negative'],
+      max: [28, 'GST rate cannot exceed 28%'],
+      default: 12,
+    },
     checkInTime: {
       type: String,
       trim: true,

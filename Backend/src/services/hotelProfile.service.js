@@ -17,6 +17,7 @@ const PROFILE_FIELDS = [
   'country',
   'pincode',
   'GSTIN',
+  'gstRate',
   'checkInTime',
   'checkOutTime',
   'amenities',
