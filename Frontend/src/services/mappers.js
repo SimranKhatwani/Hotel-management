@@ -440,18 +440,19 @@ export function mapPayment(payment, fallbackPropertyId = null) {
 
 export function mapRateRule(rule, fallbackPropertyId = null) {
   if (!rule) return null;
+  const days = Array.isArray(rule.daysOfWeek) ? rule.daysOfWeek : [];
   return {
     id: rule._id,
     tenantId: rule.propertyId?._id || rule.propertyId || fallbackPropertyId,
     propertyId: rule.propertyId?._id || rule.propertyId || fallbackPropertyId,
     categoryId: rule.categoryId?._id || rule.categoryId || 'ALL',
     name: rule.name || 'Dynamic Rate Rule',
-    type: 'Seasonal',
+    type: days.length > 0 ? 'Weekend' : 'Seasonal',
     startDate: toDateStr(rule.startDate),
     endDate: toDateStr(rule.endDate),
     adjustmentType: rule.rateType === 'FIXED' ? 'Fixed' : 'Percentage',
     adjustmentValue: Number(rule.price || 0),
-    daysOfWeek: rule.daysOfWeek || [],
+    daysOfWeek: days,
     priority: Number(rule.priority || 0),
     active: rule.status === 'ACTIVE',
   };

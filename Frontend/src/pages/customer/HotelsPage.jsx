@@ -44,8 +44,9 @@ export default function HotelsPage() {
   const commonAmenities = ['Butler', 'Terrace', 'Plunge Pool', 'Courtyard', 'Garden View', 'Tub'];
 
   const filtered = useMemo(() => {
+    const rateFor = (cat) => liveAvailability[cat.id]?.averageNightlyRate ?? cat.basePrice;
     let list = categories.filter((c) => {
-      if (c.basePrice > maxPrice) return false;
+      if (rateFor(c) > maxPrice) return false;
       if (c.maxAdults + c.maxChildren < minGuests) return false;
       if (selectedAmenities.length > 0) {
         const joined = `${c.name} ${c.description} ${c.amenities.join(' ')}`.toLowerCase();
@@ -54,11 +55,11 @@ export default function HotelsPage() {
       return true;
     });
 
-    if (sortBy === 'price-asc') list = [...list].sort((a, b) => a.basePrice - b.basePrice);
-    else if (sortBy === 'price-desc') list = [...list].sort((a, b) => b.basePrice - a.basePrice);
+    if (sortBy === 'price-asc') list = [...list].sort((a, b) => rateFor(a) - rateFor(b));
+    else if (sortBy === 'price-desc') list = [...list].sort((a, b) => rateFor(b) - rateFor(a));
     else if (sortBy === 'size') list = [...list].sort((a, b) => b.sizeSqFt - a.sizeSqFt);
     return list;
-  }, [categories, maxPrice, minGuests, selectedAmenities, sortBy]);
+  }, [categories, liveAvailability, maxPrice, minGuests, selectedAmenities, sortBy]);
 
   const toggleAmenity = (am) => {
     setSelectedAmenities((prev) =>
@@ -270,6 +271,11 @@ export default function HotelsPage() {
                             {formatINR(effectiveRate)}
                           </span>
                           <span className="text-xs text-[#6B655C]"> / night + GST</span>
+                          {effectiveRate !== cat.basePrice && (
+                            <span className="block text-[11px] text-[#8A6A33]">
+                              Dynamic rule active (Base {formatINR(cat.basePrice)})
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-3">
                           <Link

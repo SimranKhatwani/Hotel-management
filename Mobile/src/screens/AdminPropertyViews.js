@@ -483,7 +483,7 @@ export function AdminPropertyView({
           <View style={adminStyles.headerActions}>
             <Text style={adminStyles.cardSub}>{rates.length} seasonal rate rule(s)</Text>
             <Pressable
-              onPress={() => openForm('rate', { id: null, name: '', categoryId: categories[0]?._id || '', price: '4500', rateType: 'FIXED', startDate: toIsoDate(new Date()), endDate: addDays(toIsoDate(new Date()), 30), status: 'ACTIVE' })}
+              onPress={() => openForm('rate', { id: null, name: '', categoryId: 'ALL', price: '15', rateType: 'PERCENTAGE', daysOfWeek: [], startDate: toIsoDate(new Date()), endDate: addDays(toIsoDate(new Date()), 30), status: 'ACTIVE' })}
               style={adminStyles.actionBtn}
             >
               <Text style={adminStyles.actionBtnText}>+ Add Rate Rule</Text>
@@ -503,8 +503,13 @@ export function AdminPropertyView({
                 {r.category?.name || refObj(r.categoryId)?.name || 'Category'} · {formatShortDate(r.startDate)} → {formatShortDate(r.endDate)}
               </Text>
               <Text style={adminStyles.cardPrice}>
-                {r.rateType === 'PERCENTAGE' ? `${r.price}% adjustment` : `${money(r.price)} / night`}
+                {r.rateType === 'PERCENTAGE' ? `${Number(r.price) > 0 ? '+' : ''}${r.price}% adjustment` : `Fixed ${money(r.price)} / night`}
               </Text>
+              {Array.isArray(r.daysOfWeek) && r.daysOfWeek.length > 0 && (
+                <Text style={adminStyles.cardSub}>
+                  Days: {r.daysOfWeek.map((d) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).filter(Boolean).join(', ')}
+                </Text>
+              )}
               {canEdit && (
                 <View style={adminStyles.wrapRow}>
                   <Pressable
@@ -525,29 +530,48 @@ export function AdminPropertyView({
 
         <FormModal
           visible={modalState.activeModal === 'rate'}
-          title="Add Seasonal Rate"
+          title="Add Dynamic Rate Rule"
           onClose={closeForm}
           busy={mutating}
           onSubmit={() => {
-            if (!form.name?.trim() || !form.categoryId) return;
+            if (!form.name?.trim()) return;
+            const targetCats = form.categoryId === 'ALL' ? categories.map((c) => c._id) : [form.categoryId];
+            if (!targetCats.length) return;
+            const daysOfWeek = Array.isArray(form.daysOfWeek) ? form.daysOfWeek : [];
             return runAction(async () => {
-              await helpers.createRate({
+              await Promise.all(targetCats.map((catId) => helpers.createRate({
                 name: form.name.trim(),
-                categoryId: form.categoryId,
+                categoryId: catId,
                 price: Number(form.price || 0),
                 rateType: form.rateType,
+                daysOfWeek,
+                priority: daysOfWeek.length > 0 ? 5 : 0,
                 startDate: form.startDate,
                 endDate: form.endDate,
                 status: 'ACTIVE',
-              });
+              })));
               closeForm();
             });
           }}
         >
-          <Field label="Rule Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} placeholder="e.g. Festive Peak Season" />
-          <SelectChips label="Category *" options={categories} value={form.categoryId} onChange={(v) => setForm({ ...form, categoryId: v })} getValue={(c) => c._id} getLabel={(c) => c.name} />
-          <SelectChips label="Rate Type" options={['FIXED', 'PERCENTAGE']} value={form.rateType} onChange={(v) => setForm({ ...form, rateType: v })} />
-          <Field label={form.rateType === 'PERCENTAGE' ? 'Percentage Value' : 'Nightly Rate (₹)'} value={form.price} onChangeText={(v) => setForm({ ...form, price: v })} keyboardType="number-pad" />
+          <Field label="Rule Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} placeholder="e.g. Weekend Surge" />
+          <SelectChips
+            label="Category *"
+            options={[{ _id: 'ALL', name: 'All Categories' }, ...categories]}
+            value={form.categoryId || 'ALL'}
+            onChange={(v) => setForm({ ...form, categoryId: v })}
+            getValue={(c) => c._id}
+            getLabel={(c) => c.name}
+          />
+          <SelectChips
+            label="Schedule Preset"
+            options={['ALL_DAYS', 'WEEKEND']}
+            value={(form.daysOfWeek || []).length > 0 ? 'WEEKEND' : 'ALL_DAYS'}
+            onChange={(v) => setForm({ ...form, daysOfWeek: v === 'WEEKEND' ? [0, 5, 6] : [] })}
+            getLabel={(v) => v === 'WEEKEND' ? 'Weekends (Fri-Sun)' : 'All Days'}
+          />
+          <SelectChips label="Rate Type" options={['PERCENTAGE', 'FIXED']} value={form.rateType} onChange={(v) => setForm({ ...form, rateType: v })} getLabel={(v) => v === 'PERCENTAGE' ? '% Adjust' : 'Fixed Nightly Rate (₹)'} />
+          <Field label={form.rateType === 'PERCENTAGE' ? 'Percentage Change (e.g. 20 or -10)' : 'Override Nightly Rate (₹)'} value={form.price} onChangeText={(v) => setForm({ ...form, price: v })} keyboardType="number-pad" />
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}><Field label="Start Date" value={form.startDate} onChangeText={(v) => setForm({ ...form, startDate: v })} /></View>
             <View style={adminStyles.halfCol}><Field label="End Date" value={form.endDate} onChangeText={(v) => setForm({ ...form, endDate: v })} /></View>

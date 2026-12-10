@@ -1428,24 +1428,40 @@ export function HotelSaaSProvider({ children }) {
 
   const saveRateRule = async (branchId, payload) => {
     try {
-      const categoryId =
-        payload.categoryId && payload.categoryId !== 'ALL'
-          ? payload.categoryId
-          : state.roomCategories[0]?.id;
-      const body = {
-        categoryId,
+      const daysOfWeek = Array.isArray(payload.daysOfWeek)
+        ? payload.daysOfWeek.map(Number)
+        : payload.type === 'Weekend'
+          ? [0, 5, 6]
+          : [];
+      const baseBody = {
         name: payload.name,
         startDate: payload.startDate,
         endDate: payload.endDate,
         price: Number(payload.adjustmentValue),
         rateType: String(payload.adjustmentType).toUpperCase() === 'FIXED' ? 'FIXED' : 'PERCENTAGE',
+        daysOfWeek,
+        priority: Number(payload.priority ?? (daysOfWeek.length > 0 ? 5 : 0)),
         status: payload.active === false ? 'INACTIVE' : 'ACTIVE',
       };
       if (payload.id) {
-        await adminApi.updateRate(payload.id, body);
+        const categoryId =
+          payload.categoryId && payload.categoryId !== 'ALL'
+            ? payload.categoryId
+            : state.roomCategories.find((c) => c.propertyId === branchId || c.tenantId === branchId)?.id ||
+              state.roomCategories[0]?.id;
+        await adminApi.updateRate(payload.id, { ...baseBody, categoryId });
         showToast('Rate rule updated.');
+      } else if (!payload.categoryId || payload.categoryId === 'ALL') {
+        const branchCategories = state.roomCategories.filter(
+          (c) => c.propertyId === branchId || c.tenantId === branchId
+        );
+        const targets = branchCategories.length ? branchCategories : state.roomCategories.slice(0, 1);
+        await Promise.all(
+          targets.map((cat) => adminApi.createRate({ ...baseBody, categoryId: cat.id }, branchId))
+        );
+        showToast(`Rate rule created for ${targets.length} room ${targets.length === 1 ? 'category' : 'categories'}.`);
       } else {
-        await adminApi.createRate(body, branchId);
+        await adminApi.createRate({ ...baseBody, categoryId: payload.categoryId }, branchId);
         showToast('Rate rule created.');
       }
       await loadAdminWorkspace();

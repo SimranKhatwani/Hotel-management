@@ -6,6 +6,16 @@ import { Modal } from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { formatINR } from '../../utils/hotelLogic';
 
+const WEEKDAYS = [
+  { day: 0, label: 'Sun' },
+  { day: 1, label: 'Mon' },
+  { day: 2, label: 'Tue' },
+  { day: 3, label: 'Wed' },
+  { day: 4, label: 'Thu' },
+  { day: 5, label: 'Fri' },
+  { day: 6, label: 'Sat' },
+];
+
 export default function PricingRatesPage() {
   const { tenant } = useOutletContext();
   const { state, saveRateRule, deleteRateRule } = useHotelSaaS();
@@ -23,6 +33,7 @@ export default function PricingRatesPage() {
     endDate: '',
     adjustmentType: 'Percentage',
     adjustmentValue: 10,
+    daysOfWeek: [],
     active: true,
   });
 
@@ -32,10 +43,11 @@ export default function PricingRatesPage() {
       name: '',
       type: 'Seasonal',
       categoryId: 'ALL',
-      startDate: '2026-12-15',
+      startDate: '2026-12-10',
       endDate: '2027-01-10',
       adjustmentType: 'Percentage',
       adjustmentValue: 15,
+      daysOfWeek: [],
       active: true,
     });
     setModalOpen(true);
@@ -102,45 +114,60 @@ export default function PricingRatesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0ECE1]">
-              {rules.map((r) => {
-                const cat = categories.find((c) => c.id === r.categoryId);
-                return (
-                  <tr key={r.id}>
-                    <td className="px-5 py-3 font-medium text-slate-900">{r.name}</td>
-                    <td className="px-5 py-3 text-xs">{r.type}</td>
-                    <td className="px-5 py-3 text-xs">{r.categoryId === 'ALL' ? 'All Categories' : cat?.name}</td>
-                    <td className="px-5 py-3 text-xs tabular-nums text-slate-600">
-                      {r.startDate && r.endDate ? `${r.startDate} → ${r.endDate}` : 'Recurring'}
-                    </td>
-                    <td className="px-5 py-3 font-mono text-xs font-semibold tabular-nums">
-                      {r.adjustmentValue > 0 ? '+' : ''}
-                      {r.adjustmentType === 'Percentage' ? `${r.adjustmentValue}%` : formatINR(r.adjustmentValue)}
-                    </td>
-                    <td className="px-5 py-3">
-                      <StatusBadge status={r.active ? 'Active' : 'Inactive'} />
-                    </td>
-                    <td className="px-5 py-3 text-right space-x-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setForm({ ...r });
-                          setModalOpen(true);
-                        }}
-                        className="p-1.5 text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteRateRule(r.id)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {rules.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-5 py-10 text-center text-sm text-[#57534E]">
+                    No dynamic rate rules added yet. Click <strong>+ Add Pricing Rule</strong> to configure weekend, seasonal, or date-wise tariffs.
+                  </td>
+                </tr>
+              ) : (
+                rules.map((r) => {
+                  const cat = categories.find((c) => c.id === r.categoryId);
+                  const dayLabels = (r.daysOfWeek || []).map((d) => WEEKDAYS.find((w) => w.day === d)?.label).filter(Boolean);
+                  return (
+                    <tr key={r.id}>
+                      <td className="px-5 py-3 font-medium text-slate-900">
+                        <div>{r.name}</div>
+                        {dayLabels.length > 0 && (
+                          <div className="text-[11px] text-[#8A6A33] mt-0.5">{dayLabels.join(', ')}</div>
+                        )}
+                      </td>
+                      <td className="px-5 py-3 text-xs">{r.type}</td>
+                      <td className="px-5 py-3 text-xs">{r.categoryId === 'ALL' ? 'All Categories' : cat?.name}</td>
+                      <td className="px-5 py-3 text-xs tabular-nums text-slate-600">
+                        {r.startDate && r.endDate ? `${r.startDate} → ${r.endDate}` : 'Recurring'}
+                      </td>
+                      <td className="px-5 py-3 font-mono text-xs font-semibold tabular-nums">
+                        {r.adjustmentType === 'Percentage'
+                          ? `${r.adjustmentValue > 0 ? '+' : ''}${r.adjustmentValue}%`
+                          : `Set ${formatINR(r.adjustmentValue)}/nt`}
+                      </td>
+                      <td className="px-5 py-3">
+                        <StatusBadge status={r.active ? 'Active' : 'Inactive'} />
+                      </td>
+                      <td className="px-5 py-3 text-right space-x-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm({ ...r, daysOfWeek: r.daysOfWeek || [] });
+                            setModalOpen(true);
+                          }}
+                          className="p-1.5 text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteRateRule(r.id)}
+                          className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -155,7 +182,18 @@ export default function PricingRatesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Rule Type</label>
-              <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+              <select
+                value={form.type}
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setForm({
+                    ...form,
+                    type: nextType,
+                    daysOfWeek: nextType === 'Weekend' ? [0, 5, 6] : [],
+                  });
+                }}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              >
                 <option>Seasonal</option>
                 <option>Weekend</option>
                 <option>Holiday</option>
@@ -165,8 +203,13 @@ export default function PricingRatesPage() {
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Category Scope</label>
-              <select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
-                <option value="ALL">All Categories</option>
+              <select
+                value={form.categoryId}
+                disabled={Boolean(form.id)}
+                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg disabled:bg-slate-100"
+              >
+                {!form.id && <option value="ALL">All Categories</option>}
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
@@ -176,23 +219,58 @@ export default function PricingRatesPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Mode</label>
                 <select value={form.adjustmentType} onChange={(e) => setForm({ ...form, adjustmentType: e.target.value })} className="w-full px-2 py-2 text-sm border border-slate-300 rounded-lg">
-                  <option value="Percentage">%</option>
-                  <option value="Fixed">INR</option>
+                  <option value="Percentage">% Adjust (+ / -)</option>
+                  <option value="Fixed">Fixed Rate (₹)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Value</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {form.adjustmentType === 'Fixed' ? 'Nightly Price (₹)' : 'Change (%)'}
+                </label>
                 <input type="number" required value={form.adjustmentValue} onChange={(e) => setForm({ ...form, adjustmentValue: e.target.value })} className="w-full px-2 py-2 text-sm border border-slate-300 rounded-lg" />
               </div>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Start Date</label>
-              <input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+              <input type="date" required value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">End Date</label>
-              <input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+              <input type="date" required value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
             </div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              Active Days of Week (leave unchecked for all days)
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {WEEKDAYS.map((w) => {
+                const selected = (form.daysOfWeek || []).includes(w.day);
+                return (
+                  <button
+                    key={w.day}
+                    type="button"
+                    onClick={() => {
+                      const prev = form.daysOfWeek || [];
+                      const next = selected ? prev.filter((d) => d !== w.day) : [...prev, w.day].sort();
+                      setForm({ ...form, daysOfWeek: next });
+                    }}
+                    className={`px-2.5 py-1 text-xs font-semibold rounded-md border cursor-pointer ${
+                      selected
+                        ? 'bg-[#542B32] text-white border-[#542B32]'
+                        : 'bg-white text-[#57534E] border-slate-300'
+                    }`}
+                  >
+                    {w.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#57534E] mt-1.5">
+              {form.adjustmentType === 'Fixed'
+                ? 'Fixed Rate overrides the suite nightly price to this exact ₹ amount on matching dates.'
+                : '% Adjust increases (e.g. +20) or discounts (e.g. -10) the suite base price on matching dates.'}
+            </p>
           </div>
           <label className="flex items-center gap-2 text-sm cursor-pointer">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />

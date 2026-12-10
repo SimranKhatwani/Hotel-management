@@ -370,11 +370,14 @@ export default function BookingCheckoutPage() {
                       onChange={(e) => setCategoryId(e.target.value)}
                       className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
                     >
-                      {hotelCategories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} — {formatINR(c.basePrice)}/night
-                        </option>
-                      ))}
+                      {hotelCategories.map((c) => {
+                        const dynamicRate = liveAvailability[c.id]?.averageNightlyRate ?? c.basePrice;
+                        return (
+                          <option key={c.id} value={c.id}>
+                            {c.name} — {formatINR(dynamicRate)}/night
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
@@ -990,6 +993,11 @@ export default function BookingCheckoutPage() {
                   </span>
                   <span className="tabular-nums font-medium">{formatINR(pricing.roomSubtotal)}</span>
                 </div>
+                {availInfo && category && nightlyRate !== category.basePrice && (
+                  <div className="text-[11px] text-[#8A6A33] bg-[#FBF9F5] border border-[#E6DEC8] rounded px-2.5 py-1.5">
+                    Dynamic pricing applied (Base {formatINR(category.basePrice)}/nt → Avg {formatINR(nightlyRate)}/nt)
+                  </div>
+                )}
                 {pricing.mealPlanTotal > 0 && (
                   <div className="flex justify-between">
                     <span className="text-[#57534E]">Meal Plan ({mealPlan.name})</span>

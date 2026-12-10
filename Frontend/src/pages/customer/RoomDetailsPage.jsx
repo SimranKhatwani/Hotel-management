@@ -269,6 +269,11 @@ export default function RoomDetailsPage() {
                   </span>
                   <span className="tabular-nums font-medium">{formatINR(estimatedSubtotal)}</span>
                 </div>
+                {availInfo && nightlyRate !== category.basePrice && (
+                  <div className="text-xs text-[#8A6A33]">
+                    Dynamic pricing applied (Base {formatINR(category.basePrice)}/nt → Avg {formatINR(nightlyRate)}/nt)
+                  </div>
+                )}
                 <div className="text-xs text-[#262522]/60">
                   Applicable GST and promotional codes calculated at checkout.
                 </div>
