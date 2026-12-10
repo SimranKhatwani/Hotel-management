@@ -198,55 +198,84 @@ export default function HomePage() {
       </section>
 
       {/* 2. Architectural Heritage & Palace Distinctions */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-          <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
-            <div className="space-y-4">
-              <div className="text-xs tracking-[0.18em] uppercase text-[#542B32] font-semibold">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="lg:col-span-6 space-y-6">
+            <div className="space-y-3.5">
+              <div className="text-xs tracking-[0.2em] uppercase text-[#8A6A33] font-semibold">
                 {homepage?.category || 'The Hotel'}
+                {hotel?.city ? ` · ${hotel.city}` : ''}
               </div>
-              <h2 className="font-serif text-3xl sm:text-4xl lg:text-[42px] text-[#1C1917] leading-tight">
+              <h2 className="font-serif text-3xl sm:text-4xl lg:text-[44px] text-[#1C1917] leading-[1.12]">
                 {homepage?.heading || hotel?.name}
               </h2>
-              <p className="text-base text-[#44403C] leading-relaxed">
-                {homepage?.description || hotel?.description}
+              <p className="text-[15px] text-[#44403C] leading-relaxed">
+                {homepage?.description && homepage.description.length > 45
+                  ? homepage.description
+                  : 'Hand-carved sandstone colonnades, tranquil reflection pools, and timeless Rajasthani hospitality come together—offering heritage suites, courtyard fine dining, and personalized concierge care.'}
               </p>
-              <div className="pt-2 flex flex-wrap items-center gap-5 text-xs text-[#6B655C]">
-                <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#B6914F]" />
-                  {hotel?.address}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#B6914F]" />
-                  Check-in {hotel?.checkInTime} · Check-out {hotel?.checkOutTime}
+
+              <div className="pt-1 flex flex-wrap items-center gap-3 text-xs text-[#44403C]">
+                {(hotel?.address || hotel?.city) && (
+                  <span className="inline-flex items-center gap-1.5 bg-white border border-[#E6DEC8] rounded-lg px-3 py-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#B6914F] shrink-0" />
+                    <span>{[hotel?.address, hotel?.city, hotel?.state].filter(Boolean).join(', ')}</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 bg-white border border-[#E6DEC8] rounded-lg px-3 py-1.5 tabular-nums">
+                  <Clock className="w-3.5 h-3.5 text-[#B6914F] shrink-0" />
+                  <span>Check-in {hotel?.checkInTime || '14:00'} · Check-out {hotel?.checkOutTime || '11:00'}</span>
                 </span>
               </div>
             </div>
 
             {homepage?.contentBlocks?.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-5 pt-6 border-t border-[#E6DEC8]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
                 {homepage.contentBlocks.slice(0, 4).map((block, index) => (
-                  <div key={`${block.heading}-${index}`}>
-                    {block.image && <SafeImage src={websiteImageUrl(block.image)} alt="" className="w-full aspect-[4/3] object-cover rounded mb-2" />}
-                    <div className="font-serif text-lg text-[#542B32]">{block.heading}</div>
-                    <div className="text-xs text-[#6B655C] mt-0.5">{block.body}</div>
+                  <div
+                    key={`${block.heading}-${index}`}
+                    className="bg-white border border-[#E6DEC8] rounded-xl p-4 shadow-[0_2px_10px_rgba(24,21,18,0.03)] space-y-1"
+                  >
+                    {block.image && (
+                      <SafeImage src={websiteImageUrl(block.image)} alt="" className="w-full aspect-[4/3] object-cover rounded mb-2" />
+                    )}
+                    <div className="text-[10px] uppercase tracking-[0.16em] text-[#8A6A33] font-semibold">
+                      0{index + 1} · Distinction
+                    </div>
+                    <div className="font-serif text-lg text-[#542B32] leading-snug">{block.heading}</div>
+                    <div className="text-xs text-[#57534E] leading-relaxed">{block.body}</div>
                   </div>
                 ))}
               </div>
             )}
+
+            <div className="pt-1 flex flex-wrap items-center gap-4">
+              <Link
+                to="/booking"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg transition-colors"
+              >
+                Reserve Your Stay <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+              <Link
+                to="/about"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#542B32] hover:underline"
+              >
+                Read Our Story <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           </div>
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-4">
-            <div className="aspect-[3/4] lg:h-full rounded-xl overflow-hidden border border-[#E6DEC8]">
+            <div className="aspect-[3/4] rounded-2xl overflow-hidden border border-[#E6DEC8] shadow-sm relative">
               <SafeImage
-                src={websiteImageUrl(hotel?.images?.[0] || IMAGES.suiteInterior)}
+                src={websiteImageUrl(hotel?.images?.[0] || IMAGES.jaipurHero)}
                 alt={hotel?.name || ''}
                 className="w-full h-full object-cover"
               />
             </div>
-            <div className="aspect-[3/4] lg:h-full rounded-xl overflow-hidden border border-[#E6DEC8]">
+            <div className="aspect-[3/4] rounded-2xl overflow-hidden border border-[#E6DEC8] shadow-sm relative sm:mt-6">
               <SafeImage
-                src={websiteImageUrl(hotel?.images?.[1] || IMAGES.fineDining)}
+                src={websiteImageUrl(hotel?.images?.[1] || IMAGES.suiteInterior)}
                 alt={hotel?.name || ''}
                 className="w-full h-full object-cover"
               />

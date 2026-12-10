@@ -292,11 +292,11 @@ export function HotelSaaSProvider({ children }) {
         )
       );
       const allCustPayments = paymentsNested.flat();
-      const mappedPayments = allCustPayments.map((p) => mapPayment(p));
-
       const mappedBookings = detailedBookings.map(({ booking, rooms }) =>
         mapBooking(booking, { rooms, payments: allCustPayments })
       );
+      const custBookingsById = Object.fromEntries(mappedBookings.map((b) => [b.id, b]));
+      const mappedPayments = allCustPayments.map((p) => mapPayment(p, null, custBookingsById));
 
       const userObj = {
         id: me.user._id,
@@ -448,7 +448,6 @@ export function HotelSaaSProvider({ children }) {
       const mappedRates = (ratesRes?.rates || []).map((r) => mapRateRule(r, activeBranchId));
       const mappedCoupons = (couponsRes?.coupons || []).map((c) => mapCoupon(c, activeBranchId));
       const rawPayments = paymentsRes?.payments || [];
-      const mappedPayments = rawPayments.map((p) => mapPayment(p, activeBranchId));
 
       // Hydrate booking room allocations (use batch-attached assignedRooms when available)
       const rawBookings = bookingsRes?.bookings || [];
@@ -471,6 +470,7 @@ export function HotelSaaSProvider({ children }) {
         })
       );
       const bookingsById = Object.fromEntries(mappedBookings.map((b) => [b.id, b]));
+      const mappedPayments = rawPayments.map((p) => mapPayment(p, activeBranchId, bookingsById));
 
       const mappedGuests = (guestsRes?.guests || []).map((g) => mapGuest(g, activeBranchId));
       const mappedStaff = (staffRes?.staff || []).map((s) => mapStaffMember(s, activeBranchId));
@@ -1506,17 +1506,32 @@ export function HotelSaaSProvider({ children }) {
     }
   };
 
-  const refundPayment = async (paymentId, amount) => {
+  const refundPayment = async (paymentId, amount, reason = 'Refunded by Hotel Admin') => {
     try {
       await adminApi.refundPayment(paymentId, {
         ...(amount ? { amount: Number(amount) } : {}),
-        reason: 'Refunded by Hotel Admin',
+        reason: reason || 'Refunded by Hotel Admin',
       });
       await loadAdminWorkspace();
       showToast('Refund processed.');
       return { ok: true };
     } catch (err) {
       const msg = extractErrorMessage(err, 'Failed to process refund.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
+  const cancelRefund = async (paymentId, reason = 'Refund cancelled by Hotel Admin') => {
+    try {
+      await adminApi.cancelRefund(paymentId, {
+        reason: reason || 'Refund cancelled by Hotel Admin',
+      });
+      await loadAdminWorkspace();
+      showToast('Refund cancelled and payment restored.');
+      return { ok: true };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to cancel refund.');
       showToast(msg, 'error');
       return { ok: false, error: msg };
     }
@@ -1828,6 +1843,7 @@ export function HotelSaaSProvider({ children }) {
     deleteRateRule,
     recordManualPayment,
     refundPayment,
+    cancelRefund,
     saveMenuItem,
     deleteMenuItem,
     createRoomServiceOrder,

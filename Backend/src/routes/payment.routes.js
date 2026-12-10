@@ -21,6 +21,10 @@ const refundValidation = [
   body('reason').optional().isString(),
 ];
 
+const cancelRefundValidation = [
+  body('reason').optional().isString(),
+];
+
 // Signed payment gateway webhook (verified cryptographically before processing; no JWT auth)
 router.post('/webhook', paymentController.handleWebhook);
 
@@ -53,6 +57,13 @@ router.post(
   refundValidation,
   validateRequest,
   paymentController.refundPayment
+);
+router.post(
+  '/:id/cancel-refund',
+  authorizePermission('payment.refund'),
+  cancelRefundValidation,
+  validateRequest,
+  paymentController.cancelRefund
 );
 
 export default router;

@@ -107,6 +107,7 @@ export const staffApi = {
   payments: (params = {}) => apiRequest({ method: 'GET', url: '/payments', params: { limit: 100, ...params } }),
   createPayment: (data) => apiRequest({ method: 'POST', url: '/payments', data }),
   refundPayment: (id, data) => apiRequest({ method: 'POST', url: `/payments/${id}/refund`, data }),
+  cancelRefund: (id, data = {}) => apiRequest({ method: 'POST', url: `/payments/${id}/cancel-refund`, data }),
   invoices: (params = {}) => apiRequest({ method: 'GET', url: '/invoices', params: { limit: 100, ...params } }),
   createInvoice: (bookingId) => apiRequest({ method: 'POST', url: '/invoices', data: { bookingId } }),
   folios: (params = {}) => apiRequest({ method: 'GET', url: '/folios', params: { limit: 100, ...params } }),

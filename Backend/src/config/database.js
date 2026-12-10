@@ -120,8 +120,8 @@ export async function connectDatabase() {
   // Connect outbound to Atlas/MongoDB via MONGODB_URI (Atlas 0.0.0.0/0 IP Access List permits client connections)
   const connectOptions = {
     dbName,
-    serverSelectionTimeoutMS: 5000,
-    connectTimeoutMS: 8000,
+    serverSelectionTimeoutMS: 15000,
+    connectTimeoutMS: 15000,
     socketTimeoutMS: 45000,
     maxIdleTimeMS: 60000,
     heartbeatFrequencyMS: 15000,
@@ -130,24 +130,39 @@ export async function connectDatabase() {
     family: 4,
   };
 
-  try {
-    await mongoose.connect(env.MONGODB_URI, connectOptions);
-    return mongoose.connection;
-  } catch (err) {
-    if (isSrvDnsError(err)) {
-      console.warn('[DB] Node SRV DNS lookup failed; falling back to Windows OS DNS resolver...');
-      try {
-        const standardUri = await buildStandardUriViaOsDns(env.MONGODB_URI);
-        await mongoose.connect(standardUri, connectOptions);
-        return mongoose.connection;
-      } catch (fallbackErr) {
-        console.error(`[DB ERROR] Failed to connect to MongoDB via OS DNS fallback: ${fallbackErr.message}`);
-        throw fallbackErr;
+  let targetUri = env.MONGODB_URI;
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await mongoose.connect(targetUri, connectOptions);
+      return mongoose.connection;
+    } catch (err) {
+      if (targetUri.startsWith('mongodb+srv://') && isSrvDnsError(err)) {
+        console.warn('[DB] Node SRV DNS lookup failed; falling back to Windows OS DNS resolver...');
+        try {
+          targetUri = await buildStandardUriViaOsDns(env.MONGODB_URI);
+          await mongoose.connect(targetUri, connectOptions);
+          return mongoose.connection;
+        } catch (fallbackErr) {
+          if (attempt < maxAttempts) {
+            console.warn(`[DB] Attempt ${attempt} via OS DNS fallback timed out (${fallbackErr.message}). Retrying in 2s...`);
+            await new Promise((resolve) => setTimeout(resolve, 2000));
+            continue;
+          }
+          console.error(`[DB ERROR] Failed to connect to MongoDB via OS DNS fallback: ${fallbackErr.message}`);
+          throw fallbackErr;
+        }
       }
-    }
 
-    console.error(`[DB ERROR] Failed to connect to MongoDB: ${err.message}`);
-    throw err;
+      if (attempt < maxAttempts) {
+        console.warn(`[DB] Connection attempt ${attempt} failed (${err.message}). Retrying in 2s...`);
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        continue;
+      }
+
+      console.error(`[DB ERROR] Failed to connect to MongoDB: ${err.message}`);
+      throw err;
+    }
   }
 }
 

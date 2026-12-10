@@ -68,6 +68,18 @@ export const refundPayment = asyncHandler(async (req, res) => {
   return sendSuccess(res, { statusCode: 200, message: 'Payment refunded successfully', data: result });
 });
 
+export const cancelRefund = asyncHandler(async (req, res) => {
+  const result = await paymentService.cancelRefund({
+    paymentId: req.params.id,
+    tenantId: req.tenant._id,
+    reason: req.body.reason,
+    callerUser: req.user,
+    callerRole: req.role,
+    membership: req.membership,
+  });
+  return sendSuccess(res, { statusCode: 200, message: 'Refund cancelled successfully', data: result });
+});
+
 export const handleWebhook = asyncHandler(async (req, res) => {
   const result = await paymentService.processPaymentWebhook({
     rawBody: req.rawBody || JSON.stringify(req.body || {}),

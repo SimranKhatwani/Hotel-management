@@ -743,12 +743,24 @@ export function AdminPropertyView({
     const payments = data.payments || [];
     const invoices = data.invoices || [];
     const bookings = data.bookings || [];
+    const parentPaymentIds = new Set(
+      payments.filter((p) => String(p.paymentType || '').toUpperCase() !== 'REFUND').map((p) => String(p._id))
+    );
+    const visiblePayments = payments.filter((p) => {
+      if (String(p.paymentType || '').toUpperCase() === 'REFUND' && p.parentPaymentId && parentPaymentIds.has(String(p.parentPaymentId))) {
+        return false;
+      }
+      if (String(p.paymentType || '').toUpperCase() === 'REFUND' && String(p.status || '').toUpperCase() === 'CANCELLED') {
+        return false;
+      }
+      return true;
+    });
     const tab = filter === 'INVOICES' ? 'INVOICES' : 'PAYMENTS';
     return (
       <>
         <View style={adminStyles.segmentRow}>
           <Pressable onPress={() => setFilter('PAYMENTS')} style={[adminStyles.segmentPill, tab === 'PAYMENTS' && adminStyles.segmentPillActive]}>
-            <Text style={[adminStyles.segmentText, tab === 'PAYMENTS' && adminStyles.segmentTextActive]}>Payments ({payments.length})</Text>
+            <Text style={[adminStyles.segmentText, tab === 'PAYMENTS' && adminStyles.segmentTextActive]}>Payments ({visiblePayments.length})</Text>
           </Pressable>
           <Pressable onPress={() => setFilter('INVOICES')} style={[adminStyles.segmentPill, tab === 'INVOICES' && adminStyles.segmentPillActive]}>
             <Text style={[adminStyles.segmentText, tab === 'INVOICES' && adminStyles.segmentTextActive]}>Invoices ({invoices.length})</Text>
@@ -765,17 +777,48 @@ export function AdminPropertyView({
             </Pressable>
           </View>
         )}
-        {tab === 'PAYMENTS' && (!payments.length ? <Notice>No payments recorded yet.</Notice> : payments.map((p) => (
-          <Card key={p._id}>
-            <View style={adminStyles.rowBetween}>
-              <Text style={adminStyles.cardTitle}>{money(p.amount)}</Text>
-              <StatusChip label={p.status || 'PAID'} tone={statusTone(p.status || 'PAID')} />
-            </View>
-            <Text style={adminStyles.cardSub}>
-              {p.booking?.bookingNumber || refObj(p.bookingId)?.bookingNumber || 'Booking'} · {p.method || 'CASH'} {p.notes ? `· ${p.notes}` : ''}
-            </Text>
-          </Card>
-        )))}
+        {tab === 'PAYMENTS' && (!visiblePayments.length ? <Notice>No payments recorded yet.</Notice> : visiblePayments.map((p) => {
+          const pBookingId = typeof p.bookingId === 'object' ? p.bookingId?._id : p.bookingId;
+          const b = typeof p.bookingId === 'object' ? p.bookingId : bookings.find((entry) => String(entry._id) === String(pBookingId));
+          const bTotal = Number(b?.totalAmount || 0);
+          const bTax = Number(b?.taxAmount || 0);
+          const isRefEntry = String(p.paymentType || '').toUpperCase() === 'REFUND';
+          const gstShare = !isRefEntry && bTotal > 0 && bTax > 0 ? Number(((Math.min(Number(p.amount || 0), bTotal) / bTotal) * bTax).toFixed(2)) : 0;
+          const pStatus = String(p.status || 'PAID').toUpperCase();
+          return (
+            <Card key={p._id}>
+              <View style={adminStyles.rowBetween}>
+                <Text style={adminStyles.cardTitle}>{money(p.amount)}</Text>
+                <StatusChip label={p.status || 'PAID'} tone={statusTone(p.status || 'PAID')} />
+              </View>
+              <Text style={adminStyles.cardSub}>
+                {b?.bookingNumber || 'Booking'}{b?.guestId?.name ? ` · ${b.guestId.name}` : ''} · {p.method || 'CASH'} · GST {money(gstShare)}{p.notes ? ` · ${p.notes}` : ''}
+              </Text>
+              {canEdit && (
+                <View style={adminStyles.wrapRow}>
+                  {(pStatus === 'SUCCESS' || pStatus === 'PARTIALLY_REFUNDED') && (
+                    <Pressable
+                      onPress={() => openForm('refund', { paymentId: p._id, amount: String(Math.max(0, Number(p.amount || 0) - Number(p.refundedAmount || 0))), reason: 'Refunded by Hotel Admin', bookingNumber: b?.bookingNumber || '' })}
+                      style={adminStyles.dangerBtn}
+                      disabled={mutating}
+                    >
+                      <Text style={adminStyles.dangerBtnText}>Refund</Text>
+                    </Pressable>
+                  )}
+                  {pStatus === 'REFUNDED' && (
+                    <Pressable
+                      onPress={() => openForm('cancelRefund', { paymentId: p._id, reason: 'Refund cancelled by Hotel Admin', bookingNumber: b?.bookingNumber || '', amount: String(p.amount || 0) })}
+                      style={adminStyles.secondaryBtn}
+                      disabled={mutating}
+                    >
+                      <Text style={adminStyles.secondaryBtnText}>Cancel Refund</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+            </Card>
+          );
+        }))}
         {tab === 'INVOICES' && (
           <>
             {!invoices.length && <Notice>No GST invoices generated yet.</Notice>}
@@ -815,6 +858,43 @@ export function AdminPropertyView({
           <Field label="Amount (₹) *" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="number-pad" />
           <SelectChips label="Method" options={['CASH', 'CARD', 'UPI', 'PAY_AT_HOTEL']} value={form.method} onChange={(v) => setForm({ ...form, method: v })} />
           <Field label="Notes" value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} />
+        </FormModal>
+        <FormModal
+          visible={modalState.activeModal === 'refund'}
+          title={`Confirm Refund${form.bookingNumber ? ` (${form.bookingNumber})` : ''}`}
+          onClose={closeForm}
+          busy={mutating}
+          onSubmit={() => {
+            if (!form.paymentId) return;
+            return runAction(async () => {
+              await helpers.refundPayment(form.paymentId, {
+                ...(Number(form.amount) > 0 ? { amount: Number(form.amount) } : {}),
+                reason: form.reason || 'Refunded by Hotel Admin',
+              });
+              closeForm();
+            }, 'Refund processed & guest notified.');
+          }}
+        >
+          <Field label="Amount (₹)" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="number-pad" />
+          <Field label="Reason" value={form.reason} onChangeText={(v) => setForm({ ...form, reason: v })} />
+        </FormModal>
+        <FormModal
+          visible={modalState.activeModal === 'cancelRefund'}
+          title={`Cancel Refund${form.bookingNumber ? ` (${form.bookingNumber})` : ''}`}
+          onClose={closeForm}
+          busy={mutating}
+          onSubmit={() => {
+            if (!form.paymentId) return;
+            return runAction(async () => {
+              await helpers.cancelRefund(form.paymentId, {
+                reason: form.reason || 'Refund cancelled by Hotel Admin',
+              });
+              closeForm();
+            }, 'Refund cancelled & payment restored.');
+          }}
+        >
+          <Notice>Restores {money(form.amount)} payment to Paid and notifies the customer.</Notice>
+          <Field label="Cancellation Note" value={form.reason} onChangeText={(v) => setForm({ ...form, reason: v })} />
         </FormModal>
       </>
     );

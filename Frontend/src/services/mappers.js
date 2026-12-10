@@ -57,6 +57,7 @@ export const PAYMENT_STATUS_FROM_API = {
   FAILED: 'Failed',
   REFUNDED: 'Refunded',
   PARTIALLY_REFUNDED: 'Refunded',
+  CANCELLED: 'Cancelled',
 };
 
 export const PAYMENT_METHOD_FROM_API = {
@@ -415,23 +416,36 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
   };
 }
 
-export function mapPayment(payment, fallbackPropertyId = null) {
+export function mapPayment(payment, fallbackPropertyId = null, bookingsById = {}) {
   if (!payment) return null;
   const bookingObj = typeof payment.bookingId === 'object' ? payment.bookingId : null;
+  const bookingId = bookingObj?._id || payment.bookingId;
+  const matchedBooking = bookingId ? bookingsById[String(bookingId)] : null;
+  const amount = Number(payment.amount || 0);
+  const bookingTotal = Number(bookingObj?.totalAmount ?? matchedBooking?.pricing?.totalAmount ?? 0);
+  const bookingTax = Number(bookingObj?.taxAmount ?? matchedBooking?.pricing?.gstAmount ?? 0);
+  const isRefundEntry = String(payment.paymentType || '').toUpperCase() === 'REFUND';
+  const gstAmount =
+    !isRefundEntry && bookingTotal > 0 && bookingTax > 0
+      ? Number(((Math.min(amount, bookingTotal) / bookingTotal) * bookingTax).toFixed(2))
+      : 0;
+
   return {
     id: payment._id,
     tenantId: payment.propertyId?._id || payment.propertyId || fallbackPropertyId,
     propertyId: payment.propertyId?._id || payment.propertyId || fallbackPropertyId,
     realTenantId: payment.tenantId,
-    bookingId: bookingObj?._id || payment.bookingId,
-    bookingNumber: bookingObj?.bookingNumber || '',
-    amount: Number(payment.amount || 0),
+    bookingId,
+    bookingNumber: bookingObj?.bookingNumber || matchedBooking?.bookingNumber || '',
+    guestName: bookingObj?.guestId?.name || matchedBooking?.guestName || '',
+    amount,
     refundedAmount: Number(payment.refundedAmount || 0),
-    gstAmount: 0,
+    gstAmount,
     method: PAYMENT_METHOD_FROM_API[payment.method] || payment.method || 'UPI',
     status: PAYMENT_STATUS_FROM_API[payment.status] || payment.status || 'Paid',
     rawStatus: payment.status,
     paymentType: payment.paymentType,
+    parentPaymentId: payment.parentPaymentId?._id || payment.parentPaymentId || null,
     transactionId: payment.transactionId || '',
     date: toDateStr(payment.paidAt || payment.createdAt),
     notes: payment.notes || '',

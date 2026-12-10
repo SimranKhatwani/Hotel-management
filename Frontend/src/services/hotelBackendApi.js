@@ -230,6 +230,8 @@ export const adminApi = {
   createPayment: async (payload) => unwrap(await adminClient.post('/payments', payload)),
   refundPayment: async (id, payload) =>
     unwrap(await adminClient.post(`/payments/${id}/refund`, payload)),
+  cancelRefund: async (id, payload = {}) =>
+    unwrap(await adminClient.post(`/payments/${id}/cancel-refund`, payload)),
 
   getInvoices: async (params = {}) =>
     unwrap(await adminClient.get('/invoices', { params: { limit: 100, ...params } })),

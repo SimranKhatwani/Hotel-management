@@ -217,7 +217,11 @@ export async function listPayments({ tenantId, callerUser, callerRole, membershi
 
   const [payments, total] = await Promise.all([
     Payment.find(filter)
-      .populate({ path: 'bookingId', select: 'bookingNumber totalAmount paymentStatus' })
+      .populate({
+        path: 'bookingId',
+        select: 'bookingNumber totalAmount taxAmount subtotal paymentStatus guestId',
+        populate: { path: 'guestId', select: 'name email phone' },
+      })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
@@ -235,7 +239,11 @@ export async function getPaymentById({ paymentId, tenantId, callerUser, callerRo
   if (!isValidObjectId(paymentId)) throw new ApiError(400, 'Invalid payment ID format.');
 
   const payment = await Payment.findOne({ _id: paymentId, tenantId })
-    .populate({ path: 'bookingId', select: 'bookingNumber totalAmount paymentStatus' })
+    .populate({
+      path: 'bookingId',
+      select: 'bookingNumber totalAmount taxAmount subtotal paymentStatus guestId',
+      populate: { path: 'guestId', select: 'name email phone' },
+    })
     .lean();
   if (!payment) throw new ApiError(404, 'Payment not found.');
 
@@ -394,6 +402,111 @@ export async function refundPayment({
     }
 
     return { payment: payment.toJSON(), refundRecord: refundEntry.toJSON() };
+  });
+}
+
+export async function cancelRefund({
+  paymentId,
+  tenantId,
+  reason = '',
+  callerUser,
+  callerRole,
+  membership,
+}) {
+  if (!isValidObjectId(paymentId)) throw new ApiError(400, 'Invalid payment ID format.');
+
+  return withTransaction(async (session) => {
+    let targetPayment = await Payment.findOne({ _id: paymentId, tenantId }).session(session);
+    if (!targetPayment) throw new ApiError(404, 'Payment not found.');
+
+    if (targetPayment.paymentType === PAYMENT_TYPES.REFUND && targetPayment.parentPaymentId) {
+      const parent = await Payment.findOne({ _id: targetPayment.parentPaymentId, tenantId }).session(session);
+      if (parent) {
+        targetPayment = parent;
+      }
+    }
+
+    await assertPropertyAccess({
+      propertyId: targetPayment.propertyId,
+      tenantId,
+      callerUser,
+      callerRole,
+      membership,
+    });
+
+    if (
+      targetPayment.status !== PAYMENT_STATUS.REFUNDED &&
+      targetPayment.status !== PAYMENT_STATUS.PARTIALLY_REFUNDED
+    ) {
+      throw new ApiError(
+        400,
+        `Cannot cancel refund for a payment with status '${targetPayment.status}'.`
+      );
+    }
+
+    const cancelledAmount = Number(targetPayment.refundedAmount || targetPayment.amount || 0);
+    const activeChildRefunds = await Payment.find({
+      parentPaymentId: targetPayment._id,
+      paymentType: PAYMENT_TYPES.REFUND,
+      status: { $ne: PAYMENT_STATUS.CANCELLED },
+    }).session(session);
+
+    for (const childRefund of activeChildRefunds) {
+      childRefund.status = PAYMENT_STATUS.CANCELLED;
+      if (reason) {
+        childRefund.notes = `Refund cancelled: ${reason}`;
+      }
+      await childRefund.save(sessionOpts(session));
+    }
+
+    targetPayment.refundedAmount = 0;
+    targetPayment.status = PAYMENT_STATUS.SUCCESS;
+    if (reason) {
+      targetPayment.notes = targetPayment.notes
+        ? `${targetPayment.notes} | Refund cancelled: ${reason}`
+        : `Refund cancelled: ${reason}`;
+    }
+    await targetPayment.save(sessionOpts(session));
+
+    await ensureAndRecalculateFolio(targetPayment.bookingId, session);
+
+    await recordAuditLog(
+      {
+        tenantId: targetPayment.tenantId,
+        propertyId: targetPayment.propertyId,
+        userId: callerUser._id,
+        action: 'PAYMENT_REFUND_CANCELLED',
+        entityType: 'Payment',
+        entityId: targetPayment._id,
+        metadata: {
+          cancelledAmount,
+          cancelledRefundIds: activeChildRefunds.map((entry) => entry._id),
+          reason,
+        },
+      },
+      session
+    );
+
+    const updatedBooking = await Booking.findById(targetPayment.bookingId).session(session);
+    if (updatedBooking) {
+      await notifyCustomerAndBroadcast({
+        tenantId: targetPayment.tenantId,
+        propertyId: targetPayment.propertyId,
+        booking: updatedBooking,
+        guestId: updatedBooking.guestId,
+        eventType: 'PAYMENT_REFUND_CANCELLED',
+        title: `Refund Cancelled (${updatedBooking.bookingNumber})`,
+        message: `The refund of INR ${cancelledAmount} for booking ${updatedBooking.bookingNumber} has been cancelled and the payment status restored.${reason ? ` Note: ${reason}` : ''}`,
+        entityType: 'Payment',
+        entityId: targetPayment._id,
+        idempotencyKey: `customer:refund-cancel:${targetPayment._id}:${Date.now()}`,
+        socketEvent: 'booking:updated',
+        socketPayload: { bookingId: updatedBooking._id, paymentStatus: updatedBooking.paymentStatus },
+        session,
+      });
+    }
+
+    return { payment: targetPayment.toJSON(), cancelledRefundCount: activeChildRefunds.length };
   });
 }
 

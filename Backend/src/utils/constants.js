@@ -136,6 +136,7 @@ export const PAYMENT_STATUS = Object.freeze({
   FAILED: 'FAILED',
   REFUNDED: 'REFUNDED',
   PARTIALLY_REFUNDED: 'PARTIALLY_REFUNDED',
+  CANCELLED: 'CANCELLED',
 });
 
 export const PAYMENT_TYPES = Object.freeze({
