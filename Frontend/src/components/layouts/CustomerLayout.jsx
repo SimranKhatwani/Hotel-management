@@ -98,16 +98,6 @@ export default function CustomerLayout() {
               Dining
             </NavLink>
             <NavLink
-              to="/experiences"
-              className={({ isActive }) =>
-                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
-                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
-                }`
-              }
-            >
-              Experiences
-            </NavLink>
-            <NavLink
               to="/offers"
               className={({ isActive }) =>
                 `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
@@ -169,7 +159,6 @@ export default function CustomerLayout() {
             {[
               { to: '/hotels', label: 'Suites & Chambers' },
               { to: '/dining', label: 'Fine Dining' },
-              { to: '/experiences', label: 'Spa & Experiences' },
               { to: '/destinations', label: 'Jaipur Heritage' },
               { to: '/offers', label: 'Special Offers' },
               { to: '/gallery', label: 'Gallery' },
@@ -254,9 +243,8 @@ export default function CustomerLayout() {
             <div className="lg:col-span-2 space-y-3">
               <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">The Palace</div>
               <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
-                <li><Link to="/destinations" className="hover:text-white">Local Experiences</Link></li>
+                <li><Link to="/destinations" className="hover:text-white">Jaipur Heritage</Link></li>
                 <li><Link to="/dining" className="hover:text-white">Fine Dining</Link></li>
-                <li><Link to="/spa" className="hover:text-white">Spa &amp; Wellness</Link></li>
                 <li><Link to="/offers" className="hover:text-white">Special Offers</Link></li>
                 <li><Link to="/gallery" className="hover:text-white">Gallery</Link></li>
               </ul>

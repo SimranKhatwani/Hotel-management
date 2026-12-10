@@ -15,8 +15,8 @@ export default function ServicesAmenitiesPage() {
   const [form, setForm] = useState({
     id: null,
     name: '',
-    category: 'Spa',
-    price: 5000,
+    category: 'Laundry',
+    price: 500,
     available: true,
     description: '',
   });
@@ -32,19 +32,19 @@ export default function ServicesAmenitiesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-            Bespoke Experiences
+            Guest Hospitality
           </div>
           <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#1C1917] mt-0.5">
             Guest Services &amp; Amenities
           </h1>
           <p className="text-sm text-[#57534E] mt-1">
-            Spa rituals, chauffeur airport transfers, laundry, events, and banquet hall add-ons.
+            Chauffeur airport transfers, laundry, concierge, events, and banquet hall add-ons.
           </p>
         </div>
         <button
           type="button"
           onClick={() => {
-            setForm({ id: null, name: '', category: 'Spa', price: 5000, available: true, description: '' });
+            setForm({ id: null, name: '', category: 'Laundry', price: 500, available: true, description: '' });
             setModalOpen(true);
           }}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-sm font-semibold rounded-lg cursor-pointer shadow-sm"
@@ -95,9 +95,9 @@ export default function ServicesAmenitiesPage() {
           <input type="text" required placeholder="Service Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
           <div className="grid grid-cols-2 gap-4">
             <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg">
-              <option>Spa</option>
               <option>Laundry</option>
               <option>Airport Transfer</option>
+              <option>Concierge</option>
               <option>Events</option>
               <option>Banquet Hall</option>
             </select>

@@ -60,7 +60,7 @@ const NAV_GROUPS = [
       { to: '/admin/guests', label: 'Guests / CRM', icon: Users },
       { to: '/admin/payments', label: 'Payments & Billing', icon: CreditCard },
       { to: '/admin/restaurant', label: 'Restaurant & Dining', icon: UtensilsCrossed, feature: 'restaurantPos' },
-      { to: '/admin/services', label: 'Services & Spa', icon: Briefcase },
+      { to: '/admin/services', label: 'Guest Services', icon: Briefcase },
     ],
   },
   {
@@ -68,7 +68,6 @@ const NAV_GROUPS = [
     items: [
       { to: '/admin/cms/overview', label: 'Website Overview', icon: LayoutDashboard, feature: 'websiteCms', permission: 'website.view' },
       { to: '/admin/cms/dining', label: 'Dining', icon: UtensilsCrossed, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/wellness', label: 'Wellness & Experiences', icon: Sparkles, feature: 'websiteCms', permission: 'website.view' },
       { to: '/admin/cms/offers', label: 'Current Offers', icon: Tag, feature: 'websiteCms', permission: 'website.view' },
       { to: '/admin/cms/patrons', label: 'Notes from Our Patrons', icon: MessageSquare, feature: 'websiteCms', permission: 'website.view' },
       { to: '/admin/cms/gallery', label: 'Hotel Gallery', icon: Image, feature: 'websiteCms', permission: 'website.view' },

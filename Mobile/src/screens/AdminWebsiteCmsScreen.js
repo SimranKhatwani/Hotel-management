@@ -21,7 +21,6 @@ import { colors, radius, typography } from '../theme';
 const SECTION_CONFIG = {
   overview: { label: 'Website Overview', types: null },
   dining: { label: 'Dining', types: ['DINING'] },
-  wellness: { label: 'Wellness & Experiences', types: ['SPA', 'EXPERIENCE'] },
   offers: { label: 'Current Offers', types: ['OFFER'] },
   patrons: { label: 'Notes from Our Patrons', types: ['PATRON_NOTE'] },
   gallery: { label: 'Hotel Gallery', types: ['GALLERY'] },
@@ -31,8 +30,6 @@ const SECTION_CONFIG = {
 
 const CONTENT_TYPES = [
   ['DINING', 'Dining'],
-  ['SPA', 'Spa & Wellness'],
-  ['EXPERIENCE', 'Experiences & Activities'],
   ['OFFER', 'Current Offers'],
   ['PATRON_NOTE', 'Notes from Our Patrons'],
   ['GALLERY', 'Hotel Gallery'],

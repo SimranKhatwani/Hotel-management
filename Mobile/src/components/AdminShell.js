@@ -85,7 +85,7 @@ export const ADMIN_NAV_GROUPS = [
       { key: 'payments', label: 'Payments & Billing', icon: CreditCard, screen: 'AdminModule', moduleId: 'payments', permission: 'payment.view' },
       { key: 'folios', label: 'Guest Folios', icon: Receipt, screen: 'AdminModule', moduleId: 'folios', permission: 'folio.view' },
       { key: 'restaurant', label: 'Restaurant & Dining', icon: UtensilsCrossed, screen: 'AdminModule', moduleId: 'restaurant', permission: 'service.view' },
-      { key: 'services', label: 'Services & Spa', icon: Briefcase, screen: 'AdminModule', moduleId: 'services', permission: 'service.view' },
+      { key: 'services', label: 'Guest Services', icon: Briefcase, screen: 'AdminModule', moduleId: 'services', permission: 'service.view' },
     ],
   },
   {
@@ -93,7 +93,6 @@ export const ADMIN_NAV_GROUPS = [
     items: [
       { key: 'cms-overview', label: 'Website Overview', icon: LayoutDashboard, screen: 'AdminWebsiteCms', section: 'overview', permission: 'website.view' },
       { key: 'cms-dining', label: 'Dining', icon: UtensilsCrossed, screen: 'AdminWebsiteCms', section: 'dining', permission: 'website.view' },
-      { key: 'cms-wellness', label: 'Wellness & Experiences', icon: Sparkles, screen: 'AdminWebsiteCms', section: 'wellness', permission: 'website.view' },
       { key: 'cms-offers', label: 'Current Offers', icon: Tag, screen: 'AdminWebsiteCms', section: 'offers', permission: 'website.view' },
       { key: 'cms-patrons', label: 'Notes from Our Patrons', icon: MessageSquare, screen: 'AdminWebsiteCms', section: 'patrons', permission: 'website.view' },
       { key: 'cms-gallery', label: 'Hotel Gallery', icon: ImageIcon, screen: 'AdminWebsiteCms', section: 'gallery', permission: 'website.view' },

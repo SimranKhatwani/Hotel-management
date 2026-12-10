@@ -83,15 +83,15 @@ export async function seedWebsiteContent() {
           {
             type: 'PAGE',
             pageKey: 'home',
-            title: 'Dining, Wellness & Experiences',
+            title: 'Dining & Culinary',
             subtitle: 'Current Offers',
             category: 'The Hotel',
             heading: property.name,
-            shortDescription: `Discover dining, wellness and activities offered by ${property.name}.`,
+            shortDescription: `Discover signature dining venues, royal afternoon teas, and courtyard flavours offered by ${property.name}.`,
             description: property.description || 'Restored heritage craftsmanship paired with modern luxury comforts.',
             contentBlocks: [
               { heading: '24/7 Concierge', body: 'Dedicated butler & travel desk', image: '' },
-              { heading: 'Ayurvedic Spa', body: 'Traditional wellness therapies', image: '' },
+              { heading: 'Courtyard Suites', body: 'Handcrafted heritage accommodations', image: '' },
               { heading: 'Heritage Dining', body: 'Regional & world cuisine', image: '' },
               { heading: 'Direct Benefits', body: 'Best rate guarantee online', image: '' },
             ],
@@ -110,7 +110,7 @@ export async function seedWebsiteContent() {
             contentBlocks: [
               { heading: 'Royal Craftsmanship', body: 'Hand-carved stone arches, courtyards, and serene water features.' },
               { heading: 'Culinary Lineage', body: 'Heirloom regional recipes prepared with seasonal farm-to-table produce.' },
-              { heading: 'Holistic Sanctuary', body: 'Restorative Ayurvedic treatments and private courtyard meditation.' },
+              { heading: 'Bespoke Hospitality', body: 'Private courtyard dining and attentive 24/7 concierge care.' },
             ],
             displayOrder: 2,
             isPublished: true,
@@ -181,51 +181,6 @@ export async function seedWebsiteContent() {
             isPublished: true,
           }
         );
-      }
-
-      if (!existingTypes.has('SPA')) {
-        const spaUrl = await getImage('spa_ayurvedic_sanctuary_1796214925973.jpg');
-        entriesToCreate.push({
-          type: 'SPA',
-          title: 'Prana Ayurvedic Sanctuary',
-          subtitle: 'Wellness & Spa',
-          category: 'Ayurveda & Holistic Care',
-          shortDescription: 'Restorative herbal oil therapies, sound healing, and heated hydro-ritual pools.',
-          description: 'Guided by resident Ayurvedic physicians, each treatment blends classical botanical oils with tranquil suite ambience.',
-          openingHours: '08:00 AM – 09:00 PM',
-          location: 'Garden Wing Lower Pavilion',
-          facilities: ['Private Therapy Suites', 'Herbal Steam & Sauna', 'Relaxation Courtyard'],
-          treatments: [
-            { name: 'Abhyanga Royal Oil Ritual', description: 'Warm herbal sesame oil synchronization massage.', durationMinutes: 75, price: 6500 },
-            { name: 'Shirodhara Serenity', description: 'Soothing third-eye warm oil flow for deep rest.', durationMinutes: 60, price: 5800 },
-          ],
-          coverImage: spaUrl,
-          ctaLabel: 'Discover Wellness →',
-          ctaDestination: '/spa',
-          displayOrder: 2,
-          isPublished: true,
-        });
-      }
-
-      if (!existingTypes.has('EXPERIENCE')) {
-        const expUrl = await getImage('hero_lakeview_udaipur_1796214923919.jpg');
-        entriesToCreate.push({
-          type: 'EXPERIENCE',
-          title: 'Sunset Heritage Walk & High Tea',
-          subtitle: 'Curated Experience',
-          category: 'Culture & Heritage',
-          shortDescription: 'Private historian-led architectural tour followed by artisan high tea on the terrace.',
-          description: 'Trace centuries of craftsmanship across sunlit pavilions and marble colonnades at golden hour.',
-          durationMinutes: 90,
-          availability: 'Daily at 04:30 PM',
-          pricingType: 'FIXED',
-          price: 2500,
-          coverImage: expUrl,
-          ctaLabel: 'View Experiences →',
-          ctaDestination: '/experiences',
-          displayOrder: 3,
-          isPublished: true,
-        });
       }
 
       if (!existingTypes.has('OFFER')) {

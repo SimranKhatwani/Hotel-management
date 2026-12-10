@@ -62,11 +62,7 @@ export default function HomePage() {
   const secondaryBanners = banners.filter((item) => item._id !== heroBanner?._id);
   const offers = websiteItems.filter((item) => item.type === 'OFFER').slice(0, 3);
   const homepage = websiteItems.find((item) => item.type === 'PAGE' && item.pageKey === 'home');
-  const featuredContent = [
-    ...websiteItems.filter((item) => item.type === 'DINING').slice(0, 1),
-    ...websiteItems.filter((item) => item.type === 'SPA').slice(0, 1),
-    ...websiteItems.filter((item) => item.type === 'EXPERIENCE').slice(0, 1),
-  ];
+  const featuredContent = websiteItems.filter((item) => item.type === 'DINING').slice(0, 3);
   const patronNotes = useMemo(() => {
     const cmsNotes = websiteItems
       .filter((item) => item.type === 'PATRON_NOTE')
@@ -325,66 +321,62 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Hotel Experiences */}
+      {/* 4. Hotel Dining */}
       <section className="bg-[#173F35] text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl space-y-3">
               <div className="text-xs tracking-[0.18em] uppercase text-[#E7CFA0] font-semibold">
-                {homepage?.subtitle || 'At this hotel'}
+                Culinary Collection
               </div>
               <h2 className="font-serif text-3xl sm:text-4xl">
-                {homepage?.title || 'Dining, Wellness & Experiences'}
+                Dining &amp; Culinary
               </h2>
               <p className="text-sm text-white/80 leading-relaxed">
-                {homepage?.shortDescription || `Discover dining, wellness and activities offered by ${hotel?.name || 'this hotel'}.`}
+                {`Discover signature dining rooms, royal afternoon teas, and courtyard flavours offered by ${hotel?.name || 'this hotel'}.`}
               </p>
             </div>
-            <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
-              <ShieldCheck className="w-4 h-4" />
-              <span>{homepage?.category || 'Guest experiences'}</span>
-            </div>
+            <Link
+              to="/dining"
+              className="inline-flex items-center gap-2 text-xs text-[#E7CFA0] hover:underline font-semibold"
+            >
+              <Utensils className="w-4 h-4" />
+              <span>View All Dining</span>
+            </Link>
           </div>
 
           {contentError && <p role="alert" className="text-sm text-white/80">{contentError}</p>}
           {contentLoading ? (
-            <p className="text-sm text-white/80">Loading hotel content…</p>
+            <p className="text-sm text-white/80">Loading dining venues…</p>
           ) : !featuredContent.length ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {[
-                { title: 'Dining', image: IMAGES.fineDining, destination: '/dining' },
-                { title: 'Wellness', image: IMAGES.spaSanctuary, destination: '/spa' },
-                { title: 'Experiences', image: IMAGES.jaipurHero, destination: '/experiences' },
-              ].map((card) => (
-                <Link
-                  key={card.title}
-                  to={card.destination}
-                  className="relative aspect-[4/3] rounded-xl overflow-hidden border border-white/12 group"
-                >
-                  <SafeImage src={card.image} alt={card.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#16120F]/75 to-transparent" />
-                  <h3 className="absolute bottom-5 left-5 font-serif text-2xl">{card.title}</h3>
-                </Link>
-              ))}
+              <Link
+                to="/dining"
+                className="relative aspect-[4/3] rounded-xl overflow-hidden border border-white/12 group"
+              >
+                <SafeImage src={IMAGES.fineDining} alt="Dining" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#16120F]/75 to-transparent" />
+                <h3 className="absolute bottom-5 left-5 font-serif text-2xl">Fine Dining</h3>
+              </Link>
             </div>
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               {featuredContent.map((item) => (
                 <article key={item._id} className="bg-[#1D4B3F] border border-white/12 rounded-xl overflow-hidden flex flex-col">
                   <div className="aspect-[4/3] overflow-hidden">
-                    <SafeImage src={websiteImageUrl(item.coverImage || IMAGES.jaipurHero)} alt={item.title} className="w-full h-full object-cover" />
+                    <SafeImage src={websiteImageUrl(item.coverImage || IMAGES.fineDining)} alt={item.title} className="w-full h-full object-cover" />
                   </div>
                   <div className="p-6 space-y-3 flex-1 flex flex-col justify-between">
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 text-xs text-[#E7CFA0]">
-                        {item.type === 'DINING' ? <Utensils className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
-                        <span>{item.subtitle || item.category || item.type}</span>
+                        <Utensils className="w-3.5 h-3.5" />
+                        <span>{item.subtitle || item.category || 'Dining'}</span>
                       </div>
                       <h3 className="font-serif text-2xl">{item.title}</h3>
                       <p className="text-sm text-white/80 leading-relaxed">{item.shortDescription || item.description}</p>
                     </div>
-                    <WebsiteContentLink content={item} defaultTo={item.type === 'DINING' ? '/dining' : '/experiences'} className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
-                      {item.ctaLabel || 'Explore more →'}
+                    <WebsiteContentLink content={{ ...item, ctaDestination: '/dining' }} defaultTo="/dining" className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
+                      Explore Dining →
                     </WebsiteContentLink>
                   </div>
                 </article>

@@ -27,7 +27,7 @@ const MODULE_META = {
   payments: { title: 'Payments & Billing', subtitle: 'Collections, payment modes & GST invoices', editPerm: 'payment.create' },
   folios: { title: 'Guest Folios', subtitle: 'Open folios, extra charges & settlement', editPerm: 'folio.edit' },
   restaurant: { title: 'Restaurant & Dining', subtitle: 'Dining & room service orders', editPerm: 'service.edit' },
-  services: { title: 'Services & Spa', subtitle: 'Ancillary services & wellness catalog', editPerm: 'service.edit' },
+  services: { title: 'Guest Services', subtitle: 'Ancillary hotel services catalog', editPerm: 'service.edit' },
   reports: { title: 'Reports & Analytics', subtitle: 'Live revenue, bookings & occupancy KPIs', editPerm: null },
   staff: { title: 'Staff Management', subtitle: 'Team members & role assignments', editPerm: 'staff.manage' },
   notifications: { title: 'Notifications', subtitle: 'Operational alerts & front desk updates', editPerm: null },

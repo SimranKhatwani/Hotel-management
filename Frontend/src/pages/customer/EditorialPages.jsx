@@ -75,7 +75,6 @@ export function ContactPage() {
   const { hotel, items, loading, error } = useCurrentHotelContent();
   const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'contact');
   const dining = items.filter((item) => item.type === 'DINING');
-  const concierge = items.filter((item) => item.type === 'EXPERIENCE' || item.type === 'SPA');
   const [form, setForm] = useState({ name: '', email: '', department: 'Reservations & Front Desk', message: '' });
 
   const handleSubmit = (e) => {
@@ -155,7 +154,6 @@ export function ContactPage() {
                 className="w-full px-3 py-2.5 text-sm bg-[#FBF9F5] border border-[#E6DEC8] rounded-lg"
               >
                 <option>Reservations &amp; Front Desk</option>
-                {concierge.map((item) => <option key={item._id}>{item.title}</option>)}
                 {dining.map((item) => <option key={item._id}>{item.title}</option>)}
               </select>
             </div>
@@ -282,93 +280,6 @@ export function OffersPage() {
                   </div>
                   <WebsiteContentLink content={offer} defaultTo="/booking" className="inline-flex justify-center px-4 py-2 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg">
                     {offer.ctaLabel || 'View Offer'}
-                  </WebsiteContentLink>
-                </div>
-              </article>
-            ))}
-          </div>
-        </ContentStatus>
-      </div>
-    </div>
-  );
-}
-
-export function ExperiencesPage({ spaOnly = false }) {
-  const { hotel, items, loading, error } = useCurrentHotelContent();
-  const page = items.find((item) => item.type === 'PAGE' && item.pageKey === (spaOnly ? 'spa' : 'experiences'));
-  const experiences = items.filter((item) =>
-    spaOnly ? item.type === 'SPA' : item.type === 'EXPERIENCE' || item.type === 'SPA'
-  );
-  const hero = experiences.find((item) => item.coverImage);
-  const fallbackTitle = spaOnly ? 'Spa & Wellness' : 'Experiences & Wellness';
-
-  return (
-    <div className="bg-[#FBF9F5] py-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-          <div className="space-y-4">
-            <div className="text-[11px] uppercase tracking-[0.2em] text-[#173F35] font-semibold">
-              {page?.category || fallbackTitle}
-            </div>
-            <h1 className="font-serif text-4xl sm:text-5xl text-[#1C1917] leading-tight">
-              {page?.heading || page?.title || fallbackTitle}
-            </h1>
-            <p className="text-sm text-[#57534E] leading-relaxed">
-              {page?.description || page?.shortDescription}
-            </p>
-          </div>
-          <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E6DEC8]">
-            <SafeImage src={websiteImageUrl(page?.coverImage || hero?.coverImage || hotel?.gallery?.[0] || IMAGES.spaSanctuary)} alt={page?.title || hero?.title || hotel?.name || ''} className="w-full h-full object-cover" />
-          </div>
-        </div>
-
-        <ContentStatus loading={loading} error={error} empty={!experiences.length}>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {experiences.map((item) => (
-              <article key={item._id} className="bg-white border border-[#E6DEC8] rounded-xl p-6 flex flex-col justify-between space-y-4 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-                {item.coverImage && <SafeImage src={websiteImageUrl(item.coverImage)} alt={item.title} className="w-full aspect-[4/3] rounded-lg object-cover" />}
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 text-xs text-[#542B32] font-semibold">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{item.category || item.type}</span>
-                  </div>
-                  <h2 className="font-serif text-xl text-[#1C1917]">{item.title}</h2>
-                  <p className="text-xs text-[#57534E] leading-relaxed">{item.shortDescription || item.description}</p>
-                  {item.openingHours && <p className="text-xs text-[#78716C]">Hours: {item.openingHours}</p>}
-                  {item.availability && <p className="text-xs text-[#78716C]">{item.availability}</p>}
-                  {item.durationMinutes && <p className="text-xs text-[#78716C]">{item.durationMinutes} minutes</p>}
-                  {item.facilities?.length > 0 && <p className="text-xs text-[#78716C]">{item.facilities.join(' · ')}</p>}
-                  {item.treatments?.length > 0 && (
-                    <ul className="space-y-1 border-t border-[#E6DEC8] pt-3">
-                      {item.treatments.map((treatment, index) => (
-                        <li key={`${treatment.name}-${index}`} className="text-xs text-[#57534E]">
-                          <span className="font-medium">{treatment.name}</span>
-                          {treatment.description && ` — ${treatment.description}`}
-                          {treatment.durationMinutes && ` · ${treatment.durationMinutes} min`}
-                          {treatment.price != null && ` · ${formatINR(treatment.price)}`}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {item.packages?.length > 0 && (
-                    <ul className="space-y-1 border-t border-[#E6DEC8] pt-3">
-                      {item.packages.map((pkg, index) => (
-                        <li key={`${pkg.name}-${index}`} className="text-xs text-[#57534E]">
-                          <span className="font-medium">{pkg.name}</span>
-                          {pkg.description && ` — ${pkg.description}`}
-                          {pkg.durationMinutes && ` · ${pkg.durationMinutes} min`}
-                          {pkg.price != null && ` · ${formatINR(pkg.price)}`}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div className="pt-3 border-t border-[#E6DEC8] flex items-center justify-between gap-3">
-                  <span className="font-serif text-lg text-[#542B32] tabular-nums">
-                    {item.pricingType === 'FIXED' && item.price != null ? formatINR(item.price) : 'Enquiry'}
-                  </span>
-                  <WebsiteContentLink content={item} defaultTo="/contact" className="text-xs font-semibold text-[#173F35] hover:underline">
-                    {item.ctaLabel || 'Enquire'}
                   </WebsiteContentLink>
                 </div>
               </article>
@@ -579,7 +490,7 @@ export function GalleryPage() {
       })),
     ]);
   const publishedGalleryItems = items
-    .filter((item) => item.type !== 'GALLERY' && item.type !== 'PATRON_NOTE')
+    .filter((item) => !['GALLERY', 'PATRON_NOTE', 'SPA', 'EXPERIENCE'].includes(item.type))
     .flatMap((item) => [
       ...(item.coverImage ? [{ url: item.coverImage, caption: item.title, category: item.category || item.type }] : []),
       ...(item.galleryImages || []).map((url, index) => ({

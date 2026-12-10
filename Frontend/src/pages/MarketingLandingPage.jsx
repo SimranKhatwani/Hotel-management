@@ -77,7 +77,7 @@ const features = [
   {
     icon: Globe,
     title: 'Website & Content Management',
-    description: 'Manage hotel pages, dining, spa, experiences, offers and banners.',
+    description: 'Manage hotel pages, dining, offers and banners.',
   },
 ];
 

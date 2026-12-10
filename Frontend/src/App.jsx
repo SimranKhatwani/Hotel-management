@@ -26,7 +26,6 @@ import {
   ContactPage,
   DestinationsPage,
   OffersPage,
-  ExperiencesPage,
   DiningPage,
   GalleryPage,
   FaqPage,
@@ -123,8 +122,6 @@ export default function App() {
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/destinations" element={<DestinationsPage />} />
             <Route path="/offers" element={<OffersPage />} />
-            <Route path="/experiences" element={<ExperiencesPage />} />
-            <Route path="/spa" element={<ExperiencesPage spaOnly />} />
             <Route path="/dining" element={<DiningPage />} />
             <Route path="/gallery" element={<GalleryPage />} />
             <Route path="/faq" element={<FaqPage />} />

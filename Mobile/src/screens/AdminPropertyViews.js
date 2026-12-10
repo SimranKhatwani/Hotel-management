@@ -969,7 +969,7 @@ export function AdminPropertyView({
               <View style={adminStyles.headerActions}>
                 <Text style={adminStyles.cardSub}>{services.length} hotel service(s)</Text>
                 <Pressable
-                  onPress={() => openForm('service', { id: null, name: '', chargeType: 'SPA', price: '1500', description: '' })}
+                  onPress={() => openForm('service', { id: null, name: '', chargeType: 'SERVICE', price: '1500', description: '' })}
                   style={adminStyles.actionBtn}
                 >
                   <Text style={adminStyles.actionBtnText}>+ Add Service</Text>
@@ -1016,7 +1016,7 @@ export function AdminPropertyView({
           }}
         >
           <Field label="Service Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} />
-          <SelectChips label="Type" options={['SPA', 'SERVICE', 'LAUNDRY', 'DINING']} value={form.chargeType} onChange={(v) => setForm({ ...form, chargeType: v })} />
+          <SelectChips label="Type" options={['SERVICE', 'LAUNDRY', 'DINING']} value={form.chargeType} onChange={(v) => setForm({ ...form, chargeType: v })} />
           <Field label="Price (₹)" value={form.price} onChangeText={(v) => setForm({ ...form, price: v })} keyboardType="number-pad" />
           <Field label="Description" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} multiline />
         </FormModal>

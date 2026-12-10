@@ -71,8 +71,7 @@ export function CustomerHomeScreen({ navigation }) {
   useEffect(() => { load(); }, []);
 
   const heroBanner = cmsItems.find((item) => item.type === 'BANNER');
-  const diningHighlight = cmsItems.find((item) => item.type === 'DINING');
-  const wellnessHighlight = cmsItems.find((item) => item.type === 'SPA' || item.type === 'EXPERIENCE');
+  const diningHighlights = cmsItems.filter((item) => item.type === 'DINING').slice(0, 2);
   const offers = cmsItems.filter((item) => item.type === 'OFFER');
   const patronNotes = cmsItems.filter((item) => item.type === 'PATRON_NOTE');
 
@@ -116,30 +115,22 @@ export function CustomerHomeScreen({ navigation }) {
       ))}
     </>}
 
-    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>The art of staying</Text><Text style={styles.muted}>Dining, wellness and quiet moments.</Text></View>
+    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Dining &amp; Culinary</Text><Text style={styles.muted}>Signature restaurants, high teas and poolside dining.</Text></View>
     <View style={styles.experienceRow}>
-      <View style={styles.experienceCard}>
-        <HotelImage uri={cmsImage(diningHighlight, hotelImages.dining)} style={styles.experienceImage} fallback="FINE DINING" />
-        <View style={{ padding: 10 }}>
-          {!!diningHighlight?.category && <Text style={styles.eyebrow}>{diningHighlight.category.toUpperCase()}</Text>}
-          <Text style={[styles.experienceLabel, { padding: 0, marginTop: 2 }]}>{diningHighlight?.title || 'Fine dining'}</Text>
-          {!!(diningHighlight?.cuisineType || diningHighlight?.openingHours) && (
-            <Text style={styles.muted} numberOfLines={2}>
-              {[diningHighlight.cuisineType, diningHighlight.openingHours].filter(Boolean).join(' · ')}
-            </Text>
-          )}
+      {(diningHighlights.length ? diningHighlights : [{ _id: 'default-dining', title: 'Darbar Courtyard Dining', category: 'Fine Dining' }]).map((diningItem) => (
+        <View key={diningItem._id} style={styles.experienceCard}>
+          <HotelImage uri={cmsImage(diningItem, hotelImages.dining)} style={styles.experienceImage} fallback="FINE DINING" />
+          <View style={{ padding: 10 }}>
+            {!!diningItem?.category && <Text style={styles.eyebrow}>{diningItem.category.toUpperCase()}</Text>}
+            <Text style={[styles.experienceLabel, { padding: 0, marginTop: 2 }]}>{diningItem?.title || 'Fine dining'}</Text>
+            {!!(diningItem?.cuisineType || diningItem?.openingHours) && (
+              <Text style={styles.muted} numberOfLines={2}>
+                {[diningItem.cuisineType, diningItem.openingHours].filter(Boolean).join(' · ')}
+              </Text>
+            )}
+          </View>
         </View>
-      </View>
-      <View style={styles.experienceCard}>
-        <HotelImage uri={cmsImage(wellnessHighlight, hotelImages.spa)} style={styles.experienceImage} fallback="WELLNESS" />
-        <View style={{ padding: 10 }}>
-          {!!wellnessHighlight?.category && <Text style={styles.eyebrow}>{wellnessHighlight.category.toUpperCase()}</Text>}
-          <Text style={[styles.experienceLabel, { padding: 0, marginTop: 2 }]}>{wellnessHighlight?.title || 'Restorative wellness'}</Text>
-          {!!wellnessHighlight?.openingHours && (
-            <Text style={styles.muted} numberOfLines={2}>{wellnessHighlight.openingHours}</Text>
-          )}
-        </View>
-      </View>
+      ))}
     </View>
 
     {!!patronNotes.length && <>
@@ -336,8 +327,8 @@ export function HotelDetailScreen({ route }) {
   const selectableCategories = availability?.categories || categories;
   const stayDates = `${dates.checkIn}  →  ${dates.checkOut}`;
   const cmsGallery = cmsItems.filter((item) => item.type === 'GALLERY').map((item) => cmsImage(item, null)).filter(Boolean);
-  const galleryImages = cmsGallery.length ? [firstImage(hotel), ...cmsGallery] : [firstImage(hotel), hotelImages.suite, hotelImages.dining, hotelImages.spa];
-  const cmsExperiences = cmsItems.filter((item) => ['DINING', 'SPA', 'EXPERIENCE'].includes(item.type));
+  const galleryImages = cmsGallery.length ? [firstImage(hotel), ...cmsGallery] : [firstImage(hotel), hotelImages.suite, hotelImages.dining];
+  const cmsDining = cmsItems.filter((item) => item.type === 'DINING');
 
   return <Page>
     <View style={styles.galleryWrap}>
@@ -352,14 +343,14 @@ export function HotelDetailScreen({ route }) {
     {!!hotel?.phone && <Text style={styles.muted}>Contact {hotel.phone}</Text>}
     {!!hotel?.amenities?.length && <Card><Text style={styles.sectionLabel}>THE EXPERIENCE</Text><View style={styles.amenityRow}>{hotel.amenities.map((amenity, index) => <Text style={styles.amenity} key={`${amenity}-${index}`}>{typeof amenity === 'string' ? amenity : amenity.name}</Text>)}</View></Card>}
     {!!hotel?.policies?.length && <Card><Text style={styles.sectionLabel}>PROPERTY POLICIES</Text>{hotel.policies.map((policy, index) => <Text style={styles.bodyText} key={index}>{typeof policy === 'string' ? policy : policy.name || policy.description}</Text>)}</Card>}
-    {(cmsExperiences.length > 0 || services.length > 0) && <>
-      <Title eyebrow="At the palace">Dining &amp; experiences</Title>
+    {(cmsDining.length > 0 || services.length > 0) && <>
+      <Title eyebrow="Culinary Collection">Dining &amp; Restaurants</Title>
       <View style={styles.serviceList}>
-        {cmsExperiences.map((item) => (
+        {cmsDining.map((item) => (
           <Card key={item._id} style={styles.serviceCard}>
-            <HotelImage uri={cmsImage(item, item.type === 'SPA' ? hotelImages.spa : hotelImages.dining)} style={styles.serviceImage} fallback={item.title} />
+            <HotelImage uri={cmsImage(item, hotelImages.dining)} style={styles.serviceImage} fallback={item.title} />
             <View style={{ padding: 14 }}>
-              <Text style={styles.eyebrow}>{item.category ? item.category.toUpperCase() : item.type === 'SPA' ? 'WELLNESS' : item.type}</Text>
+              <Text style={styles.eyebrow}>{item.category ? item.category.toUpperCase() : 'DINING'}</Text>
               <Text style={styles.hotelName}>{item.title}</Text>
               {!!(item.description || item.shortDescription || item.subtitle) && (
                 <Text style={styles.muted}>{item.description || item.shortDescription || item.subtitle}</Text>
@@ -379,25 +370,22 @@ export function HotelDetailScreen({ route }) {
                   ))}
                 </View>
               )}
-              {item.type === 'DINING' && (
-                <View style={{ marginTop: 10 }}>
-                  <Button title="Reserve a Table" compact onPress={() => openTableModal(item)} />
-                </View>
-              )}
+              <View style={{ marginTop: 10 }}>
+                <Button title="Reserve a Table" compact onPress={() => openTableModal(item)} />
+              </View>
             </View>
           </Card>
         ))}
-        {services.map((service, index) => {
-          const visual = `${service.name || ''} ${service.description || ''}`.toLowerCase().includes('spa') ? hotelImages.spa : hotelImages.dining;
-          return <Card key={service._id || index} style={styles.serviceCard}>
-            <HotelImage uri={visual} style={styles.serviceImage} fallback="AURELIA EXPERIENCE" />
+        {services.map((service, index) => (
+          <Card key={service._id || index} style={styles.serviceCard}>
+            <HotelImage uri={hotelImages.dining} style={styles.serviceImage} fallback="HOTEL SERVICE" />
             <View style={{ padding: 12 }}>
               <Text style={styles.hotelName}>{service.name}</Text>
               {!!service.description && <Text style={styles.muted}>{service.description}</Text>}
               <Text style={styles.price}>{money(service.price)}{service.chargeType ? ` · ${String(service.chargeType).toLowerCase()}` : ''}</Text>
             </View>
-          </Card>;
-        })}
+          </Card>
+        ))}
       </View>
     </>}
     <Title eyebrow="Your stay">Check dates and availability</Title>
