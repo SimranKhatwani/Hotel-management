@@ -15,8 +15,13 @@ export function CustomerLoginPage() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [autofillUnlocked, setAutofillUnlocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const unlockAutofill = () => {
+    if (!autofillUnlocked) setAutofillUnlocked(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -48,11 +53,16 @@ export function CustomerLoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Email Address</label>
             <input
               type="email"
+              name="guest-login-email"
+              autoComplete="off"
+              readOnly={!autofillUnlocked}
+              onFocus={unlockAutofill}
+              onPointerDown={unlockAutofill}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -69,6 +79,11 @@ export function CustomerLoginPage() {
             </div>
             <div className="relative">
               <PasswordInput
+                name="guest-login-password"
+                autoComplete="new-password"
+                readOnly={!autofillUnlocked}
+                onFocus={unlockAutofill}
+                onPointerDown={unlockAutofill}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

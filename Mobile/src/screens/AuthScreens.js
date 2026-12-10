@@ -45,8 +45,26 @@ export function SignInScreen({ route, navigation }) {
       {userType === 'customer' ? 'Welcome back' : 'Hotel team sign in'}
     </Title>
     {error ? <Notice tone="error">{error}</Notice> : null}
-    <Field label="Email" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry autoCapitalize="none" />
+    <Field
+      label="Email"
+      name={userType === 'customer' ? 'mobile-customer-login-email' : 'mobile-staff-login-email'}
+      preventAutofill={userType === 'customer'}
+      value={email}
+      onChangeText={setEmail}
+      placeholder="name@example.com"
+      keyboardType="email-address"
+      autoCapitalize="none"
+    />
+    <Field
+      label="Password"
+      name={userType === 'customer' ? 'mobile-customer-login-password' : 'mobile-staff-login-password'}
+      preventAutofill={userType === 'customer'}
+      value={password}
+      onChangeText={setPassword}
+      placeholder="Enter your password"
+      secureTextEntry
+      autoCapitalize="none"
+    />
     <Button title="Sign in" onPress={submit} busy={busy} disabled={!email || !password} />
     <LinkButton title="Forgot password?" onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })} />
     {userType === 'customer' && <View style={styles.inlineLink}><Text style={styles.bodyText}>New to Aurelia? </Text><LinkButton title="Create an account" onPress={() => navigation.navigate('Register')} /></View>}
@@ -78,10 +96,10 @@ export function RegisterScreen({ navigation }) {
     <Title eyebrow="Customer account">Create your account</Title>
     {message ? <Notice>{message}</Notice> : null}
     {error ? <Notice tone="error">{error}</Notice> : null}
-    <Field label="Full name" value={form.name} onChangeText={update('name')} placeholder="Your name" />
-    <Field label="Email" value={form.email} onChangeText={update('email')} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" />
-    <Field label="Mobile" value={form.phone} onChangeText={update('phone')} placeholder="Optional, exactly 10 digits" keyboardType="phone-pad" />
-    <Field label="Password" value={form.password} onChangeText={update('password')} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" />
+    <Field label="Full name" name="mobile-customer-reg-name" preventAutofill value={form.name} onChangeText={update('name')} placeholder="Your name" />
+    <Field label="Email" name="mobile-customer-reg-email" preventAutofill value={form.email} onChangeText={update('email')} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" />
+    <Field label="Mobile" name="mobile-customer-reg-phone" preventAutofill value={form.phone} onChangeText={update('phone')} placeholder="Optional, exactly 10 digits" keyboardType="phone-pad" />
+    <Field label="Password" name="mobile-customer-reg-password" preventAutofill value={form.password} onChangeText={update('password')} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" />
     <Button title="Create account" onPress={submit} busy={busy} disabled={!form.name || !form.email || form.password.length < 8} />
     <LinkButton title="Already registered? Sign in" onPress={() => navigation.navigate('SignIn', { userType: 'customer' })} />
   </Page>;

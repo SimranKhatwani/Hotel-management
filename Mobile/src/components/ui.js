@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, space, typography } from '../theme';
 import { getPropertyImage, hotelImages, normalizeHotelImage } from '../assets/hotelImages';
@@ -27,14 +27,36 @@ export function Button({ title, onPress, secondary = false, disabled = false, bu
   </Pressable>;
 }
 
-export function Field({ label, value, onChangeText, placeholder, secureTextEntry, keyboardType, multiline, autoCapitalize = 'sentences' }) {
+export function Field({ label, value, onChangeText, placeholder, secureTextEntry, keyboardType, multiline, autoCapitalize = 'sentences', autoComplete, textContentType, name, preventAutofill = false }) {
   const [passwordVisible, setPasswordVisible] = React.useState(false);
+  const [autofillUnlocked, setAutofillUnlocked] = React.useState(!preventAutofill);
   const isMobile = keyboardType === 'phone-pad';
   const displayedValue = isMobile ? String(value || '').replace(/\D/g, '').slice(-10) : value;
+  const unlock = () => {
+    if (!autofillUnlocked) setAutofillUnlocked(true);
+  };
+  const webPreventProps = Platform.OS === 'web' && preventAutofill
+    ? { readOnly: !autofillUnlocked, onFocus: unlock, onPointerDown: unlock }
+    : {};
   return <View style={styles.fieldWrap}>
     {!!label && <Text style={styles.label}>{label}</Text>}
     <View style={styles.inputRow}>
-      <TextInput value={displayedValue} onChangeText={(text) => onChangeText?.(isMobile ? text.replace(/\D/g, '').slice(-10) : text)} placeholder={placeholder} placeholderTextColor="#9C958B" secureTextEntry={secureTextEntry && !passwordVisible} keyboardType={keyboardType} maxLength={isMobile ? 10 : undefined} multiline={multiline} autoCapitalize={autoCapitalize} style={[styles.input, secureTextEntry && styles.passwordInput, multiline && styles.multiline]} />
+      <TextInput
+        value={displayedValue}
+        onChangeText={(text) => onChangeText?.(isMobile ? text.replace(/\D/g, '').slice(-10) : text)}
+        placeholder={placeholder}
+        placeholderTextColor="#9C958B"
+        secureTextEntry={secureTextEntry && !passwordVisible}
+        keyboardType={keyboardType}
+        maxLength={isMobile ? 10 : undefined}
+        multiline={multiline}
+        autoCapitalize={autoCapitalize}
+        autoComplete={preventAutofill ? (secureTextEntry ? 'new-password' : 'off') : autoComplete}
+        textContentType={preventAutofill ? 'none' : textContentType}
+        nativeID={name}
+        {...webPreventProps}
+        style={[styles.input, secureTextEntry && styles.passwordInput, multiline && styles.multiline]}
+      />
       {secureTextEntry && <Pressable onPress={() => setPasswordVisible((visible) => !visible)} style={styles.eyeButton} accessibilityRole="button" accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}>
         <View style={styles.eyeIcon}>
           <View style={styles.eyePupil} />
