@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Search, Eye, Pencil, Archive } from 'lucide-react';
+import { Plus, Search, Eye, Pencil, Archive, RefreshCw } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { Modal } from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -9,7 +9,11 @@ import { isValidMobileNumber, sanitizeMobileNumber } from '../../utils/mobileNum
 
 export default function GuestsPage() {
   const { tenant } = useOutletContext();
-  const { state, saveGuest, archiveGuest } = useHotelSaaS();
+  const { state, saveGuest, archiveGuest, reloadAdminWorkspace } = useHotelSaaS();
+
+  useEffect(() => {
+    reloadAdminWorkspace();
+  }, [reloadAdminWorkspace]);
 
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
@@ -36,9 +40,9 @@ export default function GuestsPage() {
       if (search) {
         const q = search.toLowerCase();
         if (
-          !g.name.toLowerCase().includes(q) &&
-          !g.email.toLowerCase().includes(q) &&
-          !g.phone.includes(q)
+          !(g.name || '').toLowerCase().includes(q) &&
+          !(g.email || '').toLowerCase().includes(q) &&
+          !(g.phone || '').includes(q)
         ) {
           return false;
         }
@@ -97,13 +101,22 @@ export default function GuestsPage() {
             Track guest profiles, VIP preferences, identity records, and lifetime spending.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openAdd}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-sm font-semibold rounded-lg cursor-pointer shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> Add Guest
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => reloadAdminWorkspace()}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 bg-white border border-[#E6E0D4] text-[#44403C] hover:bg-[#FAF8F4] text-xs font-semibold rounded-lg cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          </button>
+          <button
+            type="button"
+            onClick={openAdd}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-sm font-semibold rounded-lg cursor-pointer shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Add Guest
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border border-[#E6E0D4] rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">

@@ -36,7 +36,7 @@ const guestSchema = new mongoose.Schema(
     phone: {
       type: String,
       trim: true,
-      required: [true, 'Guest phone is required'],
+      default: null,
     },
     idType: {
       type: String,

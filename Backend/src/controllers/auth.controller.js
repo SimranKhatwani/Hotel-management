@@ -20,12 +20,13 @@ function getRefreshCookieOptions(expiresAt) {
 }
 
 export const register = asyncHandler(async (req, res) => {
-  const { name, email, password, phone, accountType } = req.body;
+  const { name, email, password, phone, propertyId, accountType } = req.body;
   const result = await authService.registerCustomer({
     name,
     email,
     password,
     phone,
+    propertyId,
     requestedAccountType: accountType,
   });
 

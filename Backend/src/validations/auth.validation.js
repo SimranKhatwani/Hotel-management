@@ -24,6 +24,10 @@ export const registerValidation = [
     .trim()
     .matches(/^\d{10}$/)
     .withMessage('Phone number must contain exactly 10 digits'),
+  body('propertyId')
+    .optional({ nullable: true, checkFalsy: true })
+    .isMongoId()
+    .withMessage('Invalid propertyId format'),
 ];
 
 export const loginValidation = [

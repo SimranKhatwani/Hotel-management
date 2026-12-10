@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { authApi } from '../services/hotelApi';
+import { authApi, hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { useAuth } from '../context/AuthContext';
@@ -85,7 +85,18 @@ export function RegisterScreen({ navigation }) {
     }
     setBusy(true); setMessage(''); setError('');
     try {
-      await authApi.register({ ...form, phone: sanitizeMobileNumber(form.phone) || undefined });
+      let propertyId;
+      try {
+        const res = await hotelApi.hotels({ limit: 2 });
+        if ((res?.hotels || []).length === 1) propertyId = res.hotels[0]._id;
+      } catch {
+        // Property linking on registration is optional when catalog lookup is unavailable.
+      }
+      await authApi.register({
+        ...form,
+        phone: sanitizeMobileNumber(form.phone) || undefined,
+        ...(propertyId ? { propertyId } : {}),
+      });
       setMessage('Your customer account has been created. Check your email for any verification message, then sign in.');
     } catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }

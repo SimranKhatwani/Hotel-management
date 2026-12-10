@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { authApi } from '../../services/hotelBackendApi';
@@ -115,6 +115,7 @@ export function CustomerLoginPage() {
 
 export function CustomerSignupPage() {
   const { signupCustomer } = useHotelSaaS();
+  const { hotel } = useOutletContext() || {};
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -132,7 +133,13 @@ export function CustomerSignupPage() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    const res = await signupCustomer({ name: name.trim(), email: email.trim(), password, phone: phone.trim() });
+    const res = await signupCustomer({
+      name: name.trim(),
+      email: email.trim(),
+      password,
+      phone: phone.trim(),
+      propertyId: hotel?.id,
+    });
     setLoading(false);
     if (!res.ok) {
       setError(res.error || 'Registration failed.');

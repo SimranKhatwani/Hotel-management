@@ -600,11 +600,20 @@ export function HotelSaaSProvider({ children }) {
     }
   };
 
-  const signupCustomer = async ({ name, email, password, phone }) => {
+  const signupCustomer = async ({ name, email, password, phone, propertyId }) => {
     try {
-      await authApi.registerCustomer({ name, email, password, phone });
+      await authApi.registerCustomer({
+        name,
+        email,
+        password,
+        phone,
+        ...(propertyId ? { propertyId } : {}),
+      });
       const loginRes = await loginCustomer(email, password);
       if (loginRes.ok) {
+        if (getStorageItem(ADMIN_TOKEN_KEY)) {
+          loadAdminWorkspace();
+        }
         showToast('Account created and signed in.');
       }
       return loginRes;

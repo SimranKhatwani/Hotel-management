@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 import {
   BranchAssignment,
+  Property,
   RefreshToken,
   TenantMembership,
   User,
@@ -20,8 +21,9 @@ import {
   hashToken,
   verifyRefreshToken,
 } from '../utils/generateTokens.js';
-import { getPermissionCodesForRole, getSystemRoleByCode } from '../utils/rbacHelpers.js';
+import { getPermissionCodesForRole, getSystemRoleByCode, isValidObjectId } from '../utils/rbacHelpers.js';
 import { emailAdapter } from './adapters/email.adapter.js';
+import { findOrCreateGuest } from './guest.service.js';
 
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -103,7 +105,7 @@ async function getTenantMembershipsSummary(userId) {
   return enriched;
 }
 
-export async function registerCustomer({ name, email, password, phone, requestedAccountType }) {
+export async function registerCustomer({ name, email, password, phone, propertyId, requestedAccountType }) {
   if (requestedAccountType && requestedAccountType !== ACCOUNT_TYPES.CUSTOMER) {
     throw new ApiError(403, 'Public registration is restricted to CUSTOMER accounts only.');
   }
@@ -121,6 +123,28 @@ export async function registerCustomer({ name, email, password, phone, requested
     accountType: ACCOUNT_TYPES.CUSTOMER,
     status: USER_STATUS.ACTIVE,
   });
+
+  if (propertyId && isValidObjectId(propertyId)) {
+    const property = await Property.findOne({
+      _id: propertyId,
+      status: ENTITY_STATUS.ACTIVE,
+      isPublished: true,
+    })
+      .select('_id tenantId')
+      .lean();
+    if (property) {
+      await findOrCreateGuest({
+        tenantId: property.tenantId,
+        propertyId: property._id,
+        userId: user._id,
+        payload: {
+          name: user.name,
+          email: user.email,
+          phone: user.phone || null,
+        },
+      }).catch(() => {});
+    }
+  }
 
   await issueAndSendEmailVerification(user);
 

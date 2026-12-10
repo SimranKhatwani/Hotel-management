@@ -67,7 +67,7 @@ async function assertGuestBranchAccess({
  * unrelated walk-in profiles or exposing another customer's personal information.
  */
 export async function findOrCreateGuest({ tenantId, propertyId = null, userId = null, payload }, session = null) {
-  const normalizedPhone = payload.phone?.trim();
+  const normalizedPhone = payload.phone?.trim() || null;
   const normalizedEmail = payload.email?.trim().toLowerCase() || null;
 
   let existing = null;
@@ -130,6 +130,10 @@ export async function findOrCreateGuest({ tenantId, propertyId = null, userId = 
     }
     if (normalizedEmail && !existing.email) {
       existing.email = normalizedEmail;
+      changed = true;
+    }
+    if (normalizedPhone && !existing.phone) {
+      existing.phone = normalizedPhone;
       changed = true;
     }
     if (payload.idType && payload.idType !== existing.idType) {
