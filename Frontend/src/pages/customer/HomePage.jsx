@@ -375,9 +375,12 @@ export default function HomePage() {
                       <h3 className="font-serif text-2xl">{item.title}</h3>
                       <p className="text-sm text-white/80 leading-relaxed">{item.shortDescription || item.description}</p>
                     </div>
-                    <WebsiteContentLink content={{ ...item, ctaDestination: '/dining' }} defaultTo="/dining" className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block">
+                    <Link
+                      to={`/dining?venue=${item._id}`}
+                      className="text-xs font-semibold text-[#E7CFA0] hover:underline pt-2 inline-block"
+                    >
                       Explore Dining →
-                    </WebsiteContentLink>
+                    </Link>
                   </div>
                 </article>
               ))}

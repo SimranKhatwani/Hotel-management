@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, ChevronDown, Utensils, Sparkles, Tag, Compass, Clock } from 'lucide-react';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import { MapPin, Phone, Mail, ChevronDown, Utensils, Sparkles, Tag, Compass, Clock, ArrowLeft } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
 import { Modal } from '../../components/common/Modal';
@@ -293,9 +292,15 @@ export function OffersPage() {
 
 export function DiningPage() {
   const { hotel, items, loading, error } = useCurrentHotelContent();
+  const [searchParams] = useSearchParams();
   const [reserveVenue, setReserveVenue] = useState(null);
+  const selectedVenueId = searchParams.get('venue');
   const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'dining');
-  const restaurants = items.filter((item) => item.type === 'DINING');
+  const allRestaurants = items.filter((item) => item.type === 'DINING');
+  const matchedVenue = selectedVenueId
+    ? allRestaurants.find((item) => item._id === selectedVenueId)
+    : null;
+  const restaurants = matchedVenue ? [matchedVenue] : allRestaurants;
   const isSingleVenue = restaurants.length === 1;
   const gridClass =
     restaurants.length === 1
@@ -308,16 +313,30 @@ export function DiningPage() {
     <div className="bg-[#FBF9F5] py-14 sm:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
         <div className="text-center max-w-2xl mx-auto space-y-3">
+          {matchedVenue && allRestaurants.length > 1 && (
+            <div className="pb-1">
+              <Link
+                to="/dining"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#542B32] hover:underline"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" /> View All Dining Venues
+              </Link>
+            </div>
+          )}
           <div className="text-[11px] uppercase tracking-[0.22em] text-[#8A6A33] font-semibold">
-            {page?.category || `${hotel?.name || 'Royal Heritage'} · Culinary`}
+            {matchedVenue
+              ? matchedVenue.category || `${hotel?.name || 'Royal Heritage'} · Culinary`
+              : page?.category || `${hotel?.name || 'Royal Heritage'} · Culinary`}
           </div>
           <h1 className="font-serif text-4xl sm:text-5xl text-[#1C1917] leading-tight">
-            {page?.heading || page?.title || 'Dining & Restaurants'}
+            {matchedVenue ? matchedVenue.title : page?.heading || page?.title || 'Dining & Restaurants'}
           </h1>
           <p className="text-sm text-[#57534E] leading-relaxed">
-            {page?.description ||
-              page?.shortDescription ||
-              'Heirloom palace recipes, artisan courtyard breakfasts, sunlit afternoon high teas, and open-air evening grills crafted from regional ingredients.'}
+            {matchedVenue
+              ? matchedVenue.shortDescription || matchedVenue.description
+              : page?.description ||
+                page?.shortDescription ||
+                'Heirloom palace recipes, artisan courtyard breakfasts, sunlit afternoon high teas, and open-air evening grills crafted from regional ingredients.'}
           </p>
         </div>
 

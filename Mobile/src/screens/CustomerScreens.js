@@ -118,7 +118,12 @@ export function CustomerHomeScreen({ navigation }) {
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Dining &amp; Culinary</Text><Text style={styles.muted}>Signature restaurants, high teas and poolside dining.</Text></View>
     <View style={styles.experienceRow}>
       {(diningHighlights.length ? diningHighlights : [{ _id: 'default-dining', title: 'Darbar Courtyard Dining', category: 'Fine Dining' }]).map((diningItem) => (
-        <View key={diningItem._id} style={styles.experienceCard}>
+        <Pressable
+          key={diningItem._id}
+          style={styles.experienceCard}
+          disabled={!hotels[0]}
+          onPress={() => hotels[0] && navigation.navigate('HotelDetail', { hotel: hotels[0], bookingSearch: dates, diningId: diningItem._id })}
+        >
           <HotelImage uri={cmsImage(diningItem, hotelImages.dining)} style={styles.experienceImage} fallback="FINE DINING" />
           <View style={{ padding: 10 }}>
             {!!diningItem?.category && <Text style={styles.eyebrow}>{diningItem.category.toUpperCase()}</Text>}
@@ -129,7 +134,7 @@ export function CustomerHomeScreen({ navigation }) {
               </Text>
             )}
           </View>
-        </View>
+        </Pressable>
       ))}
     </View>
 
@@ -326,9 +331,12 @@ export function HotelDetailScreen({ route }) {
 
   const selectableCategories = availability?.categories || categories;
   const stayDates = `${dates.checkIn}  →  ${dates.checkOut}`;
+  const [selectedDiningId, setSelectedDiningId] = useState(route.params?.diningId || null);
   const cmsGallery = cmsItems.filter((item) => item.type === 'GALLERY').map((item) => cmsImage(item, null)).filter(Boolean);
   const galleryImages = cmsGallery.length ? [firstImage(hotel), ...cmsGallery] : [firstImage(hotel), hotelImages.suite, hotelImages.dining];
-  const cmsDining = cmsItems.filter((item) => item.type === 'DINING');
+  const allCmsDining = cmsItems.filter((item) => item.type === 'DINING');
+  const matchedDining = selectedDiningId ? allCmsDining.find((item) => item._id === selectedDiningId) : null;
+  const cmsDining = matchedDining ? [matchedDining] : allCmsDining;
 
   return <Page>
     <View style={styles.galleryWrap}>
@@ -344,7 +352,12 @@ export function HotelDetailScreen({ route }) {
     {!!hotel?.amenities?.length && <Card><Text style={styles.sectionLabel}>THE EXPERIENCE</Text><View style={styles.amenityRow}>{hotel.amenities.map((amenity, index) => <Text style={styles.amenity} key={`${amenity}-${index}`}>{typeof amenity === 'string' ? amenity : amenity.name}</Text>)}</View></Card>}
     {!!hotel?.policies?.length && <Card><Text style={styles.sectionLabel}>PROPERTY POLICIES</Text>{hotel.policies.map((policy, index) => <Text style={styles.bodyText} key={index}>{typeof policy === 'string' ? policy : policy.name || policy.description}</Text>)}</Card>}
     {(cmsDining.length > 0 || services.length > 0) && <>
-      <Title eyebrow="Culinary Collection">Dining &amp; Restaurants</Title>
+      <View style={styles.rowBetween}>
+        <Title eyebrow="Culinary Collection">{matchedDining ? matchedDining.title : 'Dining & Restaurants'}</Title>
+        {matchedDining && allCmsDining.length > 1 && (
+          <Button title="Show all dining" compact secondary onPress={() => setSelectedDiningId(null)} />
+        )}
+      </View>
       <View style={styles.serviceList}>
         {cmsDining.map((item) => (
           <Card key={item._id} style={styles.serviceCard}>
