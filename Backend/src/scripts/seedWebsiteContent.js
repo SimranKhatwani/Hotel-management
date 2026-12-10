@@ -120,25 +120,67 @@ export async function seedWebsiteContent() {
 
       if (!existingTypes.has('DINING')) {
         const diningUrl = await getImage('dining_fine_restaurant_1796214925937.jpg');
-        entriesToCreate.push({
-          type: 'DINING',
-          title: 'Darbar Courtyard Dining',
-          subtitle: 'Signature Restaurant',
-          category: 'Fine Dining',
-          shortDescription: 'Royal regional tasting menus and candlelit courtyard dinners under the stars.',
-          description: 'Our flagship dining room celebrates slow-cooked heritage recipes, artisan breads, and curated cellar pairings.',
-          cuisineType: 'Royal Indian & Contemporary Continental',
-          openingHours: '07:00 AM – 11:00 PM',
-          location: 'Main Courtyard Pavilion',
-          contact: property.phone || '+91 141 220 4400',
-          facilities: ['Courtyard Seating', 'Private Dining Salon', 'Vegetarian & Jain Menus'],
-          menuInformation: 'Breakfast buffet, afternoon high tea, and 7-course tasting dinner.',
-          coverImage: diningUrl,
-          ctaLabel: 'Explore Dining →',
-          ctaDestination: '/dining',
-          displayOrder: 1,
-          isPublished: true,
-        });
+        const loungeUrl = await getImage('hero_grand_heritage_mumbai_1796214924811.jpg');
+        const grillUrl = await getImage('hero_lakeview_udaipur_1796214923919.jpg');
+        entriesToCreate.push(
+          {
+            type: 'DINING',
+            title: 'Darbar Courtyard Dining',
+            subtitle: 'Signature Royal Restaurant',
+            category: 'Fine Dining',
+            shortDescription: 'Candlelit courtyard thalis, heirloom palace recipes, and sommelier-paired dining under sandstone arches.',
+            description: 'Our flagship dining room celebrates centuries-old royal kitchen traditions using hand-ground spices, clay-oven artisan breads, and seasonal farm-to-table produce accompanied by live classical music.',
+            cuisineType: 'Royal Rajasthani & Contemporary Indian',
+            openingHours: '07:00 AM – 11:00 PM',
+            location: 'Main Courtyard Pavilion',
+            contact: property.phone || '+91 141 220 4400',
+            facilities: ['Candlelit Courtyard', 'Private Dining Salon', 'Vegetarian & Jain Menus', 'Sommelier Wine Cellar'],
+            menuInformation: '7-Course Royal Heritage Thali, Dal Baati Churma Platter, Artisan Breakfast Buffet & Curated Wine Pairings.',
+            coverImage: diningUrl,
+            ctaLabel: 'Reserve a Table',
+            ctaDestination: '/contact',
+            displayOrder: 1,
+            isPublished: true,
+          },
+          {
+            type: 'DINING',
+            title: 'Sheesh Mahal Royal Tea Salon',
+            subtitle: 'Afternoon High Tea & Patisserie',
+            category: 'Tea Lounge & Bar',
+            shortDescription: 'Sunlit conservatory serving first-flush Darjeeling teas, saffron pastries, and single-estate espressos.',
+            description: 'Overlooking our manicured rose and mogra gardens, Sheesh Mahal offers an intimate afternoon retreat with tiered palace high tea, spiced masala chai service, and handcrafted regional sweets.',
+            cuisineType: 'Artisanal Teas, Single-Estate Coffee & Patisserie',
+            openingHours: '10:30 AM – 08:30 PM',
+            location: 'East Colonnade Conservatory',
+            contact: property.phone || '+91 141 220 4400',
+            facilities: ['Garden Verandah', 'Three-Tier High Tea', 'Artisan Bakery', 'Private Lounge'],
+            menuInformation: 'Royal Rajputana High Tea, Saffron Pistachio Mille-Feuille, Warm Cardamom Scones & Single-Estate Estate Teas.',
+            coverImage: loungeUrl,
+            ctaLabel: 'Reserve High Tea',
+            ctaDestination: '/contact',
+            displayOrder: 2,
+            isPublished: true,
+          },
+          {
+            type: 'DINING',
+            title: 'Saffron Terrace Poolside Grill',
+            subtitle: 'Al Fresco Sundowner Kitchen',
+            category: 'Poolside & Grill',
+            shortDescription: 'Relaxed poolside cabanas featuring charcoal-grilled kebabs, wood-fired flatbreads, and craft botanicals.',
+            description: 'Set beside our sandstone reflection pool, Saffron Terrace blends live charcoal tandoor grilling with refreshing botanical elixirs—ideal for unhurried afternoons and starlit evening gatherings.',
+            cuisineType: 'Wood-Fired Grill, Tandoor & Botanical Elixirs',
+            openingHours: '12:00 PM – 11:30 PM',
+            location: 'Poolside Sunset Deck',
+            contact: property.phone || '+91 141 220 4400',
+            facilities: ['Poolside Cabanas', 'Live Charcoal Grill', 'Zero-Proof Elixirs', 'Acoustic Evenings'],
+            menuInformation: 'Tandoor-Charred Herb Skewers, Truffle Mushroom Flatbread, Cold-Pressed Citrus Elixirs & Saffron Sorbet Trio.',
+            coverImage: grillUrl,
+            ctaLabel: 'Book Poolside Table',
+            ctaDestination: '/contact',
+            displayOrder: 3,
+            isPublished: true,
+          }
+        );
       }
 
       if (!existingTypes.has('SPA')) {

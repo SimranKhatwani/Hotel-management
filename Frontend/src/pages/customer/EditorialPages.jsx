@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Phone, Mail, ChevronDown, Utensils, Sparkles, Tag, Compass } from 'lucide-react';
+import { MapPin, Phone, Mail, ChevronDown, Utensils, Sparkles, Tag, Compass, Clock } from 'lucide-react';
 import { useOutletContext } from 'react-router-dom';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
@@ -383,48 +383,166 @@ export function DiningPage() {
   const { hotel, items, loading, error } = useCurrentHotelContent();
   const page = items.find((item) => item.type === 'PAGE' && item.pageKey === 'dining');
   const restaurants = items.filter((item) => item.type === 'DINING');
-  const hero = restaurants.find((item) => item.coverImage);
+  const isSingleVenue = restaurants.length === 1;
+  const gridClass =
+    restaurants.length === 1
+      ? 'max-w-5xl mx-auto grid grid-cols-1 gap-8'
+      : restaurants.length === 2
+        ? 'max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8'
+        : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7';
 
   return (
-    <div className="bg-[#FBF9F5] py-16">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-          <div className="aspect-[16/10] rounded-xl overflow-hidden border border-[#E6DEC8]">
-            <SafeImage src={websiteImageUrl(page?.coverImage || hero?.coverImage || hotel?.gallery?.[0] || IMAGES.fineDining)} alt={page?.title || hero?.title || hotel?.name || ''} className="w-full h-full object-cover" />
+    <div className="bg-[#FBF9F5] py-14 sm:py-16">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
+        <div className="text-center max-w-2xl mx-auto space-y-3">
+          <div className="text-[11px] uppercase tracking-[0.22em] text-[#8A6A33] font-semibold">
+            {page?.category || `${hotel?.name || 'Royal Heritage'} · Culinary`}
           </div>
-          <div className="space-y-4">
-            <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
-              {page?.category || 'Dining'}
-            </div>
-            <h1 className="font-serif text-4xl text-[#1C1917]">{page?.heading || page?.title || 'Dining & Restaurants'}</h1>
-            <p className="text-sm text-[#57534E] leading-relaxed">
-              {page?.description || page?.shortDescription}
-            </p>
-          </div>
+          <h1 className="font-serif text-4xl sm:text-5xl text-[#1C1917] leading-tight">
+            {page?.heading || page?.title || 'Dining & Restaurants'}
+          </h1>
+          <p className="text-sm text-[#57534E] leading-relaxed">
+            {page?.description ||
+              page?.shortDescription ||
+              'Heirloom palace recipes, artisan courtyard breakfasts, sunlit afternoon high teas, and open-air evening grills crafted from regional ingredients.'}
+          </p>
         </div>
 
         <ContentStatus loading={loading} error={error} empty={!restaurants.length}>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className={gridClass}>
             {restaurants.map((restaurant) => (
-              <article key={restaurant._id} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
-                {restaurant.coverImage && <SafeImage src={websiteImageUrl(restaurant.coverImage)} alt={restaurant.title} className="w-full aspect-[16/9] object-cover" />}
-                <div className="p-6 space-y-3">
-                  <div className="text-xs text-[#8A6A33] font-semibold uppercase tracking-wider">{restaurant.category || hotel?.name}</div>
-                  <div className="flex items-center gap-2 font-serif text-2xl text-[#1C1917]">
-                    <Utensils className="w-5 h-5 text-[#C4A46A]" />
-                    <span>{restaurant.title}</span>
+              <article
+                key={restaurant._id}
+                className={`bg-white border border-[#E6DEC8] rounded-2xl overflow-hidden shadow-[0_6px_24px_rgba(24,21,18,0.05)] flex flex-col ${
+                  isSingleVenue ? 'lg:grid lg:grid-cols-12' : ''
+                }`}
+              >
+                {restaurant.coverImage && (
+                  <div
+                    className={`relative overflow-hidden ${
+                      isSingleVenue ? 'lg:col-span-5 aspect-[16/10] lg:aspect-auto lg:h-full' : 'aspect-[16/10]'
+                    }`}
+                  >
+                    <SafeImage
+                      src={websiteImageUrl(restaurant.coverImage)}
+                      alt={restaurant.title}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#16120F]/55 via-transparent to-transparent" />
+                    <div className="absolute top-3.5 left-3.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1C1917]/75 backdrop-blur-sm text-[10px] uppercase tracking-[0.16em] font-semibold text-[#E7CFA0]">
+                      <Utensils className="w-3 h-3" />
+                      <span>{restaurant.category || 'Fine Dining'}</span>
+                    </div>
                   </div>
-                  <p className="text-sm text-[#57534E]">{restaurant.shortDescription || restaurant.description}</p>
-                  {restaurant.cuisineType && <p className="text-sm text-[#57534E]">{restaurant.cuisineType}</p>}
-                  {restaurant.openingHours && <div className="text-xs text-[#78716C] pt-2 border-t border-[#E6DEC8]">Opening Hours: {restaurant.openingHours}</div>}
-                  {restaurant.location && <div className="text-xs text-[#78716C]">{restaurant.location}</div>}
-                  {restaurant.contact && <div className="text-xs text-[#78716C]">{restaurant.contact}</div>}
-                  {restaurant.facilities?.length > 0 && <div className="text-xs text-[#78716C]">{restaurant.facilities.join(' · ')}</div>}
-                  {restaurant.menuInformation && <p className="text-sm text-[#57534E]">{restaurant.menuInformation}</p>}
-                  {restaurant.menuFileUrl && <a className="text-xs font-semibold text-[#173F35] hover:underline" href={restaurant.menuFileUrl.startsWith('/public/') ? websiteImageUrl(restaurant.menuFileUrl) : restaurant.menuFileUrl} target="_blank" rel="noreferrer">View Menu</a>}
-                  <WebsiteContentLink content={restaurant} defaultTo="/contact" className="block text-xs font-semibold text-[#173F35] hover:underline pt-2">
-                    {restaurant.ctaLabel || 'Reserve a Table'}
-                  </WebsiteContentLink>
+                )}
+
+                <div className={`p-6 sm:p-7 flex-1 flex flex-col justify-between gap-5 ${isSingleVenue ? 'lg:col-span-7' : ''}`}>
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      {!restaurant.coverImage && (
+                        <div className="text-[11px] text-[#8A6A33] font-semibold uppercase tracking-[0.18em]">
+                          {restaurant.category || 'Fine Dining'}
+                        </div>
+                      )}
+                      {restaurant.subtitle && (
+                        <div className="text-[11px] uppercase tracking-[0.16em] text-[#8A6A33] font-semibold">
+                          {restaurant.subtitle}
+                        </div>
+                      )}
+                      <h2 className="font-serif text-2xl sm:text-[26px] text-[#1C1917] leading-snug">
+                        {restaurant.title}
+                      </h2>
+                      {restaurant.cuisineType && (
+                        <p className="text-xs font-semibold text-[#542B32] tracking-wide">
+                          {restaurant.cuisineType}
+                        </p>
+                      )}
+                    </div>
+
+                    <p className="text-sm text-[#57534E] leading-relaxed">
+                      {restaurant.description || restaurant.shortDescription}
+                    </p>
+
+                    {(restaurant.openingHours || restaurant.location || restaurant.contact) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-[#FBF9F5] border border-[#E6DEC8]/90 rounded-xl p-3.5 text-xs text-[#57534E]">
+                        {restaurant.openingHours && (
+                          <div className="flex items-start gap-2">
+                            <Clock className="w-3.5 h-3.5 text-[#8A6A33] shrink-0 mt-0.5" />
+                            <div>
+                              <div className="text-[10px] uppercase tracking-wider text-[#78716C] font-semibold">Hours</div>
+                              <div className="text-[#1C1917] font-medium">{restaurant.openingHours}</div>
+                            </div>
+                          </div>
+                        )}
+                        {restaurant.location && (
+                          <div className="flex items-start gap-2">
+                            <MapPin className="w-3.5 h-3.5 text-[#8A6A33] shrink-0 mt-0.5" />
+                            <div>
+                              <div className="text-[10px] uppercase tracking-wider text-[#78716C] font-semibold">Venue</div>
+                              <div className="text-[#1C1917] font-medium">{restaurant.location}</div>
+                            </div>
+                          </div>
+                        )}
+                        {restaurant.contact && (
+                          <div className="flex items-start gap-2 sm:col-span-2">
+                            <Phone className="w-3.5 h-3.5 text-[#8A6A33] shrink-0 mt-0.5" />
+                            <div>
+                              <span className="text-[10px] uppercase tracking-wider text-[#78716C] font-semibold mr-1.5">Table Desk:</span>
+                              <span className="text-[#1C1917] font-medium">{restaurant.contact}</span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {restaurant.facilities?.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {restaurant.facilities.map((facility, idx) => (
+                          <span
+                            key={`${restaurant._id}-fac-${idx}`}
+                            className="px-2.5 py-1 rounded-full bg-[#FBF9F5] border border-[#E6DEC8] text-[11px] font-medium text-[#57534E]"
+                          >
+                            {facility}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {restaurant.menuInformation && (
+                      <div className="bg-[#F8F4EC] border border-[#E6DEC8] rounded-xl p-3.5 space-y-1">
+                        <div className="text-[10px] uppercase tracking-[0.16em] font-semibold text-[#8A6A33]">
+                          Chef&apos;s Signature Highlights
+                        </div>
+                        <p className="text-xs text-[#44403C] leading-relaxed">
+                          {restaurant.menuInformation}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-4 border-t border-[#E6DEC8] flex flex-wrap items-center justify-between gap-3">
+                    {restaurant.menuFileUrl ? (
+                      <a
+                        className="px-3.5 py-2 border border-[#E6DEC8] hover:border-[#8A6A33] text-xs font-semibold text-[#173F35] rounded-lg transition-colors"
+                        href={restaurant.menuFileUrl.startsWith('/public/') ? websiteImageUrl(restaurant.menuFileUrl) : restaurant.menuFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        View Menu
+                      </a>
+                    ) : (
+                      <span className="text-[11px] text-[#78716C]">Walk-ins &amp; suite dining welcome</span>
+                    )}
+                    <WebsiteContentLink
+                      content={restaurant}
+                      defaultTo="/contact"
+                      className="inline-flex items-center justify-center px-4 py-2 bg-[#542B32] hover:bg-[#3F1F25] text-white text-xs font-semibold rounded-lg transition-colors"
+                    >
+                      {restaurant.ctaLabel && !restaurant.ctaLabel.toLowerCase().includes('explore')
+                        ? restaurant.ctaLabel
+                        : 'Reserve a Table'}
+                    </WebsiteContentLink>
+                  </div>
                 </div>
               </article>
             ))}

@@ -120,11 +120,25 @@ export function CustomerHomeScreen({ navigation }) {
     <View style={styles.experienceRow}>
       <View style={styles.experienceCard}>
         <HotelImage uri={cmsImage(diningHighlight, hotelImages.dining)} style={styles.experienceImage} fallback="FINE DINING" />
-        <Text style={styles.experienceLabel}>{diningHighlight?.title || 'Fine dining'}</Text>
+        <View style={{ padding: 10 }}>
+          {!!diningHighlight?.category && <Text style={styles.eyebrow}>{diningHighlight.category.toUpperCase()}</Text>}
+          <Text style={[styles.experienceLabel, { padding: 0, marginTop: 2 }]}>{diningHighlight?.title || 'Fine dining'}</Text>
+          {!!(diningHighlight?.cuisineType || diningHighlight?.openingHours) && (
+            <Text style={styles.muted} numberOfLines={2}>
+              {[diningHighlight.cuisineType, diningHighlight.openingHours].filter(Boolean).join(' · ')}
+            </Text>
+          )}
+        </View>
       </View>
       <View style={styles.experienceCard}>
         <HotelImage uri={cmsImage(wellnessHighlight, hotelImages.spa)} style={styles.experienceImage} fallback="WELLNESS" />
-        <Text style={styles.experienceLabel}>{wellnessHighlight?.title || 'Restorative wellness'}</Text>
+        <View style={{ padding: 10 }}>
+          {!!wellnessHighlight?.category && <Text style={styles.eyebrow}>{wellnessHighlight.category.toUpperCase()}</Text>}
+          <Text style={[styles.experienceLabel, { padding: 0, marginTop: 2 }]}>{wellnessHighlight?.title || 'Restorative wellness'}</Text>
+          {!!wellnessHighlight?.openingHours && (
+            <Text style={styles.muted} numberOfLines={2}>{wellnessHighlight.openingHours}</Text>
+          )}
+        </View>
       </View>
     </View>
 
@@ -287,10 +301,27 @@ export function HotelDetailScreen({ route }) {
         {cmsExperiences.map((item) => (
           <Card key={item._id} style={styles.serviceCard}>
             <HotelImage uri={cmsImage(item, item.type === 'SPA' ? hotelImages.spa : hotelImages.dining)} style={styles.serviceImage} fallback={item.title} />
-            <View style={{ padding: 12 }}>
-              <Text style={styles.eyebrow}>{item.type === 'SPA' ? 'WELLNESS' : item.type}</Text>
+            <View style={{ padding: 14 }}>
+              <Text style={styles.eyebrow}>{item.category ? item.category.toUpperCase() : item.type === 'SPA' ? 'WELLNESS' : item.type}</Text>
               <Text style={styles.hotelName}>{item.title}</Text>
-              {!!(item.shortDescription || item.subtitle || item.description) && <Text style={styles.muted}>{item.shortDescription || item.subtitle || item.description}</Text>}
+              {!!(item.description || item.shortDescription || item.subtitle) && (
+                <Text style={styles.muted}>{item.description || item.shortDescription || item.subtitle}</Text>
+              )}
+              {!!(item.cuisineType || item.openingHours || item.location) && (
+                <Text style={[styles.muted, { color: colors.wine, marginTop: 6, fontWeight: '600' }]}>
+                  {[item.cuisineType, item.openingHours, item.location].filter(Boolean).join(' · ')}
+                </Text>
+              )}
+              {!!item.menuInformation && (
+                <Text style={[styles.muted, { marginTop: 6 }]}>{item.menuInformation}</Text>
+              )}
+              {Array.isArray(item.facilities) && item.facilities.length > 0 && (
+                <View style={styles.amenityRow}>
+                  {item.facilities.slice(0, 4).map((fac, idx) => (
+                    <Text style={styles.amenity} key={`${item._id}-fac-${idx}`}>{fac}</Text>
+                  ))}
+                </View>
+              )}
             </View>
           </Card>
         ))}

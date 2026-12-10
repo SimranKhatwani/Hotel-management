@@ -410,17 +410,31 @@ export default function HotelDetailsPage() {
             <div className="space-y-4">
               {!restaurants.length && !contentLoading && <p className="text-xs text-[#262522]/70">No published dining content is available.</p>}
               {restaurants.map((restaurant) => (
-                <article key={restaurant._id} className="pb-3 border-b border-[#EAE3D7] last:border-none last:pb-0 space-y-2">
-                  {restaurant.coverImage && <SafeImage src={websiteImageUrl(restaurant.coverImage)} alt={restaurant.title} className="w-full aspect-[4/3] rounded object-cover" />}
-                  <div className="font-serif text-lg text-[#262522]">{restaurant.title}</div>
-                  <p className="text-xs text-[#262522]/70">{restaurant.shortDescription || restaurant.description}</p>
-                  {(restaurant.cuisineType || restaurant.openingHours) && (
-                    <div className="text-xs text-[#262522]/70">
-                      {[restaurant.cuisineType, restaurant.openingHours].filter(Boolean).join(' · ')}
+                <article key={restaurant._id} className="pb-4 border-b border-[#EAE3D7] last:border-none last:pb-0 space-y-2.5">
+                  {restaurant.coverImage && <SafeImage src={websiteImageUrl(restaurant.coverImage)} alt={restaurant.title} className="w-full aspect-[4/3] rounded-lg object-cover" />}
+                  <div className="space-y-1">
+                    {restaurant.category && (
+                      <div className="text-[10px] uppercase tracking-[0.14em] text-[#8A6A33] font-semibold">
+                        {restaurant.category}
+                      </div>
+                    )}
+                    <div className="font-serif text-lg text-[#262522]">{restaurant.title}</div>
+                    <p className="text-xs text-[#262522]/75 leading-relaxed">{restaurant.shortDescription || restaurant.description}</p>
+                  </div>
+                  {(restaurant.cuisineType || restaurant.openingHours || restaurant.location) && (
+                    <div className="text-[11px] text-[#262522]/70 space-y-0.5 bg-[#FBF9F5] border border-[#EAE3D7] rounded-md p-2.5">
+                      {restaurant.cuisineType && <div className="font-medium text-[#542B32]">{restaurant.cuisineType}</div>}
+                      {restaurant.openingHours && <div>Hours: {restaurant.openingHours}</div>}
+                      {restaurant.location && <div>Venue: {restaurant.location}</div>}
                     </div>
                   )}
+                  {restaurant.menuInformation && (
+                    <p className="text-[11px] text-[#57534E] leading-relaxed">{restaurant.menuInformation}</p>
+                  )}
                   <WebsiteContentLink content={restaurant} defaultTo="/dining" className="inline-block text-xs font-semibold text-[#542B32] hover:underline">
-                    {restaurant.ctaLabel || 'Discover Dining'}
+                    {restaurant.ctaLabel && !restaurant.ctaLabel.toLowerCase().includes('explore')
+                      ? restaurant.ctaLabel
+                      : 'Reserve a Table →'}
                   </WebsiteContentLink>
                 </article>
               ))}
