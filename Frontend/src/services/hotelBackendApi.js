@@ -1,4 +1,14 @@
 import { adminClient, customerClient, publicClient } from './apiClients';
+import { IMAGES } from '../data/assets';
+
+const PRESET_IMAGE_ENTRIES = [
+  ['hero_royal_palace_jaipur_1796214924065', IMAGES.jaipurHero],
+  ['hero_lakeview_udaipur_1796214923919', IMAGES.udaipurHero],
+  ['hero_grand_heritage_mumbai_1796214924811', IMAGES.mumbaiHero],
+  ['suite_presidential_interior_1796214926045', IMAGES.suiteInterior],
+  ['dining_fine_restaurant_1796214925937', IMAGES.fineDining],
+  ['spa_ayurvedic_sanctuary_1796214925973', IMAGES.spaSanctuary],
+];
 
 function unwrap(res) {
   return res?.data?.data ?? res?.data;
@@ -6,7 +16,11 @@ function unwrap(res) {
 
 export function websiteImageUrl(url) {
   if (!url || /^https?:\/\//i.test(url) || url.startsWith('data:')) return url || '';
+  for (const [token, assetUrl] of PRESET_IMAGE_ENTRIES) {
+    if (url.includes(token)) return assetUrl;
+  }
   if (url.startsWith('/assets/') || url.startsWith('/src/assets/')) return url;
+  if (url.startsWith('/api/')) return url;
   const baseUrl = publicClient.defaults.baseURL || '/api';
   return `${baseUrl.replace(/\/$/, '')}/${url.replace(/^\/+/, '')}`;
 }

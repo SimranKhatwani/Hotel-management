@@ -109,7 +109,7 @@ export default function RoomCategoriesPage() {
     setUploadingImages(true);
     try {
       const res = await adminApi.uploadWebsiteImages(files);
-      const uploadedUrls = (res?.images || res?.files || res?.urls || [])
+      const uploadedUrls = (res?.assets || res?.images || res?.files || res?.urls || [])
         .map((item) => (typeof item === 'string' ? item : item?.url || item?.path))
         .filter(Boolean);
       if (uploadedUrls.length) {
@@ -447,7 +447,7 @@ export default function RoomCategoriesPage() {
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm border rounded-lg">
               Cancel
             </button>
-            <button type="submit" disabled={saving} className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-60">
+            <button type="submit" disabled={saving || uploadingImages} className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer disabled:opacity-60">
               {saving ? 'Saving…' : 'Save Category'}
             </button>
           </div>

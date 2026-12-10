@@ -120,9 +120,11 @@ export async function connectDatabase() {
   // Connect outbound to Atlas/MongoDB via MONGODB_URI (Atlas 0.0.0.0/0 IP Access List permits client connections)
   const connectOptions = {
     dbName,
-    serverSelectionTimeoutMS: 10000,
-    connectTimeoutMS: 10000,
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 8000,
     socketTimeoutMS: 45000,
+    maxIdleTimeMS: 60000,
+    heartbeatFrequencyMS: 15000,
     maxPoolSize: 25,
     minPoolSize: 2,
     family: 4,

@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Phone,
   Mail,
-  Heart,
   Compass,
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
@@ -29,7 +28,7 @@ export default function HotelDetailsPage() {
   const { slug } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { state, bookingDraft, setBookingDraft, toggleWishlist, loadPublicHotelBySlug } = useHotelSaaS();
+  const { state, bookingDraft, setBookingDraft, loadPublicHotelBySlug } = useHotelSaaS();
 
   const hotel = state.hotels.find((h) => h.slug === slug);
   const [hotelLookupLoading, setHotelLookupLoading] = useState(false);
@@ -137,7 +136,6 @@ export default function HotelDetailsPage() {
   const accentColor = hotel.cms?.accentColor || '#C4A46A';
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel.id);
   const hotelReviews = state.reviews.filter((r) => r.tenantId === hotel.id);
-  const isWished = state.wishlist.includes(hotel.id);
 
   const handleBookCategory = (categoryId) => {
     setBookingDraft((prev) => ({
@@ -207,14 +205,6 @@ export default function HotelDetailsPage() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => toggleWishlist(hotel.id)}
-              className="p-3 rounded-md bg-white/90 text-[#262522] hover:bg-white cursor-pointer"
-              aria-label="Save property"
-            >
-              <Heart className={`w-4 h-4 ${isWished ? 'fill-[#542B32] text-[#542B32]' : ''}`} />
-            </button>
             <button
               type="button"
               onClick={() => handleBookCategory(categories[0]?.id)}

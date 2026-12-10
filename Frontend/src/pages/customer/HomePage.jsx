@@ -5,7 +5,6 @@ import {
   Star,
   Utensils,
   Sparkles,
-  Heart,
   MapPin,
   Clock,
   ShieldCheck,
@@ -21,7 +20,7 @@ import { HOTEL_GALLERY_DEFAULTS, IMAGES } from '../../data/assets';
 import { NotFoundPage } from './EditorialPages';
 
 export default function HomePage() {
-  const { state, toggleWishlist, loadPublicHotelBySlug } = useHotelSaaS();
+  const { state, loadPublicHotelBySlug } = useHotelSaaS();
   const { hotel: selectedHotel } = useOutletContext();
   const { slug } = useParams();
   const routeHotel = state.hotels.find((candidate) => candidate.slug === slug);
@@ -55,7 +54,6 @@ export default function HomePage() {
   }, [loadPublicHotelBySlug, lookupAttempt, routeHotel, slug, state.loadingPublic]);
 
   const categories = state.roomCategories.filter((c) => c.tenantId === hotel?.id);
-  const isWished = state.wishlist.includes(hotel?.id);
   const { items: websiteItems, loading: contentLoading, error: contentError } = usePublicWebsiteContent(hotel?.id);
   const banners = websiteItems.filter((item) => item.type === 'BANNER');
   const heroBanner = banners.find((item) =>
@@ -187,14 +185,6 @@ export default function HomePage() {
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => toggleWishlist(hotel?.id)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-white/12 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white text-xs font-medium rounded-lg transition-colors cursor-pointer"
-              >
-                <Heart className={`w-4 h-4 ${isWished ? 'fill-[#E7CFA0] text-[#E7CFA0]' : ''}`} />
-                {isWished ? 'Saved' : 'Save Palace'}
-              </button>
               <WebsiteContentLink
                 content={heroBanner}
                 defaultTo="/booking"

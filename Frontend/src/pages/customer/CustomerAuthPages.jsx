@@ -105,8 +105,13 @@ export function CustomerSignupPage() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [autofillUnlocked, setAutofillUnlocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const unlockAutofill = () => {
+    if (!autofillUnlocked) setAutofillUnlocked(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -137,15 +142,18 @@ export function CustomerSignupPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Full Name *</label>
             <input
               type="text"
+              name="guest-signup-name"
+              autoComplete="off"
               required
               minLength={2}
               value={name}
               onChange={(e) => setName(e.target.value)}
+              placeholder="Enter your full name"
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
@@ -153,9 +161,15 @@ export function CustomerSignupPage() {
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Email *</label>
             <input
               type="email"
+              name="guest-signup-email"
+              autoComplete="off"
+              readOnly={!autofillUnlocked}
+              onFocus={unlockAutofill}
+              onPointerDown={unlockAutofill}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
@@ -163,12 +177,15 @@ export function CustomerSignupPage() {
             <label className="block text-xs font-medium text-[#262522]/75 mb-1">Mobile Phone</label>
             <input
               type="tel"
+              name="guest-signup-phone"
+              autoComplete="off"
               inputMode="numeric"
               pattern="[0-9]{10}"
               maxLength={10}
               title="Enter exactly 10 digits"
               value={phone}
               onChange={(e) => setPhone(sanitizeMobileNumber(e.target.value))}
+              placeholder="10-digit mobile number"
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>
@@ -177,10 +194,16 @@ export function CustomerSignupPage() {
               Password * (min 8 characters)
             </label>
             <PasswordInput
+              name="guest-signup-password"
+              autoComplete="new-password"
+              readOnly={!autofillUnlocked}
+              onFocus={unlockAutofill}
+              onPointerDown={unlockAutofill}
               required
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
               className="w-full px-3 py-2.5 text-sm bg-[#F8F5EF] border border-[#EAE3D7] rounded-md"
             />
           </div>

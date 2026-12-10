@@ -7,7 +7,6 @@ import {
   History,
   XCircle,
   Receipt,
-  Heart,
   Star,
   KeyRound,
   LogOut,
@@ -28,7 +27,6 @@ const ACCOUNT_TABS = [
   { id: 'past', label: 'Past Bookings', icon: History },
   { id: 'cancelled', label: 'Cancelled Bookings', icon: XCircle },
   { id: 'payments', label: 'Payment History', icon: Receipt },
-  { id: 'wishlist', label: 'Wishlist', icon: Heart },
   { id: 'reviews', label: 'My Reviews', icon: Star },
   { id: 'password', label: 'Change Password', icon: KeyRound },
 ];
@@ -44,7 +42,6 @@ export default function CustomerAccountPage() {
     updateCustomerProfile,
     logoutCustomer,
     cancelBooking,
-    toggleWishlist,
     addReview,
     showToast,
   } = useHotelSaaS();
@@ -92,7 +89,6 @@ export default function CustomerAccountPage() {
   const myReviews = state.reviews.filter(
     (r) => r.guestEmail?.toLowerCase() === userEmail
   );
-  const wishedHotels = state.hotels.filter((h) => state.wishlist.includes(h.id));
 
   const renderBookingRows = (list, allowCancel = false) => {
     if (list.length === 0) {
@@ -223,7 +219,7 @@ export default function CustomerAccountPage() {
         <div className="lg:col-span-9 space-y-6">
           {activeTab === 'overview' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="bg-white border border-[#E6DEC8] rounded-xl p-5">
                   <div className="text-xs text-[#57534E]">Upcoming &amp; Active Stays</div>
                   <div className="font-serif text-3xl text-[#542B32] mt-1 tabular-nums">
@@ -234,12 +230,6 @@ export default function CustomerAccountPage() {
                   <div className="text-xs text-[#57534E]">Completed Stays</div>
                   <div className="font-serif text-3xl text-[#173F35] mt-1 tabular-nums">
                     {pastBookings.length}
-                  </div>
-                </div>
-                <div className="bg-white border border-[#E6DEC8] rounded-xl p-5">
-                  <div className="text-xs text-[#57534E]">Bookmarked Sanctuary</div>
-                  <div className="font-serif text-3xl text-[#1C1917] mt-1 tabular-nums">
-                    {wishedHotels.length}
                   </div>
                 </div>
               </div>
@@ -368,48 +358,6 @@ export default function CustomerAccountPage() {
                   </tbody>
                 </table>
               </div>
-            </div>
-          )}
-
-          {activeTab === 'wishlist' && (
-            <div className="space-y-4">
-              <h2 className="font-serif text-2xl text-[#1C1917]">Saved Sanctuary &amp; Wishlist</h2>
-              {wishedHotels.length === 0 ? (
-                <div className="bg-white border border-[#E6DEC8] rounded-xl p-10 text-center text-sm text-[#57534E]">
-                  No bookmarked stay saved yet. Browse our suites and tap the heart icon to save a hotel for quick booking.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {wishedHotels.map((h) => (
-                    <div key={h.id} className="bg-white border border-[#E6DEC8] rounded-xl overflow-hidden">
-                      <div className="aspect-[16/9]">
-                        <SafeImage src={h.heroImage} alt={h.name} className="w-full h-full object-cover" />
-                      </div>
-                      <div className="p-5 flex items-center justify-between">
-                        <div>
-                          <div className="font-serif text-xl text-[#1C1917]">{h.name}</div>
-                          <div className="text-xs text-[#57534E]">{h.city}</div>
-                        </div>
-                        <div className="flex gap-2">
-                          <Link
-                            to="/hotels"
-                            className="px-3 py-1.5 bg-[#542B32] text-white text-xs font-semibold rounded-lg"
-                          >
-                            Suites
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => toggleWishlist(h.id)}
-                            className="px-3 py-1.5 border border-[#E6DEC8] text-xs rounded-lg cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           )}
 

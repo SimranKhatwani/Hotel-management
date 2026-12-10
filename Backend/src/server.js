@@ -2,6 +2,7 @@ import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env, validateServerEnv } from './config/env.js';
 import { createApp } from './app.js';
 import { markShuttingDown } from './routes/index.js';
+import { warmPublicWebsiteAssetsCache } from './services/websiteContent.service.js';
 
 validateServerEnv();
 
@@ -14,7 +15,10 @@ async function startServer() {
   const app = createApp();
   server = app.listen(env.PORT, env.HOST, () => {
     console.log(`[SERVER] Running in ${env.NODE_ENV} mode on http://${env.HOST}:${env.PORT}`);
+    warmPublicWebsiteAssetsCache().catch(() => {});
   });
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 }
 
 async function shutdown(signal, exitCode = 0) {

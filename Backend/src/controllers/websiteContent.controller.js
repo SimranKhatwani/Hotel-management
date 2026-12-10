@@ -64,6 +64,10 @@ export const archiveWebsiteContent = asyncHandler(async (req, res) => {
 
 function streamWebsiteAsset(res, next, asset, cacheControl) {
   res.setHeader('Cache-Control', cacheControl);
+  if (asset.source === 'buffer') {
+    res.setHeader('Content-Type', asset.contentType);
+    return res.send(asset.buffer);
+  }
   if (asset.source === 'gridfs') {
     res.setHeader('Content-Type', asset.contentType);
     asset.stream.on('error', next);

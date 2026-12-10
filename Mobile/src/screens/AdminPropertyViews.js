@@ -288,7 +288,7 @@ export function AdminPropertyView({
                         const fd = new FormData();
                         files.forEach((f) => fd.append('images', f));
                         const res = await helpers.uploadWebsiteImages(fd);
-                        const urls = (res?.images || res?.files || res?.urls || []).map((x) => (typeof x === 'string' ? x : x?.url || x?.path)).filter(Boolean);
+                        const urls = (res?.assets || res?.images || res?.files || res?.urls || []).map((x) => (typeof x === 'string' ? x : x?.url || x?.path)).filter(Boolean);
                         if (urls.length) setForm((prev) => ({ ...prev, images: [...(prev.images || []), ...urls].slice(0, 3) }));
                       }}
                     />

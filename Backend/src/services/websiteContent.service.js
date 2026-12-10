@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import mongoose from 'mongoose';
-import { Coupon, Property, Tenant, WebsiteContent } from '../models/index.js';
+import { Coupon, Property, RoomCategory, Tenant, WebsiteContent } from '../models/index.js';
 import { WEBSITE_CONTENT_FIELDS } from '../models/websiteContent.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { ENTITY_STATUS } from '../utils/constants.js';
@@ -13,6 +13,84 @@ import { WEBSITE_UPLOAD_DIR } from '../config/websiteUpload.js';
 
 const CONTENT_ASSET_PATH = '/public/website-assets/';
 const WEBSITE_GRIDFS_BUCKET = 'websiteAssets';
+const ASSET_CACHE_MAX = 64;
+const ASSET_CACHE_TTL_MS = 10 * 60 * 1000;
+const AUTH_CACHE_TTL_MS = 60 * 1000;
+const CONTENT_CACHE_TTL_MS = 60 * 1000;
+const assetBufferCache = new Map();
+const assetAccessCache = new Map();
+const publicContentCache = new Map();
+const inFlightAssetDownloads = new Map();
+
+function invalidateWebsiteCache(propertyId = null) {
+  assetAccessCache.clear();
+  if (!propertyId) {
+    publicContentCache.clear();
+    return;
+  }
+  const propKey = `${String(propertyId)}:`;
+  for (const key of publicContentCache.keys()) {
+    if (key.startsWith(propKey)) publicContentCache.delete(key);
+  }
+}
+
+async function persistAssetToDiskCache(filename, buffer) {
+  try {
+    await fs.mkdir(WEBSITE_UPLOAD_DIR, { recursive: true });
+    await fs.writeFile(path.join(WEBSITE_UPLOAD_DIR, filename), buffer);
+  } catch {
+    // Disk cache is best-effort; GridFS remains authoritative.
+  }
+}
+
+function getMimeFromFilename(filename) {
+  const ext = String(filename || '').split('.').pop()?.toLowerCase();
+  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+}
+
+function streamToBuffer(stream, timeoutMs = 20000) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    const timer = setTimeout(() => {
+      try {
+        stream.destroy();
+      } catch {
+        // ignore
+      }
+      reject(new Error('GridFS image download timed out.'));
+    }, timeoutMs);
+    stream.on('data', (chunk) => chunks.push(chunk));
+    stream.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    stream.on('end', () => {
+      clearTimeout(timer);
+      resolve(Buffer.concat(chunks));
+    });
+  });
+}
+
+function getCachedAssetBuffer(filename) {
+  const entry = assetBufferCache.get(filename);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > ASSET_CACHE_TTL_MS) {
+    assetBufferCache.delete(filename);
+    return null;
+  }
+  assetBufferCache.delete(filename);
+  assetBufferCache.set(filename, entry);
+  return entry;
+}
+
+function setCachedAssetBuffer(filename, value) {
+  if (assetBufferCache.has(filename)) assetBufferCache.delete(filename);
+  while (assetBufferCache.size >= ASSET_CACHE_MAX) {
+    const oldestKey = assetBufferCache.keys().next().value;
+    assetBufferCache.delete(oldestKey);
+  }
+  assetBufferCache.set(filename, { ...value, cachedAt: Date.now() });
+}
 
 export function getWebsiteAssetsBucket() {
   if (!mongoose.connection?.db) {
@@ -191,6 +269,7 @@ export async function createTenantWebsiteContent({
     action: fields.isPublished ? 'CREATE_AND_PUBLISH' : 'CREATE',
     content: item,
   });
+  invalidateWebsiteCache(propertyId);
   return { item: item.toJSON() };
 }
 
@@ -247,6 +326,7 @@ export async function updateTenantWebsiteContent({
         : 'UNPUBLISH',
     content: item,
   });
+  invalidateWebsiteCache(propertyId);
   return { item: item.toJSON() };
 }
 
@@ -269,11 +349,19 @@ export async function archiveTenantWebsiteContent({ id, tenantId, propertyId, us
     action: 'ARCHIVE',
     content: item,
   });
+  invalidateWebsiteCache(propertyId);
   return { item: item.toJSON() };
 }
 
 export async function listPublicWebsiteContent({ propertyId, type }) {
   if (!isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid propertyId format.');
+
+  const normalizedType = type ? type.toUpperCase() : 'ALL';
+  const cacheKey = `${String(propertyId)}:${normalizedType}`;
+  const cached = publicContentCache.get(cacheKey);
+  if (cached && Date.now() - cached.cachedAt < CONTENT_CACHE_TTL_MS) {
+    return cached.data;
+  }
 
   const property = await Property.findOne({
     _id: propertyId,
@@ -294,7 +382,7 @@ export async function listPublicWebsiteContent({ propertyId, type }) {
     status: ENTITY_STATUS.ACTIVE,
     isPublished: true,
   };
-  if (type) filter.type = type.toUpperCase();
+  if (type) filter.type = normalizedType;
 
   const now = new Date();
   filter.$and = [
@@ -306,7 +394,9 @@ export async function listPublicWebsiteContent({ propertyId, type }) {
     .select('-tenantId')
     .sort({ displayOrder: 1, createdAt: 1, _id: 1 })
     .lean();
-  return { items };
+  const data = { items };
+  publicContentCache.set(cacheKey, { data, cachedAt: Date.now() });
+  return data;
 }
 
 const imageTypeSignatures = [
@@ -340,6 +430,13 @@ export async function storeWebsiteAssets(files, context = {}) {
         propertyId: context.propertyId ? String(context.propertyId) : null,
       },
     });
+    setCachedAssetBuffer(filename, {
+      contentType: signature.mimeType,
+      buffer: file.buffer,
+      tenantId: context.tenantId ? String(context.tenantId) : null,
+      propertyId: context.propertyId ? String(context.propertyId) : null,
+    });
+    await persistAssetToDiskCache(filename, file.buffer);
     saved.push({
       filename,
       url: `${CONTENT_ASSET_PATH}${filename}`,
@@ -374,10 +471,15 @@ function validateAssetFilename(filename) {
   return filename;
 }
 
-async function getReferencedAsset(filename, contentFilter, requirePublishedProperty = false) {
-  validateAssetFilename(filename);
+async function verifyAssetAccess(filename, contentFilter, requirePublishedProperty) {
+  const cacheKey = `${filename}:${requirePublishedProperty ? 'pub' : String(contentFilter.tenantId || '')}`;
+  const cachedAccess = assetAccessCache.get(cacheKey);
+  if (cachedAccess && Date.now() - cachedAccess.checkedAt < AUTH_CACHE_TTL_MS) {
+    return cachedAccess.ownerRef;
+  }
+
   const publicUrl = `${CONTENT_ASSET_PATH}${filename}`;
-  const content = await WebsiteContent.findOne({
+  let ownerRef = await WebsiteContent.findOne({
     ...contentFilter,
     $or: [
       { coverImage: publicUrl },
@@ -387,41 +489,161 @@ async function getReferencedAsset(filename, contentFilter, requirePublishedPrope
       { contentBlocks: { $elemMatch: { image: publicUrl } } },
     ],
   }).select('propertyId tenantId').lean();
-  if (!content) throw new ApiError(404, 'Website image not found.');
 
-  if (requirePublishedProperty) {
-    const property = await Property.findOne({
-      _id: content.propertyId,
-      tenantId: content.tenantId,
+  if (!ownerRef) {
+    const scopeFilter = {
       status: ENTITY_STATUS.ACTIVE,
-      isPublished: true,
-    }).select('_id tenantId').lean();
-    const tenant = property && await Tenant.findOne({
-      _id: property.tenantId,
-      status: ENTITY_STATUS.ACTIVE,
-    }).select('_id').lean();
-    if (!tenant) throw new ApiError(404, 'Website image not found.');
+      ...(contentFilter.tenantId ? { tenantId: contentFilter.tenantId } : {}),
+      ...(contentFilter.propertyId ? { propertyId: contentFilter.propertyId } : {}),
+    };
+    ownerRef = await RoomCategory.findOne({
+      ...scopeFilter,
+      images: publicUrl,
+    }).select('propertyId tenantId').lean();
   }
 
-  const bucket = getWebsiteAssetsBucket();
-  const [gridFile] = await bucket.find({ filename }).sort({ uploadDate: -1 }).limit(1).toArray();
-  if (gridFile) {
-    const ext = filename.split('.').pop();
-    const fallbackMime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+  if (!ownerRef) {
+    const propFilter = {
+      status: ENTITY_STATUS.ACTIVE,
+      ...(requirePublishedProperty ? { isPublished: true } : {}),
+      ...(contentFilter.tenantId ? { tenantId: contentFilter.tenantId } : {}),
+      ...(contentFilter.propertyId ? { _id: contentFilter.propertyId } : {}),
+      $or: [{ heroImage: publicUrl }, { images: publicUrl }, { gallery: publicUrl }],
+    };
+    const propDoc = await Property.findOne(propFilter).select('_id tenantId').lean();
+    if (propDoc) {
+      ownerRef = { propertyId: propDoc._id, tenantId: propDoc.tenantId };
+    }
+  }
+
+  if (ownerRef && requirePublishedProperty) {
+    const [property, tenant] = await Promise.all([
+      Property.findOne({
+        _id: ownerRef.propertyId,
+        tenantId: ownerRef.tenantId,
+        status: ENTITY_STATUS.ACTIVE,
+        isPublished: true,
+      }).select('_id tenantId').lean(),
+      Tenant.findOne({
+        _id: ownerRef.tenantId,
+        status: ENTITY_STATUS.ACTIVE,
+      }).select('_id').lean(),
+    ]);
+    if (!property || !tenant) throw new ApiError(404, 'Website image not found.');
+  }
+
+  if (ownerRef) {
+    assetAccessCache.set(cacheKey, { ownerRef, checkedAt: Date.now() });
+  }
+  return ownerRef;
+}
+
+async function loadAssetBufferFromGridFs(filename) {
+  if (inFlightAssetDownloads.has(filename)) {
+    return inFlightAssetDownloads.get(filename);
+  }
+  const task = (async () => {
+    const bucket = getWebsiteAssetsBucket();
+    const [gridFile] = await bucket.find({ filename }).sort({ uploadDate: -1 }).limit(1).toArray();
+    if (!gridFile) return null;
+    const contentType = gridFile.metadata?.contentType || getMimeFromFilename(filename);
+    const buffer = await streamToBuffer(bucket.openDownloadStream(gridFile._id));
+    const entry = {
+      contentType,
+      buffer,
+      tenantId: gridFile.metadata?.tenantId || null,
+      propertyId: gridFile.metadata?.propertyId || null,
+    };
+    setCachedAssetBuffer(filename, entry);
+    persistAssetToDiskCache(filename, buffer);
+    return entry;
+  })().finally(() => {
+    inFlightAssetDownloads.delete(filename);
+  });
+  inFlightAssetDownloads.set(filename, task);
+  return task;
+}
+
+async function getReferencedAsset(filename, contentFilter, requirePublishedProperty = false) {
+  validateAssetFilename(filename);
+  const ownerRef = await verifyAssetAccess(filename, contentFilter, requirePublishedProperty);
+  const cached = getCachedAssetBuffer(filename);
+
+  if (cached) {
+    const canPreviewByMetadata =
+      !requirePublishedProperty &&
+      cached.tenantId &&
+      contentFilter.tenantId &&
+      String(cached.tenantId) === String(contentFilter.tenantId);
+    if (!ownerRef && !canPreviewByMetadata) {
+      throw new ApiError(404, 'Website image not found.');
+    }
     return {
-      source: 'gridfs',
-      contentType: gridFile.metadata?.contentType || fallbackMime,
-      stream: bucket.openDownloadStream(gridFile._id),
+      source: 'buffer',
+      contentType: cached.contentType,
+      buffer: cached.buffer,
     };
   }
 
-  const filepath = path.join(WEBSITE_UPLOAD_DIR, filename);
-  try {
-    await fs.access(filepath);
-  } catch {
+  // Fast local SSD cache before hitting MongoDB GridFS
+  if (ownerRef) {
+    const filepath = path.join(WEBSITE_UPLOAD_DIR, filename);
+    try {
+      const diskBuffer = await fs.readFile(filepath);
+      const contentType = getMimeFromFilename(filename);
+      setCachedAssetBuffer(filename, {
+        contentType,
+        buffer: diskBuffer,
+        tenantId: ownerRef.tenantId ? String(ownerRef.tenantId) : null,
+        propertyId: ownerRef.propertyId ? String(ownerRef.propertyId) : null,
+      });
+      return {
+        source: 'buffer',
+        contentType,
+        buffer: diskBuffer,
+      };
+    } catch {
+      // Cache miss on disk; fall through to GridFS.
+    }
+  }
+
+  const loaded = await loadAssetBufferFromGridFs(filename);
+  if (!loaded) {
     throw new ApiError(404, 'Website image not found.');
   }
-  return { source: 'disk', filepath };
+
+  const canPreviewByMetadata =
+    !requirePublishedProperty &&
+    loaded.tenantId &&
+    contentFilter.tenantId &&
+    String(loaded.tenantId) === String(contentFilter.tenantId);
+  if (!ownerRef && !canPreviewByMetadata) {
+    throw new ApiError(404, 'Website image not found.');
+  }
+
+  return {
+    source: 'buffer',
+    contentType: loaded.contentType,
+    buffer: loaded.buffer,
+  };
+}
+
+export async function warmPublicWebsiteAssetsCache() {
+  try {
+    const bucket = getWebsiteAssetsBucket();
+    const files = await bucket.find({}).project({ filename: 1 }).limit(32).toArray();
+    for (const file of files) {
+      if (!file?.filename) continue;
+      const diskPath = path.join(WEBSITE_UPLOAD_DIR, file.filename);
+      try {
+        await fs.access(diskPath);
+      } catch {
+        await loadAssetBufferFromGridFs(file.filename).catch(() => {});
+      }
+    }
+  } catch {
+    // Non-fatal background cache warmup.
+  }
 }
 
 export async function getPublicWebsiteAsset(filename) {
