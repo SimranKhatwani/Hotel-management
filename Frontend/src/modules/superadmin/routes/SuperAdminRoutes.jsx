@@ -7,6 +7,7 @@ import SuperAdminLoginPage from '../pages/SuperAdminLoginPage';
 import SuperAdminDashboardPage from '../pages/SuperAdminDashboardPage';
 import TenantsPage from '../pages/TenantsPage';
 import TenantDetailsPage from '../pages/TenantDetailsPage';
+import UsersPage from '../pages/UsersPage';
 import PlansPage from '../pages/PlansPage';
 import SubscriptionsPage from '../pages/SubscriptionsPage';
 import ReportsPage from '../pages/ReportsPage';
@@ -22,6 +23,7 @@ export default function SuperAdminRoutes() {
             <Route path="dashboard" element={<SuperAdminDashboardPage />} />
             <Route path="tenants" element={<TenantsPage />} />
             <Route path="tenants/:id" element={<TenantDetailsPage />} />
+            <Route path="users" element={<UsersPage />} />
             <Route path="plans" element={<PlansPage />} />
             <Route path="subscriptions" element={<SubscriptionsPage />} />
             <Route path="reports" element={<ReportsPage />} />

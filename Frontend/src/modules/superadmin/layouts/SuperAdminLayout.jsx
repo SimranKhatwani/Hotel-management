@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Building2,
+  Users,
   Layers,
   CreditCard,
   BarChart3,
@@ -19,6 +20,7 @@ import { ConfirmDialog } from '../../../components/common/Modal';
 const NAV_ITEMS = [
   { to: '/sd/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/sd/tenants', label: 'Tenant Management', icon: Building2 },
+  { to: '/sd/users', label: 'Users', icon: Users },
   { to: '/sd/plans', label: 'Subscription Plans', icon: Layers },
   { to: '/sd/subscriptions', label: 'Subscriptions', icon: CreditCard },
   { to: '/sd/reports', label: 'Platform Reports', icon: BarChart3 },
@@ -29,6 +31,7 @@ const ROUTE_TITLES = [
   { prefix: '/sd/dashboard', title: 'Platform Overview', subtitle: 'Multi-tenant metrics & health' },
   { prefix: '/sd/tenants/', title: 'Tenant Details', subtitle: 'Branches, subscription & audit history' },
   { prefix: '/sd/tenants', title: 'Tenant Management', subtitle: 'Onboard & govern hotel groups' },
+  { prefix: '/sd/users', title: 'Platform Users', subtitle: 'All application users & tenant associations' },
   { prefix: '/sd/plans', title: 'Subscription Plans', subtitle: 'SaaS pricing tiers & entitlements' },
   { prefix: '/sd/subscriptions', title: 'Subscriptions', subtitle: 'Active billing cycles & plan assignments' },
   { prefix: '/sd/reports', title: 'Platform Reports', subtitle: 'Revenue, occupancy, GST & CSV exports' },
