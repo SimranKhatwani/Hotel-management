@@ -40,12 +40,30 @@ const branchAssignmentValidation = [
   }),
 ];
 
+const updateModulesValidation = [
+  body('allowedModules').custom((value) => {
+    if (value === null) return true;
+    if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) {
+      throw new Error('allowedModules must be an array of module keys or null');
+    }
+    return true;
+  }),
+];
+
 router.use(authenticateUser, resolveTenant, validateTenantOwnership);
 
 router.get('/', authorizePermission('staff.view'), staffController.listStaff);
+router.get('/modules', authorizePermission('staff.view'), staffController.getStaffModules);
 router.post('/', authorizePermission('staff.create'), createStaffValidation, validateRequest, staffController.createStaff);
 router.get('/:id', authorizePermission('staff.view'), staffController.getStaff);
 router.put('/:id', authorizePermission('staff.update'), updateStaffValidation, validateRequest, staffController.updateStaff);
+router.put(
+  '/:id/modules',
+  authorizePermission('staff.update'),
+  updateModulesValidation,
+  validateRequest,
+  staffController.updateStaffModules
+);
 router.patch(
   '/:id/status',
   authorizePermission('staff.update'),

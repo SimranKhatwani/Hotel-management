@@ -117,6 +117,8 @@ export const staffApi = {
   createStaff: (data) => apiRequest({ method: 'POST', url: '/staff', data }),
   updateStaff: (id, data) => apiRequest({ method: 'PUT', url: `/staff/${id}`, data }),
   updateStaffStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/staff/${id}/status`, data: { status } }),
+  staffModules: () => apiRequest({ method: 'GET', url: '/staff/modules' }),
+  updateStaffModules: (id, allowedModules) => apiRequest({ method: 'PUT', url: `/staff/${id}/modules`, data: { allowedModules } }),
   roles: (params = {}) => apiRequest({ method: 'GET', url: '/roles', params: { limit: 100, ...params } }),
 
   notifications: (params = {}) => apiRequest({ method: 'GET', url: '/notifications', params: { limit: 100, ...params } }),

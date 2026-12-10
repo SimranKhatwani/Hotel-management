@@ -21,7 +21,7 @@ import {
   hashToken,
   verifyRefreshToken,
 } from '../utils/generateTokens.js';
-import { getPermissionCodesForRole, getSystemRoleByCode, isValidObjectId } from '../utils/rbacHelpers.js';
+import { getPermissionCodesForRole, getSystemRoleByCode, isValidObjectId, resolveMembershipPermissions } from '../utils/rbacHelpers.js';
 import { emailAdapter } from './adapters/email.adapter.js';
 import { findOrCreateGuest } from './guest.service.js';
 
@@ -83,14 +83,21 @@ async function getTenantMembershipsSummary(userId) {
         })
           .populate({ path: 'propertyId', select: 'name code city status' })
           .lean(),
-        getPermissionCodesForRole(membership.roleId._id),
+        resolveMembershipPermissions(membership, membership.roleId),
       ]);
 
+      const roleCode = String(membership.roleId?.code || '').toUpperCase();
       return {
         membershipId: membership._id,
         tenant: membership.tenantId,
         role: membership.roleId,
         permissions: Array.from(permissionSet),
+        allowedModules:
+          roleCode === SYSTEM_ROLE_CODES.TENANT_OWNER || roleCode === SYSTEM_ROLE_CODES.SUPER_ADMIN
+            ? null
+            : Array.isArray(membership.allowedModules)
+            ? membership.allowedModules
+            : null,
         assignedBranches: assignments
           .filter((a) => a.propertyId?.status === ENTITY_STATUS.ACTIVE)
           .map((a) => ({

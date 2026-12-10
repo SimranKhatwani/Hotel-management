@@ -8,6 +8,7 @@ import {
 } from '../models/index.js';
 import { ApiError } from './apiError.js';
 import { ACCOUNT_TYPES, ENTITY_STATUS, MEMBERSHIP_STATUS, SYSTEM_ROLE_CODES } from './constants.js';
+import { computeEffectivePermissions } from './moduleCatalog.js';
 
 const RBAC_CACHE_TTL_MS = 15000;
 const rolePermissionCache = new Map();
@@ -43,6 +44,16 @@ export async function getPermissionCodesForRole(roleId) {
     expiresAt: Date.now() + RBAC_CACHE_TTL_MS,
   });
   return codes;
+}
+
+/**
+ * Resolves effective permissions for a tenant membership after applying per-member `allowedModules`.
+ */
+export async function resolveMembershipPermissions(membership, role = null) {
+  const roleObj = role || (typeof membership?.roleId === 'object' ? membership.roleId : null);
+  const roleId = roleObj?._id || membership?.roleId;
+  const rolePermissions = roleId ? await getPermissionCodesForRole(roleId) : new Set();
+  return computeEffectivePermissions(rolePermissions, roleObj?.code, membership?.allowedModules);
 }
 
 /**

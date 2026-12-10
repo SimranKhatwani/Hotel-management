@@ -32,56 +32,57 @@ import {
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { ConfirmDialog } from '../common/Modal';
+import { isModuleAccessible, resolveModuleKeyFromPath } from '../../utils/adminModules';
 
 const NAV_GROUPS = [
   {
     label: 'Operations',
     items: [
-      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/admin/front-desk', label: 'Front Desk', icon: UserCheck },
-      { to: '/admin/reservations', label: 'Reservations', icon: ClipboardList },
-      { to: '/admin/inventory', label: 'Room Inventory', icon: CalendarDays },
-      { to: '/admin/housekeeping', label: 'Housekeeping', icon: Sparkles, feature: 'housekeeping' },
+      { to: '/admin', moduleKey: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/admin/front-desk', moduleKey: 'front-desk', label: 'Front Desk', icon: UserCheck, permission: 'booking.view' },
+      { to: '/admin/reservations', moduleKey: 'reservations', label: 'Reservations', icon: ClipboardList, permission: 'booking.view' },
+      { to: '/admin/inventory', moduleKey: 'inventory', label: 'Room Inventory', icon: CalendarDays, permission: 'room.view' },
+      { to: '/admin/housekeeping', moduleKey: 'housekeeping', label: 'Housekeeping', icon: Sparkles, feature: 'housekeeping', permission: 'housekeeping.view' },
     ],
   },
   {
     label: 'Property & Rates',
     items: [
-      { to: '/admin/hotel-profile', label: 'Hotel Profile', icon: Building },
-      { to: '/admin/room-categories', label: 'Room Categories', icon: BedDouble },
-      { to: '/admin/rooms', label: 'Rooms', icon: DoorOpen },
-      { to: '/admin/pricing', label: 'Rate & Pricing', icon: IndianRupee },
-      { to: '/admin/coupons', label: 'Coupons & Offers', icon: Tag, feature: 'coupons' },
+      { to: '/admin/hotel-profile', moduleKey: 'hotel-profile', label: 'Hotel Profile', icon: Building, permission: 'hotel.view' },
+      { to: '/admin/room-categories', moduleKey: 'room-categories', label: 'Room Categories', icon: BedDouble, permission: 'room.view' },
+      { to: '/admin/rooms', moduleKey: 'rooms', label: 'Rooms', icon: DoorOpen, permission: 'room.view' },
+      { to: '/admin/pricing', moduleKey: 'pricing', label: 'Rate & Pricing', icon: IndianRupee, permission: 'rate.view' },
+      { to: '/admin/coupons', moduleKey: 'coupons', label: 'Coupons & Offers', icon: Tag, feature: 'coupons', permission: 'coupon.view' },
     ],
   },
   {
     label: 'Guests & Revenue',
     items: [
-      { to: '/admin/guests', label: 'Guests / CRM', icon: Users },
-      { to: '/admin/payments', label: 'Payments & Billing', icon: CreditCard },
-      { to: '/admin/restaurant', label: 'Restaurant & Dining', icon: UtensilsCrossed, feature: 'restaurantPos' },
-      { to: '/admin/services', label: 'Guest Services', icon: Briefcase },
+      { to: '/admin/guests', moduleKey: 'guests', label: 'Guests / CRM', icon: Users, permission: 'guest.view' },
+      { to: '/admin/payments', moduleKey: 'payments', label: 'Payments & Billing', icon: CreditCard, permission: 'payment.view' },
+      { to: '/admin/restaurant', moduleKey: 'restaurant', label: 'Restaurant & Dining', icon: UtensilsCrossed, feature: 'restaurantPos', permission: 'service.view' },
+      { to: '/admin/services', moduleKey: 'services', label: 'Guest Services', icon: Briefcase, permission: 'service.view' },
     ],
   },
   {
     label: 'Website Management',
     items: [
-      { to: '/admin/cms/overview', label: 'Website Overview', icon: LayoutDashboard, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/dining', label: 'Dining', icon: UtensilsCrossed, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/offers', label: 'Current Offers', icon: Tag, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/patrons', label: 'Notes from Our Patrons', icon: MessageSquare, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/gallery', label: 'Hotel Gallery', icon: Image, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/banners', label: 'Website Banners', icon: Globe, feature: 'websiteCms', permission: 'website.view' },
-      { to: '/admin/cms/pages', label: 'Content Pages', icon: Building, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/overview', moduleKey: 'website-cms', label: 'Website Overview', icon: LayoutDashboard, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/dining', moduleKey: 'website-cms', label: 'Dining', icon: UtensilsCrossed, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/offers', moduleKey: 'website-cms', label: 'Current Offers', icon: Tag, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/patrons', moduleKey: 'website-cms', label: 'Notes from Our Patrons', icon: MessageSquare, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/gallery', moduleKey: 'website-cms', label: 'Hotel Gallery', icon: Image, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/banners', moduleKey: 'website-cms', label: 'Website Banners', icon: Globe, feature: 'websiteCms', permission: 'website.view' },
+      { to: '/admin/cms/pages', moduleKey: 'website-cms', label: 'Content Pages', icon: Building, feature: 'websiteCms', permission: 'website.view' },
     ],
   },
   {
     label: 'Platform & Team',
     items: [
-      { to: '/admin/reports', label: 'Reports & Analytics', icon: BarChart3, feature: 'advancedReports' },
-      { to: '/admin/staff', label: 'Staff Management', icon: UserCog },
-      { to: '/admin/notifications', label: 'Notifications', icon: Bell },
-      { to: '/admin/settings', label: 'Settings', icon: Settings },
+      { to: '/admin/reports', moduleKey: 'reports', label: 'Reports & Analytics', icon: BarChart3, feature: 'advancedReports', permission: 'reports.view' },
+      { to: '/admin/staff', moduleKey: 'staff', label: 'Staff Management', icon: UserCog, permission: 'staff.view' },
+      { to: '/admin/notifications', moduleKey: 'notifications', label: 'Notifications', icon: Bell, permission: 'notification.view' },
+      { to: '/admin/settings', moduleKey: 'settings', label: 'Settings', icon: Settings, permission: 'tenant.view' },
     ],
   },
 ];
@@ -137,6 +138,14 @@ export default function AdminLayout() {
     (n) => (n.tenantId === tenant.id || n.tenantId === 'ALL') && !n.read
   ).length;
 
+  const currentModuleKey = resolveModuleKeyFromPath(pathname);
+  const currentNavItem = NAV_GROUPS.flatMap((g) => g.items).find((i) => i.moduleKey === currentModuleKey);
+  const hasCurrentRouteAccess = isModuleAccessible(
+    auth.adminUser,
+    currentModuleKey,
+    currentNavItem?.permission || null
+  );
+
   const renderSidebarLinks = (onItemClick, isDesktop = false) => (
     <div
       ref={isDesktop ? desktopNavRef : undefined}
@@ -145,7 +154,7 @@ export default function AdminLayout() {
     >
       {NAV_GROUPS.map((group) => {
         const visibleItems = group.items.filter(
-          (item) => !item.permission || permissions.has(item.permission)
+          (item) => isModuleAccessible(auth.adminUser, item.moduleKey, item.permission)
         );
         if (visibleItems.length === 0) return null;
         return (
@@ -384,7 +393,28 @@ export default function AdminLayout() {
               This property is currently marked <strong>{tenant.status}</strong> by the Platform Admin. Public reservations are paused.
             </div>
           )}
-          <Outlet context={{ tenant, plan }} />
+          {hasCurrentRouteAccess ? (
+            <Outlet context={{ tenant, plan }} />
+          ) : (
+            <div className="bg-white border border-[#E6E0D4] rounded-xl p-8 text-center max-w-lg mx-auto mt-10 shadow-sm space-y-3">
+              <div className="text-[11px] uppercase tracking-[0.2em] text-[#8A6A33] font-semibold">
+                Access Restricted
+              </div>
+              <h2 className="font-serif text-2xl text-[#1C1917]">Module Not Permitted</h2>
+              <p className="text-sm text-[#57534E]">
+                This module is not enabled for your account. Contact your Hotel Administrator to adjust Staff Management permissions.
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/admin')}
+                  className="px-4 py-2 bg-[#542B32] text-white text-sm font-medium rounded-lg cursor-pointer"
+                >
+                  Return to Dashboard
+                </button>
+              </div>
+            </div>
+          )}
         </main>
       </div>
 

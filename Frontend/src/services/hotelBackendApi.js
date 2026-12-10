@@ -273,6 +273,9 @@ export const adminApi = {
   updateStaff: async (id, payload) => unwrap(await adminClient.put(`/staff/${id}`, payload)),
   updateStaffStatus: async (id, status) =>
     unwrap(await adminClient.patch(`/staff/${id}/status`, { status })),
+  getStaffModules: async () => unwrap(await adminClient.get('/staff/modules')),
+  updateStaffModules: async (id, allowedModules) =>
+    unwrap(await adminClient.put(`/staff/${id}/modules`, { allowedModules })),
   getRoles: async (params = {}) =>
     unwrap(await adminClient.get('/roles', { params: { limit: 100, ...params } })),
 

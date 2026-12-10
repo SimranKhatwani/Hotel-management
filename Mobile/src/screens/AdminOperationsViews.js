@@ -655,48 +655,209 @@ export function AdminOperationsView({
 
   if (moduleId === 'staff') {
     const members = data.staff || [];
+    const catalog = data.modules || [];
     const roles = (data.roles || []).filter((r) => !['SUPER_ADMIN', 'CUSTOMER', 'TENANT_OWNER'].includes(String(r.code || '').toUpperCase()));
+    const tab = filter === 'PERMISSIONS' ? 'PERMISSIONS' : 'DIRECTORY';
+    const selectedMemberId = form.permMemberId || members.find((m) => String((m.role || refObj(m.roleId) || {}).code || '').toUpperCase() !== 'TENANT_OWNER')?._id || members[0]?._id || '';
+    const selectedMember = members.find((m) => m._id === selectedMemberId) || null;
+    const selectedRole = selectedMember ? (selectedMember.role || refObj(selectedMember.roleId) || {}) : {};
+    const isSelectedOwner = String(selectedRole.code || '').toUpperCase() === 'TENANT_OWNER';
+    const activeSelection = Array.isArray(form.permSelection)
+      ? form.permSelection
+      : isSelectedOwner
+      ? catalog.map((m) => m.key)
+      : Array.isArray(selectedMember?.allowedModules)
+      ? selectedMember.allowedModules
+      : selectedMember?.defaultModules || ['dashboard'];
+
+    const selectMemberForPermissions = (member) => {
+      const mRole = member.role || refObj(member.roleId) || {};
+      const mIsOwner = String(mRole.code || '').toUpperCase() === 'TENANT_OWNER';
+      const initialMods = mIsOwner
+        ? catalog.map((m) => m.key)
+        : Array.isArray(member.allowedModules)
+        ? member.allowedModules
+        : member.defaultModules || ['dashboard'];
+      setForm({ ...form, permMemberId: member._id, permSelection: initialMods });
+      setFilter('PERMISSIONS');
+    };
+
+    const togglePermModule = (modKey) => {
+      if (isSelectedOwner) return;
+      const next = activeSelection.includes(modKey)
+        ? activeSelection.filter((k) => k !== modKey)
+        : [...activeSelection, modKey];
+      setForm({ ...form, permMemberId: selectedMemberId, permSelection: next });
+    };
+
     return (
       <>
-        {canEdit && (
-          <View style={adminStyles.headerActions}>
-            <Text style={adminStyles.cardSub}>{members.length} team member(s) in directory</Text>
-            <Pressable
-              onPress={() => openForm('staff', { id: null, name: '', email: '', phone: '', password: '', roleId: roles[0]?._id || '' })}
-              style={adminStyles.actionBtn}
-            >
-              <Text style={adminStyles.actionBtnText}>+ Onboard Staff</Text>
-            </Pressable>
-          </View>
-        )}
-        {!members.length && <Notice>No staff members returned.</Notice>}
-        {members.map((member) => {
-          const user = member.user || refObj(member.userId) || member;
-          const role = member.role || refObj(member.roleId) || {};
-          const st = String(member.status || 'ACTIVE').toUpperCase();
-          return (
-            <Card key={member._id}>
-              <View style={adminStyles.rowBetween}>
-                <Text style={adminStyles.cardTitle}>{user.name || 'Staff member'}</Text>
-                <StatusChip label={st} tone={statusTone(st)} />
+        <View style={adminStyles.segmentRow}>
+          <Pressable onPress={() => setFilter('DIRECTORY')} style={[adminStyles.segmentPill, tab === 'DIRECTORY' && adminStyles.segmentPillActive]}>
+            <Text style={[adminStyles.segmentText, tab === 'DIRECTORY' && adminStyles.segmentTextActive]}>Directory ({members.length})</Text>
+          </Pressable>
+          <Pressable onPress={() => selectedMember ? selectMemberForPermissions(selectedMember) : setFilter('PERMISSIONS')} style={[adminStyles.segmentPill, tab === 'PERMISSIONS' && adminStyles.segmentPillActive]}>
+            <Text style={[adminStyles.segmentText, tab === 'PERMISSIONS' && adminStyles.segmentTextActive]}>PERMISSIONS</Text>
+          </Pressable>
+        </View>
+
+        {tab === 'DIRECTORY' && (
+          <>
+            {canEdit && (
+              <View style={adminStyles.headerActions}>
+                <Text style={adminStyles.cardSub}>{members.length} team member(s) in directory</Text>
+                <Pressable
+                  onPress={() => openForm('staff', { id: null, name: '', email: '', phone: '', password: '', roleId: roles[0]?._id || '' })}
+                  style={adminStyles.actionBtn}
+                >
+                  <Text style={adminStyles.actionBtnText}>+ Onboard Staff</Text>
+                </Pressable>
               </View>
-              <Text style={adminStyles.cardSub}>
-                {role.name || 'Role'} · {user.email || ''} {user.phone ? `· ${user.phone}` : ''}
-              </Text>
-              {canEdit && role.code !== 'TENANT_OWNER' && (
-                <View style={adminStyles.wrapRow}>
-                  <Pressable
-                    onPress={() => runAction(() => helpers.updateStaffStatus(member._id, st === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'))}
-                    style={adminStyles.secondaryBtn}
-                    disabled={mutating}
-                  >
-                    <Text style={adminStyles.secondaryBtnText}>{st === 'ACTIVE' ? 'Suspend' : 'Activate'}</Text>
-                  </Pressable>
-                </View>
-              )}
-            </Card>
-          );
-        })}
+            )}
+            {!members.length && <Notice>No staff members returned.</Notice>}
+            {members.map((member) => {
+              const user = member.user || refObj(member.userId) || member;
+              const role = member.role || refObj(member.roleId) || {};
+              const st = String(member.status || member.membershipStatus || 'ACTIVE').toUpperCase();
+              const isOwner = String(role.code || '').toUpperCase() === 'TENANT_OWNER';
+              const modCount = isOwner
+                ? catalog.length
+                : Array.isArray(member.allowedModules)
+                ? member.allowedModules.length
+                : (member.defaultModules || []).length;
+              return (
+                <Card key={member._id}>
+                  <View style={adminStyles.rowBetween}>
+                    <Text style={adminStyles.cardTitle}>{user.name || 'Staff member'}</Text>
+                    <StatusChip label={st} tone={statusTone(st)} />
+                  </View>
+                  <Text style={adminStyles.cardSub}>
+                    {role.name || 'Role'} · {modCount} module(s) visible · {user.email || ''} {user.phone ? `· ${user.phone}` : ''}
+                  </Text>
+                  {canEdit && (
+                    <View style={adminStyles.wrapRow}>
+                      <Pressable
+                        onPress={() => selectMemberForPermissions(member)}
+                        style={adminStyles.secondaryBtn}
+                        disabled={mutating}
+                      >
+                        <Text style={adminStyles.secondaryBtnText}>Permissions</Text>
+                      </Pressable>
+                      {!isOwner && (
+                        <Pressable
+                          onPress={() => runAction(() => helpers.updateStaffStatus(member._id, st === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'))}
+                          style={adminStyles.secondaryBtn}
+                          disabled={mutating}
+                        >
+                          <Text style={adminStyles.secondaryBtnText}>{st === 'ACTIVE' ? 'Suspend' : 'Activate'}</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
+                </Card>
+              );
+            })}
+          </>
+        )}
+
+        {tab === 'PERMISSIONS' && (
+          <>
+            {!members.length ? (
+              <Notice>No staff members found.</Notice>
+            ) : (
+              <>
+                <SelectChips
+                  label="Select Staff Member"
+                  options={members}
+                  value={selectedMemberId}
+                  onChange={(id) => {
+                    const found = members.find((m) => m._id === id);
+                    if (found) selectMemberForPermissions(found);
+                  }}
+                  getValue={(m) => m._id}
+                  getLabel={(m) => (m.user || refObj(m.userId) || {}).name || 'Staff'}
+                />
+                {selectedMember && (
+                  <Card>
+                    <View style={adminStyles.rowBetween}>
+                      <Text style={adminStyles.cardTitle}>
+                        {(selectedMember.user || refObj(selectedMember.userId) || {}).name || 'Member'}
+                      </Text>
+                      <StatusChip
+                        label={isSelectedOwner ? 'All Modules (Owner)' : `${activeSelection.length} of ${catalog.length}`}
+                        tone="wine"
+                      />
+                    </View>
+                    <Text style={adminStyles.cardSub}>
+                      {selectedRole.name || 'Role'} · Select which modules appear in Web & Mobile Admin for this member.
+                    </Text>
+                    {!isSelectedOwner && (
+                      <View style={adminStyles.wrapRow}>
+                        <Pressable
+                          onPress={() => setForm({ ...form, permMemberId: selectedMemberId, permSelection: catalog.map((m) => m.key) })}
+                          style={adminStyles.secondaryBtn}
+                        >
+                          <Text style={adminStyles.secondaryBtnText}>Select All</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setForm({ ...form, permMemberId: selectedMemberId, permSelection: ['dashboard'] })}
+                          style={adminStyles.secondaryBtn}
+                        >
+                          <Text style={adminStyles.secondaryBtnText}>Dashboard Only</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => runAction(() => helpers.updateStaffModules(selectedMember._id, null), 'Reset to role default modules.')}
+                          style={adminStyles.secondaryBtn}
+                          disabled={mutating}
+                        >
+                          <Text style={adminStyles.secondaryBtnText}>Role Default</Text>
+                        </Pressable>
+                      </View>
+                    )}
+                  </Card>
+                )}
+
+                {catalog.map((mod) => {
+                  const checked = isSelectedOwner || activeSelection.includes(mod.key);
+                  return (
+                    <Pressable
+                      key={mod.key}
+                      disabled={isSelectedOwner || !canEdit}
+                      onPress={() => togglePermModule(mod.key)}
+                    >
+                      <Card style={checked ? { borderColor: colors.wine } : undefined}>
+                        <View style={adminStyles.rowBetween}>
+                          <View style={{ flex: 1, paddingRight: 8 }}>
+                            <Text style={adminStyles.cardTitle}>{mod.label}</Text>
+                            <Text style={adminStyles.cardSub}>{mod.group} · {mod.description}</Text>
+                          </View>
+                          <StatusChip label={checked ? 'Visible' : 'Hidden'} tone={checked ? 'green' : 'neutral'} />
+                        </View>
+                      </Card>
+                    </Pressable>
+                  );
+                })}
+
+                {canEdit && selectedMember && !isSelectedOwner && (
+                  <View style={adminStyles.headerActions}>
+                    <Text style={adminStyles.cardSub}>{activeSelection.length} module(s) selected</Text>
+                    <Pressable
+                      onPress={() =>
+                        runAction(async () => {
+                          await helpers.updateStaffModules(selectedMember._id, activeSelection);
+                        }, 'Staff module permissions saved.')
+                      }
+                      style={adminStyles.actionBtn}
+                      disabled={mutating}
+                    >
+                      <Text style={adminStyles.actionBtnText}>Save Permissions ({activeSelection.length})</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </>
+            )}
+          </>
+        )}
 
         <FormModal
           visible={modalState.activeModal === 'staff'}

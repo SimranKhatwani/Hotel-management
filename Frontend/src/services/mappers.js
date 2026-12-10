@@ -607,6 +607,9 @@ export function mapStaffMember(member, fallbackPropertyId = null) {
         : 'Management',
     active: member.membershipStatus === 'ACTIVE',
     status: member.membershipStatus,
+    allowedModules: Array.isArray(member.allowedModules) ? member.allowedModules : null,
+    defaultModules: Array.isArray(member.defaultModules) ? member.defaultModules : [],
+    permissions: Array.isArray(member.effectivePermissions) ? member.effectivePermissions : [],
     assignedBranches: member.assignedBranches || [],
   };
 }

@@ -2,7 +2,7 @@ import { Tenant, TenantMembership } from '../models/index.js';
 import { ApiError } from '../utils/apiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ACCOUNT_TYPES, ENTITY_STATUS, MEMBERSHIP_STATUS, SYSTEM_ROLE_CODES } from '../utils/constants.js';
-import { getPermissionCodesForRole, getSystemRoleByCode, isValidObjectId } from '../utils/rbacHelpers.js';
+import { resolveMembershipPermissions, getPermissionCodesForRole, getSystemRoleByCode, isValidObjectId } from '../utils/rbacHelpers.js';
 
 function extractRequestedTenantId(req) {
   return (
@@ -108,7 +108,7 @@ export const resolveTenant = asyncHandler(async (req, _res, next) => {
   req.tenant = tenant;
   req.membership = membership;
   req.role = role;
-  req.permissions = await getPermissionCodesForRole(role._id);
+  req.permissions = await resolveMembershipPermissions(membership, role);
 
   return next();
 });

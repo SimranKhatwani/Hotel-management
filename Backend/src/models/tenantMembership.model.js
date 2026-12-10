@@ -28,6 +28,10 @@ const tenantMembershipSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    allowedModules: {
+      type: [String],
+      default: null,
+    },
     joinedAt: {
       type: Date,
       default: Date.now,

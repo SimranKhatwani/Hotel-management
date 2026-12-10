@@ -523,6 +523,8 @@ export function HotelSaaSProvider({ children }) {
         hotelName: activeBranch?.hotelName || activeBranch?.name || activeMembership.tenant.name,
         memberships,
         permissions: activeMembership.permissions || [],
+        allowedModules:
+          Array.isArray(activeMembership.allowedModules) ? activeMembership.allowedModules : null,
       };
 
       setAuth((prev) => ({ ...prev, adminUser }));
@@ -806,6 +808,8 @@ export function HotelSaaSProvider({ children }) {
         hotelName: firstMembership.assignedBranches?.[0]?.branch?.name || firstMembership.tenant.name,
         memberships: data.memberships,
         permissions: firstMembership.permissions || [],
+        allowedModules:
+          Array.isArray(firstMembership.allowedModules) ? firstMembership.allowedModules : null,
       };
       setAuth((prev) => ({ ...prev, adminUser: initialAdminUser }));
 
@@ -1383,6 +1387,23 @@ export function HotelSaaSProvider({ children }) {
     }
   };
 
+  const updateStaffModules = async (membershipId, allowedModules) => {
+    try {
+      const res = await adminApi.updateStaffModules(membershipId, allowedModules);
+      await loadAdminWorkspace();
+      showToast(
+        allowedModules === null
+          ? 'Reset member permissions to role defaults.'
+          : 'Staff module permissions updated.'
+      );
+      return { ok: true, staff: res?.staff };
+    } catch (err) {
+      const msg = extractErrorMessage(err, 'Failed to update staff module permissions.');
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  };
+
   // ==================== COUPONS & RATES ====================
   const saveCoupon = async (_branchId, payload) => {
     try {
@@ -1837,6 +1858,7 @@ export function HotelSaaSProvider({ children }) {
     saveGuest,
     archiveGuest,
     saveEmployee,
+    updateStaffModules,
     saveCoupon,
     deleteCoupon,
     saveRateRule,

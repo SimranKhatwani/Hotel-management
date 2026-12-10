@@ -7,7 +7,7 @@ import { getErrorMessage } from '../services/apiClient';
 import { colors, radius, space, typography } from '../theme';
 import { Button, Card, HotelImage, Notice, Title } from '../components/ui';
 import { hotelImages } from '../assets/hotelImages';
-import AdminShell, { ADMIN_NAV_GROUPS } from '../components/AdminShell';
+import AdminShell, { ADMIN_NAV_GROUPS, canAccessAdminItem } from '../components/AdminShell';
 import { AdminOperationsView } from './AdminOperationsViews';
 import { AdminPropertyView } from './AdminPropertyViews';
 import { money } from './adminShared';
@@ -126,15 +126,17 @@ async function loadModuleDataset(moduleId) {
       return { kpis: res.kpis || {}, bookingsByStatus: res.bookingsByStatus || {} };
     }
     case 'staff': {
-      const [staffRes, rolesRes, branchRes] = await Promise.all([
+      const [staffRes, rolesRes, branchRes, modulesRes] = await Promise.all([
         staffApi.staff(),
         staffApi.roles(),
         staffApi.branches(),
+        staffApi.staffModules().catch(() => ({ modules: [] })),
       ]);
       return {
         staff: staffRes.staff || [],
         roles: rolesRes.roles || [],
         branches: branchRes.branches || [],
+        modules: modulesRes.modules || [],
       };
     }
     case 'notifications': {
@@ -160,10 +162,12 @@ export function AdminHomeScreen({ navigation }) {
     () => ADMIN_NAV_GROUPS
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => item.key !== 'dashboard' && (!item.permission || permissions.has(item.permission))),
+        items: group.items.filter(
+          (item) => item.key !== 'dashboard' && canAccessAdminItem(item, session?.activeMembership, permissions)
+        ),
       }))
       .filter((group) => group.items.length > 0),
-    [permissions]
+    [permissions, session?.activeMembership]
   );
 
   const load = useCallback(async (silent = false) => {

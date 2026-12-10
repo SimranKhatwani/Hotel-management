@@ -60,56 +60,68 @@ export const ADMIN_NAV_GROUPS = [
   {
     label: 'Operations',
     items: [
-      { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, screen: 'AdminHome', permission: null },
-      { key: 'frontdesk', label: 'Front Desk', icon: UserCheck, screen: 'AdminModule', moduleId: 'frontdesk', permission: 'booking.view' },
-      { key: 'bookings', label: 'Reservations', icon: ClipboardList, screen: 'AdminModule', moduleId: 'bookings', permission: 'booking.view' },
-      { key: 'inventory', label: 'Room Inventory', icon: CalendarDays, screen: 'AdminModule', moduleId: 'inventory', permission: 'room.view' },
-      { key: 'housekeeping', label: 'Housekeeping', icon: Sparkles, screen: 'AdminModule', moduleId: 'housekeeping', permission: 'housekeeping.view' },
-      { key: 'maintenance', label: 'Maintenance', icon: Wrench, screen: 'AdminModule', moduleId: 'maintenance', permission: 'maintenance.view' },
+      { key: 'dashboard', moduleKey: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, screen: 'AdminHome', permission: null },
+      { key: 'frontdesk', moduleKey: 'front-desk', label: 'Front Desk', icon: UserCheck, screen: 'AdminModule', moduleId: 'frontdesk', permission: 'booking.view' },
+      { key: 'bookings', moduleKey: 'reservations', label: 'Reservations', icon: ClipboardList, screen: 'AdminModule', moduleId: 'bookings', permission: 'booking.view' },
+      { key: 'inventory', moduleKey: 'inventory', label: 'Room Inventory', icon: CalendarDays, screen: 'AdminModule', moduleId: 'inventory', permission: 'room.view' },
+      { key: 'housekeeping', moduleKey: 'housekeeping', label: 'Housekeeping', icon: Sparkles, screen: 'AdminModule', moduleId: 'housekeeping', permission: 'housekeeping.view' },
+      { key: 'maintenance', moduleKey: 'maintenance', label: 'Maintenance', icon: Wrench, screen: 'AdminModule', moduleId: 'maintenance', permission: 'maintenance.view' },
     ],
   },
   {
     label: 'Property & Rates',
     items: [
-      { key: 'hotel-profile', label: 'Hotel Profile', icon: Building, screen: 'AdminModule', moduleId: 'hotel-profile', permission: 'hotel.view' },
-      { key: 'room-categories', label: 'Room Categories', icon: BedDouble, screen: 'AdminModule', moduleId: 'room-categories', permission: 'room.view' },
-      { key: 'rooms', label: 'Rooms', icon: DoorOpen, screen: 'AdminModule', moduleId: 'rooms', permission: 'room.view' },
-      { key: 'pricing', label: 'Rate & Pricing', icon: IndianRupee, screen: 'AdminModule', moduleId: 'pricing', permission: 'rate.view' },
-      { key: 'coupons', label: 'Coupons & Offers', icon: Tag, screen: 'AdminModule', moduleId: 'coupons', permission: 'coupon.view' },
+      { key: 'hotel-profile', moduleKey: 'hotel-profile', label: 'Hotel Profile', icon: Building, screen: 'AdminModule', moduleId: 'hotel-profile', permission: 'hotel.view' },
+      { key: 'room-categories', moduleKey: 'room-categories', label: 'Room Categories', icon: BedDouble, screen: 'AdminModule', moduleId: 'room-categories', permission: 'room.view' },
+      { key: 'rooms', moduleKey: 'rooms', label: 'Rooms', icon: DoorOpen, screen: 'AdminModule', moduleId: 'rooms', permission: 'room.view' },
+      { key: 'pricing', moduleKey: 'pricing', label: 'Rate & Pricing', icon: IndianRupee, screen: 'AdminModule', moduleId: 'pricing', permission: 'rate.view' },
+      { key: 'coupons', moduleKey: 'coupons', label: 'Coupons & Offers', icon: Tag, screen: 'AdminModule', moduleId: 'coupons', permission: 'coupon.view' },
     ],
   },
   {
     label: 'Guests & Revenue',
     items: [
-      { key: 'guests', label: 'Guests / CRM', icon: Users, screen: 'AdminModule', moduleId: 'guests', permission: 'guest.view' },
-      { key: 'payments', label: 'Payments & Billing', icon: CreditCard, screen: 'AdminModule', moduleId: 'payments', permission: 'payment.view' },
-      { key: 'folios', label: 'Guest Folios', icon: Receipt, screen: 'AdminModule', moduleId: 'folios', permission: 'folio.view' },
-      { key: 'restaurant', label: 'Restaurant & Dining', icon: UtensilsCrossed, screen: 'AdminModule', moduleId: 'restaurant', permission: 'service.view' },
-      { key: 'services', label: 'Guest Services', icon: Briefcase, screen: 'AdminModule', moduleId: 'services', permission: 'service.view' },
+      { key: 'guests', moduleKey: 'guests', label: 'Guests / CRM', icon: Users, screen: 'AdminModule', moduleId: 'guests', permission: 'guest.view' },
+      { key: 'payments', moduleKey: 'payments', label: 'Payments & Billing', icon: CreditCard, screen: 'AdminModule', moduleId: 'payments', permission: 'payment.view' },
+      { key: 'folios', moduleKey: 'folios', label: 'Guest Folios', icon: Receipt, screen: 'AdminModule', moduleId: 'folios', permission: 'folio.view' },
+      { key: 'restaurant', moduleKey: 'restaurant', label: 'Restaurant & Dining', icon: UtensilsCrossed, screen: 'AdminModule', moduleId: 'restaurant', permission: 'service.view' },
+      { key: 'services', moduleKey: 'services', label: 'Guest Services', icon: Briefcase, screen: 'AdminModule', moduleId: 'services', permission: 'service.view' },
     ],
   },
   {
     label: 'Website Management',
     items: [
-      { key: 'cms-overview', label: 'Website Overview', icon: LayoutDashboard, screen: 'AdminWebsiteCms', section: 'overview', permission: 'website.view' },
-      { key: 'cms-dining', label: 'Dining', icon: UtensilsCrossed, screen: 'AdminWebsiteCms', section: 'dining', permission: 'website.view' },
-      { key: 'cms-offers', label: 'Current Offers', icon: Tag, screen: 'AdminWebsiteCms', section: 'offers', permission: 'website.view' },
-      { key: 'cms-patrons', label: 'Notes from Our Patrons', icon: MessageSquare, screen: 'AdminWebsiteCms', section: 'patrons', permission: 'website.view' },
-      { key: 'cms-gallery', label: 'Hotel Gallery', icon: ImageIcon, screen: 'AdminWebsiteCms', section: 'gallery', permission: 'website.view' },
-      { key: 'cms-banners', label: 'Website Banners', icon: Globe, screen: 'AdminWebsiteCms', section: 'banners', permission: 'website.view' },
-      { key: 'cms-pages', label: 'Content Pages', icon: Building, screen: 'AdminWebsiteCms', section: 'pages', permission: 'website.view' },
+      { key: 'cms-overview', moduleKey: 'website-cms', label: 'Website Overview', icon: LayoutDashboard, screen: 'AdminWebsiteCms', section: 'overview', permission: 'website.view' },
+      { key: 'cms-dining', moduleKey: 'website-cms', label: 'Dining', icon: UtensilsCrossed, screen: 'AdminWebsiteCms', section: 'dining', permission: 'website.view' },
+      { key: 'cms-offers', moduleKey: 'website-cms', label: 'Current Offers', icon: Tag, screen: 'AdminWebsiteCms', section: 'offers', permission: 'website.view' },
+      { key: 'cms-patrons', moduleKey: 'website-cms', label: 'Notes from Our Patrons', icon: MessageSquare, screen: 'AdminWebsiteCms', section: 'patrons', permission: 'website.view' },
+      { key: 'cms-gallery', moduleKey: 'website-cms', label: 'Hotel Gallery', icon: ImageIcon, screen: 'AdminWebsiteCms', section: 'gallery', permission: 'website.view' },
+      { key: 'cms-banners', moduleKey: 'website-cms', label: 'Website Banners', icon: Globe, screen: 'AdminWebsiteCms', section: 'banners', permission: 'website.view' },
+      { key: 'cms-pages', moduleKey: 'website-cms', label: 'Content Pages', icon: Building, screen: 'AdminWebsiteCms', section: 'pages', permission: 'website.view' },
     ],
   },
   {
     label: 'Platform & Team',
     items: [
-      { key: 'reports', label: 'Reports & Analytics', icon: BarChart3, screen: 'AdminModule', moduleId: 'reports', permission: 'reports.view' },
-      { key: 'staff', label: 'Staff Management', icon: UserCog, screen: 'AdminModule', moduleId: 'staff', permission: 'staff.view' },
-      { key: 'notifications', label: 'Notifications', icon: Bell, screen: 'AdminModule', moduleId: 'notifications', permission: 'notification.view' },
-      { key: 'settings', label: 'Profile & Settings', icon: Settings, screen: 'AdminProfile', permission: null },
+      { key: 'reports', moduleKey: 'reports', label: 'Reports & Analytics', icon: BarChart3, screen: 'AdminModule', moduleId: 'reports', permission: 'reports.view' },
+      { key: 'staff', moduleKey: 'staff', label: 'Staff Management', icon: UserCog, screen: 'AdminModule', moduleId: 'staff', permission: 'staff.view' },
+      { key: 'notifications', moduleKey: 'notifications', label: 'Notifications', icon: Bell, screen: 'AdminModule', moduleId: 'notifications', permission: 'notification.view' },
+      { key: 'settings', moduleKey: 'settings', label: 'Profile & Settings', icon: Settings, screen: 'AdminProfile', permission: null },
     ],
   },
 ];
+
+export function canAccessAdminItem(item, membership, permissionsSet) {
+  if (!item) return false;
+  const roleCode = String(membership?.role?.code || '').toUpperCase();
+  if (roleCode === 'TENANT_OWNER' || roleCode === 'SUPER_ADMIN') {
+    return true;
+  }
+  if (Array.isArray(membership?.allowedModules) && item.moduleKey) {
+    return membership.allowedModules.includes(item.moduleKey);
+  }
+  return !item.permission || permissionsSet.has(item.permission);
+}
 
 function SidebarContent({
   session,
@@ -252,10 +264,10 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, chi
     () => ADMIN_NAV_GROUPS
       .map((group) => ({
         ...group,
-        items: group.items.filter((item) => !item.permission || permissions.has(item.permission)),
+        items: group.items.filter((item) => canAccessAdminItem(item, session?.activeMembership, permissions)),
       }))
       .filter((group) => group.items.length > 0),
-    [permissions]
+    [permissions, session?.activeMembership]
   );
 
   const visibleItems = useMemo(

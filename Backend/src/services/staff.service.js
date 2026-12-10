@@ -20,7 +20,14 @@ import {
   getPermissionCodesForRole,
   isValidObjectId,
   parsePagination,
+  resolveMembershipPermissions,
 } from '../utils/rbacHelpers.js';
+import {
+  ADMIN_MODULE_CATALOG,
+  VALID_MODULE_KEYS,
+  deriveModulesFromPermissions,
+  getPermissionsForModules,
+} from '../utils/moduleCatalog.js';
 import { sessionOpts, withTransaction } from '../utils/transactionHelper.js';
 import { recordAuditLog } from './audit.service.js';
 import { assertQuotaAvailable } from './subscriptionQuota.service.js';
@@ -116,8 +123,23 @@ async function getFormattedStaffMember(membershipId, tenantId) {
     .populate({ path: 'propertyId', select: 'name code city status' })
     .lean();
 
+  const roleId = membership.roleId?._id || membership.roleId;
+  const [rolePermSet, effectivePermSet] = await Promise.all([
+    roleId ? getPermissionCodesForRole(roleId) : Promise.resolve(new Set()),
+    resolveMembershipPermissions(membership, membership.roleId),
+  ]);
+  const roleCode = String(membership.roleId?.code || '').toUpperCase();
+
   return {
     ...membership,
+    allowedModules:
+      roleCode === SYSTEM_ROLE_CODES.TENANT_OWNER || roleCode === SYSTEM_ROLE_CODES.SUPER_ADMIN
+        ? null
+        : Array.isArray(membership.allowedModules)
+        ? membership.allowedModules
+        : null,
+    defaultModules: deriveModulesFromPermissions(rolePermSet, roleCode),
+    effectivePermissions: Array.from(effectivePermSet),
     branchAssignments: assignments,
   };
 }
@@ -219,10 +241,28 @@ export async function listStaff({
     assignmentsByMembership.get(key).push(assignment);
   }
 
-  const staff = memberships.map((m) => ({
-    ...m,
-    branchAssignments: assignmentsByMembership.get(m._id.toString()) || [],
-  }));
+  const staff = await Promise.all(
+    memberships.map(async (m) => {
+      const roleId = m.roleId?._id || m.roleId;
+      const roleCode = String(m.roleId?.code || '').toUpperCase();
+      const [rolePermSet, effectivePermSet] = await Promise.all([
+        roleId ? getPermissionCodesForRole(roleId) : Promise.resolve(new Set()),
+        resolveMembershipPermissions(m, m.roleId),
+      ]);
+      return {
+        ...m,
+        allowedModules:
+          roleCode === SYSTEM_ROLE_CODES.TENANT_OWNER || roleCode === SYSTEM_ROLE_CODES.SUPER_ADMIN
+            ? null
+            : Array.isArray(m.allowedModules)
+            ? m.allowedModules
+            : null,
+        defaultModules: deriveModulesFromPermissions(rolePermSet, roleCode),
+        effectivePermissions: Array.from(effectivePermSet),
+        branchAssignments: assignmentsByMembership.get(m._id.toString()) || [],
+      };
+    })
+  );
 
   return {
     staff,
@@ -609,4 +649,83 @@ export async function removeStaffBranchAssignment({
   });
 
   await BranchAssignment.deleteOne({ _id: existing._id });
+}
+
+export function listStaffModules() {
+  return { modules: ADMIN_MODULE_CATALOG };
+}
+
+export async function updateStaffModules({
+  membershipId,
+  tenantId,
+  allowedModules,
+  callerUser,
+  callerRole,
+  callerMembership,
+  callerPermissions,
+}) {
+  if (!isValidObjectId(membershipId)) {
+    throw new ApiError(400, 'Invalid staff membership ID format.');
+  }
+
+  const membership = await TenantMembership.findOne({ _id: membershipId, tenantId }).populate('roleId');
+  if (!membership) {
+    throw new ApiError(404, 'Staff member not found in this tenant.');
+  }
+
+  await assertStaffBranchAccess({
+    targetMembershipId: membership._id,
+    tenantId,
+    callerUser,
+    callerRole,
+    callerMembership,
+  });
+
+  if (membership.roleId?.code === SYSTEM_ROLE_CODES.TENANT_OWNER) {
+    throw new ApiError(403, 'TENANT_OWNER automatically retains access to all modules.');
+  }
+
+  if (allowedModules !== null && allowedModules !== undefined) {
+    if (!Array.isArray(allowedModules)) {
+      throw new ApiError(400, 'allowedModules must be an array of module keys or null.');
+    }
+
+    const sanitized = [...new Set(allowedModules.map((k) => String(k || '').trim()).filter(Boolean))];
+    const invalid = sanitized.filter((k) => !VALID_MODULE_KEYS.has(k));
+    if (invalid.length > 0) {
+      throw new ApiError(400, `Unsupported module key(s): ${invalid.join(', ')}`);
+    }
+
+    if (
+      callerUser.accountType !== ACCOUNT_TYPES.SUPER_ADMIN &&
+      callerRole?.code !== SYSTEM_ROLE_CODES.TENANT_OWNER
+    ) {
+      const requestedPerms = getPermissionsForModules(sanitized);
+      for (const perm of requestedPerms) {
+        if (!callerPermissions.has(perm)) {
+          throw new ApiError(
+            403,
+            `Privilege escalation denied: you cannot grant module permission '${perm}' that you do not hold.`
+          );
+        }
+      }
+    }
+
+    membership.allowedModules = sanitized;
+  } else {
+    membership.allowedModules = null;
+  }
+
+  await membership.save();
+
+  await recordAuditLog({
+    tenantId,
+    userId: callerUser._id,
+    action: 'STAFF_MODULES_UPDATED',
+    entityType: 'TenantMembership',
+    entityId: membership._id,
+    metadata: { allowedModules: membership.allowedModules },
+  });
+
+  return getFormattedStaffMember(membership._id, tenantId);
 }

@@ -136,3 +136,30 @@ export const deleteBranchAssignment = asyncHandler(async (req, res) => {
     data: {},
   });
 });
+
+export const getStaffModules = asyncHandler(async (_req, res) => {
+  const result = staffService.listStaffModules();
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Admin modules catalog fetched successfully',
+    data: result,
+  });
+});
+
+export const updateStaffModules = asyncHandler(async (req, res) => {
+  const staffMember = await staffService.updateStaffModules({
+    membershipId: req.params.id,
+    tenantId: req.tenant._id,
+    allowedModules: req.body.allowedModules ?? null,
+    callerUser: req.user,
+    callerRole: req.role,
+    callerMembership: req.membership,
+    callerPermissions: req.permissions,
+  });
+
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Staff module permissions updated successfully',
+    data: { staff: staffMember },
+  });
+});
