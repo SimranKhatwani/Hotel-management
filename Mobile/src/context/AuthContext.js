@@ -90,6 +90,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let socket = null;
+    let fallbackTimer = null;
     let active = true;
     (async () => {
       if (!session?.user?._id) {
@@ -112,11 +113,36 @@ export function AuthProvider({ children }) {
         bump();
       });
       socket.on('booking:updated', bump);
+      socket.on('room:updated', bump);
+      socket.on('housekeeping:updated', bump);
+      socket.on('maintenance:updated', bump);
+      socket.on('payment:updated', bump);
+      socket.on('folio:updated', bump);
+      socket.on('website-content:updated', bump);
       socket.on('table-reservation:new', bump);
       socket.on('table-reservation:updated', bump);
+      socket.on('connect', () => {
+        if (fallbackTimer) {
+          clearInterval(fallbackTimer);
+          fallbackTimer = null;
+        }
+      });
+      socket.on('disconnect', () => {
+        if (!fallbackTimer && active) {
+          fallbackTimer = setInterval(() => {
+            refreshUnreadCount(session);
+            bump();
+          }, 45000);
+        }
+      });
+      socket.on('reconnect', () => {
+        refreshUnreadCount(session);
+        bump();
+      });
     })();
     return () => {
       active = false;
+      if (fallbackTimer) clearInterval(fallbackTimer);
       if (socket) socket.disconnect();
     };
   }, [session?.user?._id, session?.accountType, session?.activeMembership?.tenant?._id]);

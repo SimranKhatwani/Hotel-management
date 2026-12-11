@@ -1,3 +1,8 @@
+/**
+ * Shared Web Application State Provider (Customer Website + Tenant Admin Console).
+ * Connects solely to backend REST APIs and scoped Socket.IO streams so MongoDB remains
+ * the single source of truth across public, customer, and admin portals.
+ */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   ADMIN_BRANCH_KEY,
@@ -41,18 +46,7 @@ import {
 import { TODAY, addDays } from '../utils/hotelLogic';
 import { HOTEL_GALLERY_DEFAULTS } from '../data/assets';
 
-const WISHLIST_KEY = 'aurelia_wishlist_v1';
-
 const HotelSaaSContext = createContext(null);
-
-function loadWishlist() {
-  try {
-    const raw = window.localStorage.getItem(WISHLIST_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
 
 export function HotelSaaSProvider({ children }) {
   const [state, setState] = useState({
@@ -71,7 +65,6 @@ export function HotelSaaSProvider({ children }) {
     folios: [],
     housekeepingTasks: [],
     maintenanceRequests: [],
-    lostAndFound: [],
     blockedDates: [],
     employees: [],
     roles: [],
@@ -82,7 +75,6 @@ export function HotelSaaSProvider({ children }) {
     customerTableReservations: [],
     notifications: [],
     customerNotifications: [],
-    wishlist: loadWishlist(),
     reviews: [],
     galleryItems: HOTEL_GALLERY_DEFAULTS,
     platformSettings: {
@@ -598,6 +590,19 @@ export function HotelSaaSProvider({ children }) {
 
     socket.on('booking:updated', () => {
       loadCustomerData();
+      loadPublicCatalog();
+    });
+
+    socket.on('payment:updated', () => {
+      loadCustomerData();
+    });
+
+    socket.on('folio:updated', () => {
+      loadCustomerData();
+    });
+
+    socket.on('website-content:updated', () => {
+      loadPublicCatalog();
     });
 
     socket.on('table-reservation:updated', ({ reservation }) => {
@@ -617,10 +622,32 @@ export function HotelSaaSProvider({ children }) {
       loadCustomerData();
     });
 
+    let fallbackTimer = null;
+    socket.on('connect', () => {
+      if (fallbackTimer) {
+        clearInterval(fallbackTimer);
+        fallbackTimer = null;
+      }
+    });
+    socket.on('disconnect', () => {
+      if (!fallbackTimer) {
+        fallbackTimer = setInterval(() => {
+          if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+            loadCustomerData();
+          }
+        }, 45000);
+      }
+    });
+    socket.on('reconnect', () => {
+      loadCustomerData();
+      loadPublicCatalog();
+    });
+
     return () => {
+      if (fallbackTimer) clearInterval(fallbackTimer);
       socket.disconnect();
     };
-  }, [auth.customerUser?.id, loadCustomerData, showToast]);
+  }, [auth.customerUser?.id, loadCustomerData, loadPublicCatalog, showToast]);
 
   // Real-time Socket.IO stream for authenticated Hotel Admin console
   useEffect(() => {
@@ -653,14 +680,47 @@ export function HotelSaaSProvider({ children }) {
       loadAdminWorkspace();
     });
 
-    socket.on('booking:updated', () => {
-      loadAdminWorkspace();
+    const syncAdminWorkspace = () => loadAdminWorkspace();
+    socket.on('booking:updated', syncAdminWorkspace);
+    socket.on('room:updated', () => {
+      syncAdminWorkspace();
+      loadPublicCatalog();
+    });
+    socket.on('housekeeping:updated', syncAdminWorkspace);
+    socket.on('maintenance:updated', syncAdminWorkspace);
+    socket.on('payment:updated', syncAdminWorkspace);
+    socket.on('folio:updated', syncAdminWorkspace);
+    socket.on('website-content:updated', () => {
+      syncAdminWorkspace();
+      loadPublicCatalog();
+    });
+
+    let adminFallbackTimer = null;
+    socket.on('connect', () => {
+      if (adminFallbackTimer) {
+        clearInterval(adminFallbackTimer);
+        adminFallbackTimer = null;
+      }
+    });
+    socket.on('disconnect', () => {
+      if (!adminFallbackTimer) {
+        adminFallbackTimer = setInterval(() => {
+          if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+            syncAdminWorkspace();
+          }
+        }, 45000);
+      }
+    });
+    socket.on('reconnect', () => {
+      syncAdminWorkspace();
+      loadPublicCatalog();
     });
 
     return () => {
+      if (adminFallbackTimer) clearInterval(adminFallbackTimer);
       socket.disconnect();
     };
-  }, [auth.adminUser?.id, auth.adminUser?.realTenantId, auth.adminUser?.branchId, loadAdminWorkspace, showToast]);
+  }, [auth.adminUser?.id, auth.adminUser?.realTenantId, auth.adminUser?.branchId, loadAdminWorkspace, loadPublicCatalog, showToast]);
 
   // ==================== PLAN & FEATURE HELPERS ====================
   const getTenantPlan = useCallback(
@@ -1389,11 +1449,6 @@ export function HotelSaaSProvider({ children }) {
     }
   };
 
-  const saveLostAndFound = () => {
-    showToast('Lost & Found log updated.');
-    return { ok: true };
-  };
-
   // ==================== GUESTS / CRM ====================
   const saveGuest = async (_branchId, payload) => {
     try {
@@ -1865,22 +1920,6 @@ export function HotelSaaSProvider({ children }) {
     }
   };
 
-  const toggleWishlist = (hotelId) => {
-    if (!hotelId) return;
-    setState((prev) => {
-      const exists = prev.wishlist.includes(hotelId);
-      const nextWishlist = exists
-        ? prev.wishlist.filter((id) => id !== hotelId)
-        : [...prev.wishlist, hotelId];
-      try {
-        window.localStorage.setItem(WISHLIST_KEY, JSON.stringify(nextWishlist));
-      } catch {
-        // ignore
-      }
-      return { ...prev, wishlist: nextWishlist };
-    });
-  };
-
   const addReview = (review) => {
     setState((prev) => ({
       ...prev,
@@ -1938,7 +1977,6 @@ export function HotelSaaSProvider({ children }) {
     createHousekeepingTask,
     updateHousekeepingTask,
     saveMaintenanceRequest,
-    saveLostAndFound,
     saveGuest,
     archiveGuest,
     saveEmployee,
@@ -1966,7 +2004,6 @@ export function HotelSaaSProvider({ children }) {
     markAllNotificationsRead,
     markCustomerNotificationRead,
     markAllCustomerNotificationsRead,
-    toggleWishlist,
     addReview,
     subscribeNewsletter,
   };

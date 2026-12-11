@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import { authenticateUser } from '../middleware/authenticate.js';
 import { authorizePermission } from '../middleware/authorize.js';
 import { resolveTenant, validateTenantOwnership } from '../middleware/resolveTenant.js';
@@ -11,9 +11,13 @@ import * as serviceController from '../controllers/service.controller.js';
 const router = Router();
 
 const createOrderValidation = [
-  body('bookingId').notEmpty().withMessage('bookingId is required'),
-  body('serviceId').notEmpty().withMessage('serviceId is required'),
+  body('bookingId').isMongoId().withMessage('bookingId must be a valid MongoDB ID'),
+  body('serviceId').isMongoId().withMessage('serviceId must be a valid MongoDB ID'),
   body('quantity').optional().isInt({ min: 1 }),
+];
+
+const idParamValidation = [
+  param('id').isMongoId().withMessage('id must be a valid MongoDB ID'),
 ];
 
 const updateStatusValidation = [
@@ -30,6 +34,7 @@ router.get('/table-reservations', authorizePermission('service.view'), serviceCo
 router.patch(
   '/table-reservations/:id/status',
   authorizePermission('service.manage'),
+  idParamValidation,
   updateTableStatusValidation,
   validateRequest,
   serviceController.updateTableReservationStatus
@@ -46,6 +51,7 @@ router.get('/', authorizePermission('service.view'), serviceController.getServic
 router.patch(
   '/:id/status',
   authorizePermission('service.manage'),
+  idParamValidation,
   updateStatusValidation,
   validateRequest,
   serviceController.updateServiceOrderStatus

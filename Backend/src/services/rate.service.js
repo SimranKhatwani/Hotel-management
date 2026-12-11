@@ -328,11 +328,20 @@ export async function updateRateRule({
     });
   }
 
+  const nextRateType = payload.rateType ? payload.rateType.toUpperCase() : rule.rateType;
+  const nextPrice = payload.price !== undefined ? Number(payload.price) : rule.price;
+  if (nextRateType === RATE_TYPES.FIXED && (!Number.isFinite(nextPrice) || nextPrice < 0)) {
+    throw new ApiError(400, 'FIXED rate rule price must be >= 0.');
+  }
+  if (nextRateType === RATE_TYPES.PERCENTAGE && (!Number.isFinite(nextPrice) || nextPrice < -100)) {
+    throw new ApiError(400, 'PERCENTAGE adjustment cannot be less than -100%.');
+  }
+
   if (payload.name !== undefined) rule.name = payload.name.trim();
   rule.startDate = nextStart;
   rule.endDate = nextEnd;
-  if (payload.price !== undefined) rule.price = payload.price;
-  if (payload.rateType !== undefined) rule.rateType = payload.rateType.toUpperCase();
+  rule.price = nextPrice;
+  rule.rateType = nextRateType;
   rule.daysOfWeek = nextDays;
   rule.priority = nextPriority;
   rule.status = nextStatus;

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { env } from '../config/env.js';
 import { ApiError } from '../utils/apiError.js';
 import { PAYMENT_METHODS, PAYMENT_STATUS } from '../utils/constants.js';
 
@@ -16,13 +17,16 @@ function normalizeWebhookEventType(rawType = '') {
   return normalized;
 }
 
+const configuredProvider = String(env.PAYMENT_PROVIDER || 'MOCK_GATEWAY').trim().toUpperCase();
+
 /**
  * Payment Gateway Adapter.
- * Uses MOCK_GATEWAY for local development/testing until real provider credentials and secrets
- * are configured in environment variables.
+ * Uses MOCK_GATEWAY for development/sandbox testing until live gateway provider credentials
+ * and webhook secrets are configured in environment variables.
  */
 export const paymentAdapter = {
-  mode: 'MOCK_DEVELOPMENT',
+  provider: configuredProvider,
+  mode: configuredProvider === 'MOCK_GATEWAY' ? 'MOCK_DEVELOPMENT' : 'LIVE_GATEWAY',
 
   async charge({ amount, method, bookingNumber, simulateFailure = false }) {
     const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -34,25 +38,28 @@ export const paymentAdapter = {
         status: PAYMENT_STATUS.SUCCESS,
         paidAt: new Date(),
         failureReason: null,
+        isSandbox: false,
       };
     }
 
     if (simulateFailure) {
       return {
-        gatewayProvider: 'MOCK_GATEWAY',
+        gatewayProvider: configuredProvider,
         transactionId: `MOCK-FAIL-${suffix}`,
         status: PAYMENT_STATUS.FAILED,
         paidAt: null,
         failureReason: 'Payment authorization declined by mock gateway adapter',
+        isSandbox: true,
       };
     }
 
     return {
-      gatewayProvider: 'MOCK_GATEWAY',
+      gatewayProvider: configuredProvider,
       transactionId: `MOCK-TXN-${suffix}`,
       status: PAYMENT_STATUS.SUCCESS,
       paidAt: new Date(),
       failureReason: null,
+      isSandbox: configuredProvider === 'MOCK_GATEWAY',
     };
   },
 

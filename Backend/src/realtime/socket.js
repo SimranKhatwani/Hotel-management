@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Server } from 'socket.io';
 import { env, normalizeOriginUrl, parseAllowedOrigins } from '../config/env.js';
 import {
@@ -88,6 +89,9 @@ export function initSocketServer(httpServer) {
 
       if (user.accountType === ACCOUNT_TYPES.TENANT_USER) {
         const requestedTenantId = socket.handshake.auth?.tenantId || null;
+        if (requestedTenantId && !mongoose.isValidObjectId(requestedTenantId)) {
+          return next(new Error('Invalid tenant scope for live socket connection.'));
+        }
         const membershipFilter = {
           userId: user._id,
           membershipStatus: MEMBERSHIP_STATUS.ACTIVE,
@@ -96,10 +100,10 @@ export function initSocketServer(httpServer) {
 
         const memberships = await TenantMembership.find(membershipFilter).lean();
         for (const membership of memberships) {
-          socket.data.tenantRooms.push(`tenant:${membership.tenantId.toString()}`);
           const role = await Role.findById(membership.roleId).select('code').lean();
 
           if (role?.code === SYSTEM_ROLE_CODES.TENANT_OWNER) {
+            socket.data.tenantRooms.push(`tenant:${membership.tenantId.toString()}`);
             const props = await Property.find({
               tenantId: membership.tenantId,
               status: ENTITY_STATUS.ACTIVE,
@@ -146,10 +150,6 @@ export function initSocketServer(httpServer) {
   return ioInstance;
 }
 
-export function getIo() {
-  return ioInstance;
-}
-
 /**
  * Emits an event to a specific user's connected clients.
  */
@@ -159,15 +159,15 @@ export function emitToUser(userId, event, payload) {
 }
 
 /**
- * Emits an event to property staff (or tenant-wide owners when propertyId is null).
+ * Emits an event to property staff and tenant owners in a deduplicated multi-room broadcast.
+ * Branch-restricted staff only join their assigned property room so branch isolation stays intact.
  */
 export function emitToProperty({ tenantId = null, propertyId = null }, event, payload) {
   if (!ioInstance) return;
-  if (propertyId) {
-    ioInstance.to(`property:${propertyId.toString()}`).emit(event, payload);
-    return;
-  }
-  if (tenantId) {
-    ioInstance.to(`tenant:${tenantId.toString()}`).emit(event, payload);
+  const rooms = [];
+  if (propertyId) rooms.push(`property:${propertyId.toString()}`);
+  if (tenantId) rooms.push(`tenant:${tenantId.toString()}`);
+  if (rooms.length > 0) {
+    ioInstance.to(rooms).emit(event, payload);
   }
 }

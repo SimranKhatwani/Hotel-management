@@ -17,6 +17,7 @@ import {
   parsePagination,
 } from '../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../utils/transactionHelper.js';
+import { emitToProperty, emitToUser } from '../realtime/socket.js';
 
 export function round2(value) {
   return Number((Math.round((Number(value) + Number.EPSILON) * 100) / 100).toFixed(2));
@@ -221,7 +222,23 @@ export async function addChargeToFolio({
     );
 
     const updated = await ensureAndRecalculateFolio(existingFolio.bookingId, session);
-    return { folio: updated.folio.toJSON(), charges: updated.charges };
+    const payloadOut = { folio: updated.folio.toJSON(), charges: updated.charges };
+    emitToProperty(
+      { tenantId: existingFolio.tenantId, propertyId: existingFolio.propertyId },
+      'folio:updated',
+      { folioId: existingFolio._id, bookingId: existingFolio.bookingId }
+    );
+    emitToProperty(
+      { tenantId: existingFolio.tenantId, propertyId: existingFolio.propertyId },
+      'booking:updated',
+      { bookingId: existingFolio.bookingId }
+    );
+    const bookingRow = await Booking.findById(existingFolio.bookingId).select('customerUserId').session(session).lean();
+    if (bookingRow?.customerUserId) {
+      emitToUser(bookingRow.customerUserId, 'folio:updated', { folioId: existingFolio._id, bookingId: existingFolio.bookingId });
+      emitToUser(bookingRow.customerUserId, 'booking:updated', { bookingId: existingFolio.bookingId });
+    }
+    return payloadOut;
   });
 }
 

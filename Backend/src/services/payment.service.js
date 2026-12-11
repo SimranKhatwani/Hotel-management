@@ -1,3 +1,9 @@
+/**
+ * Payment & Webhook Service.
+ * Enforces caller authorization (blocking staff-only CASH and failure injection from customers),
+ * caps charges at `folio.balanceDue`, processes gateway/desk payments and refunds inside transactions,
+ * recalculates folio/booking statuses, and emits scoped Socket.IO updates.
+ */
 import { env } from '../config/env.js';
 import { writeStructuredLog } from '../middleware/requestLogger.js';
 import { Booking, Guest, Payment, PaymentWebhookEvent } from '../models/index.js';
@@ -18,6 +24,7 @@ import {
 import { sessionOpts, withTransaction } from '../utils/transactionHelper.js';
 import { recordAuditLog } from './audit.service.js';
 import { ensureAndRecalculateFolio, round2 } from './folio.service.js';
+import { emitToProperty, emitToUser } from '../realtime/socket.js';
 import { createNotification, notifyCustomerAndBroadcast } from './notification.service.js';
 import { paymentAdapter } from './paymentAdapter.js';
 
@@ -64,6 +71,21 @@ export async function recordOrProcessPayment({
     }
 
     const method = payload.method.toUpperCase();
+    if (isCustomer && method === PAYMENT_METHODS.CASH) {
+      throw new ApiError(403, 'Desk cash payments can only be recorded by authorized hotel staff.');
+    }
+
+    const { folio: currentFolio } = await ensureAndRecalculateFolio(booking._id, session);
+    if (currentFolio.balanceDue <= 0) {
+      throw new ApiError(400, 'This booking folio is already paid in full.');
+    }
+    if (round2(amount) > round2(currentFolio.balanceDue)) {
+      throw new ApiError(
+        400,
+        `Payment amount (${amount}) exceeds remaining balance due (${currentFolio.balanceDue}).`
+      );
+    }
+
     if (isCustomer && method === PAYMENT_METHODS.PAY_AT_HOTEL) {
       // Customer selects Pay at Hotel -> creates PENDING payment record until settled at desk
       const { transactionId } = await paymentAdapter.charge({
@@ -90,15 +112,29 @@ export async function recordOrProcessPayment({
         sessionOpts(session)
       );
 
+      emitToProperty(
+        { tenantId: booking.tenantId, propertyId: booking.propertyId },
+        'payment:updated',
+        { bookingId: booking._id, paymentId: pendingPayment._id, status: pendingPayment.status }
+      );
+      if (booking.customerUserId) {
+        emitToUser(booking.customerUserId, 'payment:updated', {
+          bookingId: booking._id,
+          paymentId: pendingPayment._id,
+          status: pendingPayment.status,
+        });
+      }
+
       return { payment: pendingPayment.toJSON(), booking: booking.toJSON() };
     }
 
-    // Never trust frontend status='SUCCESS'; always execute through paymentAdapter
+    // Never trust frontend status='SUCCESS'; always execute through paymentAdapter.
+    // Customers cannot inject simulateFailure flags to alter gateway behavior.
     const adapterOutcome = await paymentAdapter.charge({
       amount,
       method,
       bookingNumber: booking.bookingNumber,
-      simulateFailure: Boolean(payload.simulateFailure),
+      simulateFailure: !isCustomer && Boolean(payload.simulateFailure),
     });
 
     const [payment] = await Payment.create(
@@ -133,6 +169,7 @@ export async function recordOrProcessPayment({
         sessionOpts(session)
       );
       await ensureAndRecalculateFolio(booking._id, session);
+      const refreshedBooking = await Booking.findById(booking._id).session(session);
 
       const guest = booking.guestId
         ? await Guest.findById(booking.guestId).select('email phone name').session(session).lean()
@@ -162,7 +199,7 @@ export async function recordOrProcessPayment({
       await notifyCustomerAndBroadcast({
         tenantId: booking.tenantId,
         propertyId: booking.propertyId,
-        booking,
+        booking: refreshedBooking || booking,
         guestId: booking.guestId,
         email: guest?.email || null,
         eventType: 'PAYMENT_CONFIRMED',
@@ -172,9 +209,37 @@ export async function recordOrProcessPayment({
         entityId: payment._id,
         idempotencyKey: `customer:payment:${payment._id}:confirmed`,
         socketEvent: 'booking:updated',
-        socketPayload: { bookingId: booking._id, paymentStatus: booking.paymentStatus },
+        socketPayload: {
+          bookingId: booking._id,
+          paymentStatus: refreshedBooking?.paymentStatus || booking.paymentStatus,
+        },
         session,
       });
+
+      emitToProperty(
+        { tenantId: booking.tenantId, propertyId: booking.propertyId },
+        'payment:updated',
+        { bookingId: booking._id, paymentId: payment._id, status: payment.status }
+      );
+      emitToProperty(
+        { tenantId: booking.tenantId, propertyId: booking.propertyId },
+        'folio:updated',
+        { bookingId: booking._id }
+      );
+      if (booking.customerUserId) {
+        emitToUser(booking.customerUserId, 'payment:updated', {
+          bookingId: booking._id,
+          paymentId: payment._id,
+          status: payment.status,
+        });
+        emitToUser(booking.customerUserId, 'folio:updated', { bookingId: booking._id });
+      }
+    } else {
+      emitToProperty(
+        { tenantId: booking.tenantId, propertyId: booking.propertyId },
+        'payment:updated',
+        { bookingId: booking._id, paymentId: payment._id, status: payment.status }
+      );
     }
 
     await recordAuditLog(
@@ -409,6 +474,23 @@ export async function refundPayment({
         socketPayload: { bookingId: refundedBooking._id, paymentStatus: refundedBooking.paymentStatus },
         session,
       });
+      emitToProperty(
+        { tenantId: payment.tenantId, propertyId: payment.propertyId },
+        'payment:updated',
+        { bookingId: refundedBooking._id, paymentId: payment._id, status: payment.status }
+      );
+      emitToProperty(
+        { tenantId: payment.tenantId, propertyId: payment.propertyId },
+        'folio:updated',
+        { bookingId: refundedBooking._id }
+      );
+      if (refundedBooking.customerUserId) {
+        emitToUser(refundedBooking.customerUserId, 'payment:updated', {
+          bookingId: refundedBooking._id,
+          paymentId: payment._id,
+          status: payment.status,
+        });
+      }
     }
 
     return { payment: payment.toJSON(), refundRecord: refundEntry.toJSON() };
@@ -499,6 +581,7 @@ export async function cancelRefund({
 
     const updatedBooking = await Booking.findById(targetPayment.bookingId).session(session);
     if (updatedBooking) {
+      const cancelSeqKey = activeChildRefunds.map((entry) => entry._id.toString()).sort().join(',') || 'none';
       await notifyCustomerAndBroadcast({
         tenantId: targetPayment.tenantId,
         propertyId: targetPayment.propertyId,
@@ -509,11 +592,28 @@ export async function cancelRefund({
         message: `The refund of INR ${cancelledAmount} for booking ${updatedBooking.bookingNumber} has been cancelled and the payment status restored.${reason ? ` Note: ${reason}` : ''}`,
         entityType: 'Payment',
         entityId: targetPayment._id,
-        idempotencyKey: `customer:refund-cancel:${targetPayment._id}:${Date.now()}`,
+        idempotencyKey: `customer:refund-cancel:${targetPayment._id}:${cancelSeqKey}`,
         socketEvent: 'booking:updated',
         socketPayload: { bookingId: updatedBooking._id, paymentStatus: updatedBooking.paymentStatus },
         session,
       });
+      emitToProperty(
+        { tenantId: targetPayment.tenantId, propertyId: targetPayment.propertyId },
+        'payment:updated',
+        { bookingId: updatedBooking._id, paymentId: targetPayment._id, status: targetPayment.status }
+      );
+      emitToProperty(
+        { tenantId: targetPayment.tenantId, propertyId: targetPayment.propertyId },
+        'folio:updated',
+        { bookingId: updatedBooking._id }
+      );
+      if (updatedBooking.customerUserId) {
+        emitToUser(updatedBooking.customerUserId, 'payment:updated', {
+          bookingId: updatedBooking._id,
+          paymentId: targetPayment._id,
+          status: targetPayment.status,
+        });
+      }
     }
 
     return { payment: targetPayment.toJSON(), cancelledRefundCount: activeChildRefunds.length };
@@ -667,6 +767,28 @@ export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }
         }
 
         await ensureAndRecalculateFolio(booking._id, session);
+        const refundedWebhookBooking = await Booking.findById(booking._id).session(session);
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'payment:updated',
+          { bookingId: booking._id, paymentId: targetPayment._id, status: targetPayment.status }
+        );
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'booking:updated',
+          { bookingId: booking._id, paymentStatus: refundedWebhookBooking?.paymentStatus || booking.paymentStatus }
+        );
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'folio:updated',
+          { bookingId: booking._id }
+        );
+        if (booking.customerUserId) {
+          emitToUser(booking.customerUserId, 'booking:updated', {
+            bookingId: booking._id,
+            paymentStatus: refundedWebhookBooking?.paymentStatus || booking.paymentStatus,
+          });
+        }
 
         const guest = booking.guestId
           ? await Guest.findById(booking.guestId).select('email phone name').session(session).lean()
@@ -693,10 +815,11 @@ export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }
           session
         );
 
+        const refreshedWebhookBooking = await Booking.findById(booking._id).session(session);
         await notifyCustomerAndBroadcast({
           tenantId: booking.tenantId,
           propertyId: booking.propertyId,
-          booking,
+          booking: refreshedWebhookBooking || booking,
           guestId: booking.guestId,
           email: guest?.email || null,
           eventType: 'PAYMENT_CONFIRMED',
@@ -706,9 +829,22 @@ export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }
           entityId: affectedPayment._id,
           idempotencyKey: `customer:payment:${affectedPayment._id}:confirmed`,
           socketEvent: 'booking:updated',
-          socketPayload: { bookingId: booking._id, paymentStatus: booking.paymentStatus },
+          socketPayload: {
+            bookingId: booking._id,
+            paymentStatus: refreshedWebhookBooking?.paymentStatus || booking.paymentStatus,
+          },
           session,
         });
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'payment:updated',
+          { bookingId: booking._id, paymentId: affectedPayment._id, status: affectedPayment.status }
+        );
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'folio:updated',
+          { bookingId: booking._id }
+        );
 
         await recordAuditLog(
           {
@@ -792,6 +928,11 @@ export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }
           },
           session
         );
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'payment:updated',
+          { bookingId: booking._id, paymentId: affectedPayment._id, status: PAYMENT_STATUS.FAILED }
+        );
       } else if (parsed.eventType === 'PAYMENT_REFUNDED') {
         const targetPayment = await Payment.findOne({
           bookingId: booking._id,
@@ -854,6 +995,28 @@ export async function processPaymentWebhook({ rawBody, headers = {}, body = {} }
         affectedPayment = targetPayment;
 
         await ensureAndRecalculateFolio(booking._id, session);
+        const refundedWebhookBooking = await Booking.findById(booking._id).session(session);
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'payment:updated',
+          { bookingId: booking._id, paymentId: targetPayment._id, status: targetPayment.status }
+        );
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'booking:updated',
+          { bookingId: booking._id, paymentStatus: refundedWebhookBooking?.paymentStatus || booking.paymentStatus }
+        );
+        emitToProperty(
+          { tenantId: booking.tenantId, propertyId: booking.propertyId },
+          'folio:updated',
+          { bookingId: booking._id }
+        );
+        if (booking.customerUserId) {
+          emitToUser(booking.customerUserId, 'booking:updated', {
+            bookingId: booking._id,
+            paymentStatus: refundedWebhookBooking?.paymentStatus || booking.paymentStatus,
+          });
+        }
 
         await recordAuditLog(
           {

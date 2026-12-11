@@ -13,7 +13,6 @@ const housekeepingTaskSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Property',
       required: true,
-      index: true,
     },
     roomId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -75,5 +74,6 @@ const housekeepingTaskSchema = new mongoose.Schema(
 );
 
 housekeepingTaskSchema.index({ propertyId: 1, status: 1, roomId: 1 });
+housekeepingTaskSchema.index({ roomId: 1, status: 1 });
 
 export const HousekeepingTask = mongoose.model('HousekeepingTask', housekeepingTaskSchema);

@@ -15,6 +15,7 @@ import {
   parsePagination,
 } from '../utils/rbacHelpers.js';
 import { createNotification } from './notification.service.js';
+import { emitToProperty } from '../realtime/socket.js';
 import { syncRoomReservationState } from './room.service.js';
 
 export async function createHousekeepingTask({ tenantId, propertyId, payload }) {
@@ -148,6 +149,11 @@ export async function updateHousekeepingTask({
   if (payload.description !== undefined) task.description = payload.description.trim();
 
   await task.save();
+  emitToProperty(
+    { tenantId: task.tenantId, propertyId: task.propertyId },
+    'housekeeping:updated',
+    { taskId: task._id, status: task.status }
+  );
   return { task: task.toJSON() };
 }
 
@@ -179,6 +185,11 @@ export async function updateHousekeepingTaskStatus({
   if (requestedStatus === HOUSEKEEPING_STATUS.COMPLETED && !inspectionPassed) {
     task.status = HOUSEKEEPING_STATUS.INSPECTION_REQUIRED;
     await task.save();
+    emitToProperty(
+      { tenantId: task.tenantId, propertyId: task.propertyId },
+      'housekeeping:updated',
+      { taskId: task._id, status: task.status }
+    );
     return {
       task: task.toJSON(),
       roomUpdatedToAvailable: false,
@@ -207,5 +218,17 @@ export async function updateHousekeepingTaskStatus({
   }
 
   await task.save();
+  emitToProperty(
+    { tenantId: task.tenantId, propertyId: task.propertyId },
+    'housekeeping:updated',
+    { taskId: task._id, status: task.status, roomUpdatedToAvailable }
+  );
+  if (roomUpdatedToAvailable) {
+    emitToProperty(
+      { tenantId: task.tenantId, propertyId: task.propertyId },
+      'room:updated',
+      { roomId: task.roomId, status: ROOM_STATUS.AVAILABLE }
+    );
+  }
   return { task: task.toJSON(), roomUpdatedToAvailable };
 }

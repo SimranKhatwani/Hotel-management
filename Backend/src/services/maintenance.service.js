@@ -16,6 +16,7 @@ import {
   parsePagination,
 } from '../utils/rbacHelpers.js';
 import { createNotification } from './notification.service.js';
+import { emitToProperty } from '../realtime/socket.js';
 import { syncRoomReservationState } from './room.service.js';
 
 export async function createMaintenanceRequest({ tenantId, propertyId, payload }) {
@@ -159,6 +160,11 @@ export async function updateMaintenanceRequest({
   if (payload.priority !== undefined) request.priority = payload.priority.toUpperCase();
 
   await request.save();
+  emitToProperty(
+    { tenantId: request.tenantId, propertyId: request.propertyId },
+    'maintenance:updated',
+    { requestId: request._id, status: request.status }
+  );
   return { maintenanceRequest: request.toJSON() };
 }
 
@@ -207,5 +213,17 @@ export async function updateMaintenanceStatus({
   }
 
   await request.save();
+  emitToProperty(
+    { tenantId: request.tenantId, propertyId: request.propertyId },
+    'maintenance:updated',
+    { requestId: request._id, status: request.status, roomRestoredToAvailable }
+  );
+  if (roomRestoredToAvailable) {
+    emitToProperty(
+      { tenantId: request.tenantId, propertyId: request.propertyId },
+      'room:updated',
+      { roomId: request.roomId, status: ROOM_STATUS.AVAILABLE }
+    );
+  }
   return { maintenanceRequest: request.toJSON(), roomRestoredToAvailable };
 }

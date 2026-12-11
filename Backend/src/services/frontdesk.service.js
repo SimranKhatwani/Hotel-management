@@ -1,3 +1,9 @@
+/**
+ * Front Desk Operations Service.
+ * Handles arrivals, departures, room check-in (`CONFIRMED` -> `CHECKED_IN`, sets rooms `OCCUPIED`),
+ * and check-out (validates folio settlement or balance policy, transitions rooms to `CLEANING`,
+ * opens an automatic housekeeping task, and notifies connected clients).
+ */
 import mongoose from 'mongoose';
 import {
   Booking,

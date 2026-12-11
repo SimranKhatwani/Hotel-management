@@ -7,7 +7,6 @@ const folioSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Tenant',
       required: true,
-      index: true,
     },
     propertyId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -58,5 +57,7 @@ const folioSchema = new mongoose.Schema(
     },
   }
 );
+
+folioSchema.index({ tenantId: 1, propertyId: 1, status: 1 });
 
 export const Folio = mongoose.model('Folio', folioSchema);

@@ -7,7 +7,6 @@ const paymentSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Tenant',
       required: true,
-      index: true,
     },
     propertyId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -79,6 +78,11 @@ const paymentSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    notes: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     paidAt: {
       type: Date,
       default: null,
@@ -101,6 +105,7 @@ const paymentSchema = new mongoose.Schema(
 );
 
 paymentSchema.index({ tenantId: 1, propertyId: 1, bookingId: 1, status: 1 });
+paymentSchema.index({ parentPaymentId: 1, paymentType: 1, status: 1 });
 
 // Prevent arbitrary deletion of financial payment history
 paymentSchema.pre(['deleteOne', 'deleteMany', 'findOneAndDelete'], function blockPaymentDelete() {

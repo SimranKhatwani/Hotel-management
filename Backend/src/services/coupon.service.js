@@ -173,6 +173,13 @@ export async function updateCoupon({ couponId, tenantId, payload }) {
     }
   }
 
+  if (coupon.validUntil <= coupon.validFrom) {
+    throw new ApiError(400, 'validUntil must be after validFrom.');
+  }
+  if (coupon.discountType === COUPON_DISCOUNT_TYPES.PERCENTAGE && Number(coupon.discountValue) > 100) {
+    throw new ApiError(400, 'Percentage discount cannot exceed 100%.');
+  }
+
   await coupon.save();
   return { coupon: coupon.toJSON() };
 }

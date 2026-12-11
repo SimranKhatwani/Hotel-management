@@ -1,3 +1,9 @@
+/**
+ * Booking Lifecycle & Availability Service.
+ * Manages transactional room allocations using optimistic `bookingLockVersion` checks,
+ * authoritative RateRule + meal-plan + coupon + GST totals, status transitions,
+ * room state sync (`AVAILABLE` / `RESERVED`), folio recalculation, and Socket.IO broadcasts.
+ */
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import {
@@ -1128,6 +1134,13 @@ export async function cancelBooking({
   const bookingRooms = await BookingRoom.find({ bookingId: updatedBooking._id }).select('roomId').lean();
   await syncRoomReservationState(bookingRooms.map((br) => br.roomId));
 
+  if (updatedBooking.couponId) {
+    await Coupon.updateOne(
+      { _id: updatedBooking.couponId, usedCount: { $gt: 0 } },
+      { $inc: { usedCount: -1 } }
+    );
+  }
+
   const cancelGuest = updatedBooking.guestId
     ? await mongoose.models.Guest.findById(updatedBooking.guestId).select('email phone name').lean()
     : null;
@@ -1217,6 +1230,7 @@ export async function getBookingsCalendar({ tenantId, callerUser, callerRole, me
     .populate({ path: 'guestId', select: 'name phone' })
     .populate({ path: 'propertyId', select: 'name code' })
     .sort({ checkIn: 1 })
+    .limit(500)
     .lean();
 
   return { startDate, endDate, bookings };

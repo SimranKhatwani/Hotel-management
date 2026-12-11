@@ -1,13 +1,25 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Hotel Management SaaS — Web Frontend
 
+React 19 + Vite (JavaScript/JSX) web frontend containing the Customer Booking Website, Tenant Admin Operations Console, and Super Admin Governance Portal (`/sd`).
 
-**Prerequisites:**  Node.js
+## Structure (`src/`)
 
+- `App.jsx`: Route configuration separating Public Customer routes, Tenant Admin (`/admin/*`), and Super Admin (`/sd/*`).
+- `context/HotelSaaSContext.jsx`: Database-backed application state, customer/admin authentication, Socket.IO real-time synchronization, and API mutation wrappers.
+- `services/`:
+  - `apiClients.js`: Axios instances (`publicClient`, `customerClient`, `adminClient`) with token attachment and refresh rotation.
+  - `hotelBackendApi.js`: Standardized REST calls to the Express backend.
+  - `mappers.js`: Normalizes backend MongoDB documents into frontend view models.
+  - `socketClient.js`: Authenticated Socket.IO client wrapper.
+- `modules/superadmin/`: Isolated Super Admin portal (`/sd`, `/sd/dashboard`, `/sd/tenants`, `/sd/tenants/:id`, `/sd/users`, `/sd/plans`, `/sd/subscriptions`, `/sd/reports`, `/sd/settings`) with independent `SuperAdminAuthContext` and `SuperAdminGuard`.
+- `pages/customer/`: Public collection landing, hotel details, room search & availability, checkout checkout with coupons/GST, customer login/account portal, dining table reservations.
+- `pages/admin/`: Executive Operations Dashboard, Front Desk, Reservations, Room Inventory calendar, Room Categories, Rooms, Rates, Coupons, Guests, Payments & Billing, Housekeeping, Staff & Module Permissions, Restaurant & Dining, Guest Services, Website Management (GridFS), Reports, Notifications, Settings.
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+## Running Locally
+
+```sh
+cp .env.example .env
+npm install
+npm run dev      # Starts Vite dev server on http://localhost:5173 (proxies /api & /socket.io to 127.0.0.1:5000)
+npm run build    # Builds production dist bundle
+```

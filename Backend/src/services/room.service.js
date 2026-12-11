@@ -21,6 +21,7 @@ import {
   parsePagination,
 } from '../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../utils/transactionHelper.js';
+import { emitToProperty } from '../realtime/socket.js';
 import { assertQuotaAvailable } from './subscriptionQuota.service.js';
 
 export async function createRoom({ tenantId, propertyId, payload }) {
@@ -259,6 +260,11 @@ export async function updateRoom({ roomId, tenantId, payload, callerUser, caller
   if (payload.description !== undefined) room.description = payload.description.trim();
 
   await room.save();
+  emitToProperty(
+    { tenantId: room.tenantId, propertyId: room.propertyId },
+    'room:updated',
+    { roomId: room._id, status: room.status }
+  );
   return { room: room.toJSON() };
 }
 
@@ -422,9 +428,19 @@ export async function updateRoomStatus({
   if (nextStatus === ROOM_STATUS.AVAILABLE) {
     await syncRoomReservationState([room._id]);
     const refreshed = await Room.findById(room._id);
+    emitToProperty(
+      { tenantId: refreshed.tenantId, propertyId: refreshed.propertyId },
+      'room:updated',
+      { roomId: refreshed._id, status: refreshed.status }
+    );
     return { room: refreshed.toJSON() };
   }
 
+  emitToProperty(
+    { tenantId: room.tenantId, propertyId: room.propertyId },
+    'room:updated',
+    { roomId: room._id, status: room.status }
+  );
   return { room: room.toJSON() };
 }
 

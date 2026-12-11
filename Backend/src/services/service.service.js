@@ -17,6 +17,7 @@ import {
   parsePagination,
 } from '../utils/rbacHelpers.js';
 import { sessionOpts, withTransaction } from '../utils/transactionHelper.js';
+import { emitToProperty, emitToUser } from '../realtime/socket.js';
 import { ensureAndRecalculateFolio, round2, SERVICE_GST_RATE } from './folio.service.js';
 
 export async function createHotelService({ tenantId, propertyId, payload }) {
@@ -207,6 +208,19 @@ export async function createServiceOrder({
       await ensureAndRecalculateFolio(booking._id, session);
     }
 
+    emitToProperty(
+      { tenantId, propertyId: booking.propertyId },
+      'folio:updated',
+      { bookingId: booking._id, serviceOrderId: order._id }
+    );
+    emitToProperty(
+      { tenantId, propertyId: booking.propertyId },
+      'booking:updated',
+      { bookingId: booking._id }
+    );
+    if (booking.customerUserId) {
+      emitToUser(booking.customerUserId, 'booking:updated', { bookingId: booking._id });
+    }
     return { serviceOrder: order.toJSON() };
   });
 }
@@ -267,7 +281,27 @@ export async function updateServiceOrderStatus({
     membership,
   });
 
-  order.status = status.toUpperCase();
+  const nextStatus = status.toUpperCase();
+  const currentStatus = String(order.status || '').toUpperCase();
+  if (
+    currentStatus === SERVICE_ORDER_STATUS.CANCELLED &&
+    nextStatus !== SERVICE_ORDER_STATUS.CANCELLED
+  ) {
+    throw new ApiError(400, 'Cannot reopen a cancelled service order.');
+  }
+  if (
+    currentStatus === SERVICE_ORDER_STATUS.DELIVERED &&
+    nextStatus === SERVICE_ORDER_STATUS.CANCELLED
+  ) {
+    throw new ApiError(400, 'Cannot cancel a service order after delivery/billing.');
+  }
+
+  order.status = nextStatus;
   await order.save();
+  emitToProperty(
+    { tenantId: order.tenantId, propertyId: order.propertyId },
+    'folio:updated',
+    { bookingId: order.bookingId, serviceOrderId: order._id, status: order.status }
+  );
   return { serviceOrder: order.toJSON() };
 }

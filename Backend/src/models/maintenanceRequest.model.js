@@ -13,7 +13,6 @@ const maintenanceRequestSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Property',
       required: true,
-      index: true,
     },
     roomId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -71,5 +70,6 @@ const maintenanceRequestSchema = new mongoose.Schema(
 );
 
 maintenanceRequestSchema.index({ propertyId: 1, status: 1, priority: 1 });
+maintenanceRequestSchema.index({ roomId: 1, status: 1, markRoomUnderMaintenance: 1 });
 
 export const MaintenanceRequest = mongoose.model('MaintenanceRequest', maintenanceRequestSchema);

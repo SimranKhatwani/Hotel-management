@@ -102,25 +102,34 @@ export async function createTableReservation({ propertyId, payload, callerUser =
         .select('_id')
         .lean();
 
-  const reservation = await TableReservation.create({
-    tenantId: property.tenantId,
-    propertyId: property._id,
-    reservationNumber: generateReservationNumber(),
-    diningContentId,
-    venueTitle,
-    venueLocation,
-    userId: resolvedUserId || null,
-    guestId: matchedGuest?._id || null,
-    guestName,
-    guestEmail,
-    guestPhone,
-    reservationDate,
-    timeSlot,
-    partySize,
-    seatingPreference: String(payload.seatingPreference || 'Courtyard Seating').trim(),
-    specialRequests: String(payload.specialRequests || '').trim(),
-    status: TABLE_RESERVATION_STATUS.PENDING,
-  });
+  let reservation = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    try {
+      reservation = await TableReservation.create({
+        tenantId: property.tenantId,
+        propertyId: property._id,
+        reservationNumber: generateReservationNumber(),
+        diningContentId,
+        venueTitle,
+        venueLocation,
+        userId: resolvedUserId || null,
+        guestId: matchedGuest?._id || null,
+        guestName,
+        guestEmail,
+        guestPhone,
+        reservationDate,
+        timeSlot,
+        partySize,
+        seatingPreference: String(payload.seatingPreference || 'Courtyard Seating').trim(),
+        specialRequests: String(payload.specialRequests || '').trim(),
+        status: TABLE_RESERVATION_STATUS.PENDING,
+      });
+      break;
+    } catch (err) {
+      if (err?.code === 11000 && attempt < 4) continue;
+      throw err;
+    }
+  }
 
   const serialized = reservation.toJSON();
 

@@ -5,10 +5,20 @@ import { authorizePermission } from '../middleware/authorize.js';
 import { requireFeature } from '../middleware/requireFeature.js';
 import { resolveTenant, validateTenantOwnership } from '../middleware/resolveTenant.js';
 import { validateRequest } from '../middleware/validateRequest.js';
-import { COUPON_DISCOUNT_TYPES, ENTITY_STATUS } from '../utils/constants.js';
+import { ACCOUNT_TYPES, COUPON_DISCOUNT_TYPES, ENTITY_STATUS } from '../utils/constants.js';
 import * as couponController from '../controllers/coupon.controller.js';
 
 const router = Router();
+
+const enforceStaffCouponValidationScope = (req, res, next) => {
+  if (req.user?.accountType === ACCOUNT_TYPES.TENANT_USER) {
+    return validateTenantOwnership(req, res, (err) => {
+      if (err) return next(err);
+      return authorizePermission('coupon.view')(req, res, next);
+    });
+  }
+  return next();
+};
 
 const createCouponValidation = [
   body('code').trim().notEmpty().withMessage('Coupon code is required').isLength({ min: 3, max: 40 }),
@@ -38,8 +48,14 @@ const validateCouponPayload = [
 
 router.use(authenticateUser, resolveTenant);
 
-// Customers and staff can validate coupons (tenant derived from propertyId for customers)
-router.post('/validate', validateCouponPayload, validateRequest, couponController.validateCoupon);
+// Customers validate branch coupons derived from propertyId; tenant staff require tenant membership and permission
+router.post(
+  '/validate',
+  enforceStaffCouponValidationScope,
+  validateCouponPayload,
+  validateRequest,
+  couponController.validateCoupon
+);
 
 router.use(validateTenantOwnership, requireFeature('coupons'));
 

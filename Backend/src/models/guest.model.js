@@ -7,7 +7,6 @@ const guestSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Tenant',
       required: true,
-      index: true,
     },
     propertyId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -83,5 +82,6 @@ const guestSchema = new mongoose.Schema(
 
 guestSchema.index({ tenantId: 1, phone: 1 });
 guestSchema.index({ tenantId: 1, email: 1 });
+guestSchema.index({ tenantId: 1, userId: 1 });
 
 export const Guest = mongoose.model('Guest', guestSchema);

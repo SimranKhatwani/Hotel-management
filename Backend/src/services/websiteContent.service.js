@@ -9,6 +9,7 @@ import { ApiError } from '../utils/apiError.js';
 import { ENTITY_STATUS } from '../utils/constants.js';
 import { isValidObjectId, parsePagination } from '../utils/rbacHelpers.js';
 import { recordAuditLog } from './audit.service.js';
+import { emitToProperty } from '../realtime/socket.js';
 import { WEBSITE_UPLOAD_DIR } from '../config/websiteUpload.js';
 
 const CONTENT_ASSET_PATH = '/public/website-assets/';
@@ -270,6 +271,11 @@ export async function createTenantWebsiteContent({
     content: item,
   });
   invalidateWebsiteCache(propertyId);
+  emitToProperty(
+    { tenantId, propertyId },
+    'website-content:updated',
+    { itemId: item._id, action: item.isPublished ? 'PUBLISH' : 'CREATE', type: item.type }
+  );
   return { item: item.toJSON() };
 }
 
@@ -327,6 +333,11 @@ export async function updateTenantWebsiteContent({
     content: item,
   });
   invalidateWebsiteCache(propertyId);
+  emitToProperty(
+    { tenantId, propertyId },
+    'website-content:updated',
+    { itemId: item._id, action: 'UPDATE', type: item.type, isPublished: item.isPublished }
+  );
   return { item: item.toJSON() };
 }
 
@@ -350,6 +361,11 @@ export async function archiveTenantWebsiteContent({ id, tenantId, propertyId, us
     content: item,
   });
   invalidateWebsiteCache(propertyId);
+  emitToProperty(
+    { tenantId, propertyId },
+    'website-content:updated',
+    { itemId: item._id, action: 'ARCHIVE', type: item.type }
+  );
   return { item: item.toJSON() };
 }
 
@@ -508,7 +524,7 @@ async function verifyAssetAccess(filename, contentFilter, requirePublishedProper
       ...(requirePublishedProperty ? { isPublished: true } : {}),
       ...(contentFilter.tenantId ? { tenantId: contentFilter.tenantId } : {}),
       ...(contentFilter.propertyId ? { _id: contentFilter.propertyId } : {}),
-      $or: [{ heroImage: publicUrl }, { images: publicUrl }, { gallery: publicUrl }],
+      images: publicUrl,
     };
     const propDoc = await Property.findOne(propFilter).select('_id tenantId').lean();
     if (propDoc) {

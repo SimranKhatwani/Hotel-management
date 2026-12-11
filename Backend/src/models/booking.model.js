@@ -11,13 +11,11 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Tenant',
       required: true,
-      index: true,
     },
     propertyId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Property',
       required: true,
-      index: true,
     },
     guestId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -29,7 +27,6 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
-      index: true,
     },
     bookingNumber: {
       type: String,
@@ -160,6 +157,7 @@ const bookingSchema = new mongoose.Schema(
 );
 
 bookingSchema.index({ tenantId: 1, propertyId: 1, bookingStatus: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ propertyId: 1, bookingStatus: 1, checkIn: 1, checkOut: 1 });
 bookingSchema.index({ customerUserId: 1, createdAt: -1 });
 
 export const Booking = mongoose.model('Booking', bookingSchema);

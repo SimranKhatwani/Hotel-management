@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, CheckSquare, Wrench, PackageSearch } from 'lucide-react';
+import { Plus, CheckSquare, Wrench } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
@@ -13,14 +13,12 @@ export default function HousekeepingPage() {
     createHousekeepingTask,
     updateHousekeepingTask,
     saveMaintenanceRequest,
-    saveLostAndFound,
   } = useHotelSaaS();
 
   const [tab, setTab] = useState('tasks');
   const [taskModal, setTaskModal] = useState(false);
   const [checklistTask, setChecklistTask] = useState(null);
   const [maintModal, setMaintModal] = useState(false);
-  const [lfModal, setLfModal] = useState(false);
 
   const allowed = hasPlanFeature(tenant.id, 'housekeeping');
   const tenantRooms = state.rooms.filter((r) => r.tenantId === tenant.id && !r.archived);
@@ -29,7 +27,6 @@ export default function HousekeepingPage() {
   );
   const tasks = state.housekeepingTasks.filter((t) => t.tenantId === tenant.id);
   const maintRequests = state.maintenanceRequests.filter((m) => m.tenantId === tenant.id);
-  const lfItems = state.lostAndFound.filter((l) => l.tenantId === tenant.id);
 
   const [taskForm, setTaskForm] = useState({
     roomId: tenantRooms[0]?.id || '',
@@ -39,7 +36,6 @@ export default function HousekeepingPage() {
   });
 
   const [maintForm, setMaintForm] = useState({ roomNumber: '101', title: '', priority: 'Normal', status: 'Open', reportedBy: 'Front Desk' });
-  const [lfForm, setLfForm] = useState({ item: '', location: '', foundBy: '', status: 'In Vault' });
 
   if (!allowed) {
     return (
@@ -78,9 +74,6 @@ export default function HousekeepingPage() {
           </button>
           <button type="button" onClick={() => setTab('maintenance')} className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${tab === 'maintenance' ? 'bg-[#542B32] text-white' : 'text-[#57534E]'}`}>
             Maintenance ({maintRequests.length})
-          </button>
-          <button type="button" onClick={() => setTab('lost')} className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${tab === 'lost' ? 'bg-[#542B32] text-white' : 'text-[#57534E]'}`}>
-            Lost &amp; Found ({lfItems.length})
           </button>
         </div>
       </div>
@@ -222,59 +215,6 @@ export default function HousekeepingPage() {
         </div>
       )}
 
-      {tab === 'lost' && (
-        <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setLfModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg cursor-pointer"
-            >
-              <PackageSearch className="w-3.5 h-3.5" /> Log Found Item
-            </button>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr>
-                  <th className="text-left px-5 py-3">Item</th>
-                  <th className="text-left px-5 py-3">Location</th>
-                  <th className="text-left px-5 py-3">Found By</th>
-                  <th className="text-left px-5 py-3">Date</th>
-                  <th className="text-left px-5 py-3">Status</th>
-                  <th className="text-right px-5 py-3">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {lfItems.map((l) => (
-                  <tr key={l.id}>
-                    <td className="px-5 py-3 font-medium">{l.item}</td>
-                    <td className="px-5 py-3 text-xs">{l.location}</td>
-                    <td className="px-5 py-3 text-xs text-slate-600">{l.foundBy}</td>
-                    <td className="px-5 py-3 text-xs tabular-nums">{l.date}</td>
-                    <td className="px-5 py-3 text-xs font-semibold">{l.status}</td>
-                    <td className="px-5 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          saveLostAndFound(tenant.id, {
-                            ...l,
-                            status: l.status === 'In Vault' ? 'Claimed' : 'In Vault',
-                          })
-                        }
-                        className="px-3 py-1 text-xs border border-slate-200 rounded hover:bg-slate-50 cursor-pointer"
-                      >
-                        Mark {l.status === 'In Vault' ? 'Claimed' : 'In Vault'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
       {/* Modals */}
       <Modal open={taskModal} onClose={() => setTaskModal(false)} title="Create Cleaning Task">
         <form
@@ -372,25 +312,6 @@ export default function HousekeepingPage() {
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setMaintModal(false)} className="px-4 py-2 text-sm border rounded-lg">Cancel</button>
             <button type="submit" className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer">Submit</button>
-          </div>
-        </form>
-      </Modal>
-
-      <Modal open={lfModal} onClose={() => setLfModal(false)} title="Log Lost & Found Item">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            saveLostAndFound(tenant.id, lfForm);
-            setLfModal(false);
-          }}
-          className="space-y-4"
-        >
-          <input type="text" required placeholder="Item description" value={lfForm.item} onChange={(e) => setLfForm({ ...lfForm, item: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
-          <input type="text" required placeholder="Found location (e.g., Room 203)" value={lfForm.location} onChange={(e) => setLfForm({ ...lfForm, location: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
-          <input type="text" required placeholder="Found by staff member" value={lfForm.foundBy} onChange={(e) => setLfForm({ ...lfForm, foundBy: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setLfModal(false)} className="px-4 py-2 text-sm border rounded-lg">Cancel</button>
-            <button type="submit" className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer">Log Item</button>
           </div>
         </form>
       </Modal>
