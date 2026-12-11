@@ -1126,7 +1126,7 @@ export function HotelSaaSProvider({ children }) {
               await adminApi.createPayment({
                 bookingId,
                 amount: delta,
-                method: 'CASH',
+                method: PAYMENT_METHOD_TO_API[updates.paymentMethod] || 'CASH',
                 paymentType: targetPaid >= bookingTotal ? 'FULL' : 'PARTIAL',
                 notes: 'Recorded from Reservation Edit',
               });

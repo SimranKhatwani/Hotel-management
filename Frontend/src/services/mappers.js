@@ -1,6 +1,19 @@
 import { IMAGES } from '../data/assets';
 import { websiteImageUrl } from './hotelBackendApi';
 
+export function formatShortTicket(refCode, fallbackId) {
+  const cleanedRef = String(refCode || '').trim();
+  if (/^#?\d{3,4}$/.test(cleanedRef)) {
+    return cleanedRef.startsWith('#') ? cleanedRef : `#${cleanedRef}`;
+  }
+  const source = String(fallbackId || cleanedRef || '0');
+  let hash = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    hash = (hash * 31 + source.charCodeAt(i)) % 9000;
+  }
+  return `#${1000 + Math.abs(hash)}`;
+}
+
 export const ROOM_STATUS_FROM_API = {
   AVAILABLE: 'Available',
   OCCUPIED: 'Occupied',
@@ -360,10 +373,19 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
     (firstCatId && categoriesById[firstCatId]?.name) ||
     'Suite';
 
-  const successfulPaid = payments
-    .filter((p) => p.bookingId === booking._id || p.bookingId?._id === booking._id)
+  const bookingPayments = payments.filter(
+    (p) => String(p.bookingId?._id || p.bookingId) === String(booking._id)
+  );
+  const successfulPaid = bookingPayments
     .filter((p) => p.paymentType !== 'REFUND' && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(p.status))
     .reduce((sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0), 0);
+  const latestPayment =
+    bookingPayments.find((p) => p.status !== 'CANCELLED' && p.paymentType !== 'REFUND') ||
+    bookingPayments[0] ||
+    null;
+  const paymentMethod = latestPayment
+    ? PAYMENT_METHOD_FROM_API[latestPayment.method] || latestPayment.method
+    : 'Pending';
 
   const subtotal = Number(booking.subtotal || 0);
   const discount = Number(booking.discountAmount || 0);
@@ -375,6 +397,7 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
   return {
     id: booking._id,
     bookingNumber: booking.bookingNumber,
+    ticketNumber: formatShortTicket(booking.bookingNumber, booking._id),
     tenantId: propertyId,
     propertyId,
     realTenantId: booking.tenantId,
@@ -396,6 +419,7 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
     status: BOOKING_STATUS_FROM_API[booking.bookingStatus] || booking.bookingStatus || 'Confirmed',
     rawStatus: booking.bookingStatus,
     paymentStatus: BOOKING_PAYMENT_FROM_API[booking.paymentStatus] || 'Pending',
+    paymentMethod,
     paidAmount:
       successfulPaid > 0
         ? successfulPaid
@@ -439,11 +463,16 @@ export function mapPayment(payment, fallbackPropertyId = null, bookingsById = {}
 
   return {
     id: payment._id,
+    ticketNumber: formatShortTicket(null, payment._id),
     tenantId: payment.propertyId?._id || payment.propertyId || fallbackPropertyId,
     propertyId: payment.propertyId?._id || payment.propertyId || fallbackPropertyId,
     realTenantId: payment.tenantId,
     bookingId,
     bookingNumber: bookingObj?.bookingNumber || matchedBooking?.bookingNumber || '',
+    bookingTicketNumber: formatShortTicket(
+      bookingObj?.bookingNumber || matchedBooking?.bookingNumber,
+      bookingId
+    ),
     guestName: bookingObj?.guestId?.name || matchedBooking?.guestName || '',
     amount,
     refundedAmount: Number(payment.refundedAmount || 0),

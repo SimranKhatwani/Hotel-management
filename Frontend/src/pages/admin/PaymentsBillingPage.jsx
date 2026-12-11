@@ -224,8 +224,8 @@ export default function PaymentsBillingPage() {
             <tbody className="divide-y divide-[#F0ECE1]">
               {filtered.map((p) => (
                 <tr key={p.id}>
-                  <td className="px-5 py-3 font-mono text-xs font-semibold">{p.id}</td>
-                  <td className="px-5 py-3 font-mono text-xs text-amber-800">{p.bookingNumber || p.bookingId}</td>
+                  <td className="px-5 py-3 font-mono text-xs font-semibold" title={p.id}>{p.ticketNumber || p.id}</td>
+                  <td className="px-5 py-3 font-mono text-xs text-amber-800" title={p.bookingNumber || p.bookingId}>{p.bookingTicketNumber || p.bookingNumber || p.bookingId}</td>
                   <td className="px-5 py-3 font-medium">{p.guestName || 'Guest'}</td>
                   <td className="px-5 py-3 text-xs">{p.method}</td>
                   <td className="px-5 py-3 text-xs tabular-nums text-slate-500">{p.date}</td>
@@ -321,7 +321,7 @@ export default function PaymentsBillingPage() {
             <div className="rounded-lg bg-[#FBF9F4] border border-[#E6E0D4] p-3.5 text-sm space-y-1">
               <div className="flex justify-between">
                 <span className="text-[#78716C]">Booking Ref</span>
-                <span className="font-mono font-semibold text-[#542B32]">{refundTarget.bookingNumber || refundTarget.bookingId}</span>
+                <span className="font-mono font-semibold text-[#542B32]">{refundTarget.bookingTicketNumber || refundTarget.bookingNumber || refundTarget.bookingId}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#78716C]">Guest</span>
@@ -359,7 +359,7 @@ export default function PaymentsBillingPage() {
             <div className="rounded-lg bg-amber-50/70 border border-amber-200 p-3.5 text-sm space-y-1">
               <div className="flex justify-between">
                 <span className="text-[#78716C]">Booking Ref</span>
-                <span className="font-mono font-semibold text-[#542B32]">{cancelRefundTarget.bookingNumber || cancelRefundTarget.bookingId}</span>
+                <span className="font-mono font-semibold text-[#542B32]">{cancelRefundTarget.bookingTicketNumber || cancelRefundTarget.bookingNumber || cancelRefundTarget.bookingId}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#78716C]">Guest</span>
@@ -405,15 +405,15 @@ export default function PaymentsBillingPage() {
             <div className="grid grid-cols-2 gap-3 text-xs bg-[#FBF9F4] border border-[#E6E0D4] rounded-lg p-3">
               <div>
                 <span className="text-[#78716C] block">Booking Reference</span>
-                <span className="font-mono font-semibold text-[#542B32]">{invoicePayment.bookingNumber || invoicePayment.bookingId}</span>
+                <span className="font-mono font-semibold text-[#542B32]">{invoicePayment.bookingTicketNumber || invoicePayment.bookingNumber || invoicePayment.bookingId}</span>
               </div>
               <div>
                 <span className="text-[#78716C] block">Guest Name</span>
                 <span className="font-medium text-[#1C1917]">{invoicePayment.guestName || invoiceBooking?.guestName || 'Guest'}</span>
               </div>
               <div>
-                <span className="text-[#78716C] block">Payment ID</span>
-                <span className="font-mono text-[#1C1917] break-all">{invoicePayment.id}</span>
+                <span className="text-[#78716C] block">Payment Ticket</span>
+                <span className="font-mono text-[#1C1917]">{invoicePayment.ticketNumber || invoicePayment.id}</span>
               </div>
               <div>
                 <span className="text-[#78716C] block">Method & Date</span>

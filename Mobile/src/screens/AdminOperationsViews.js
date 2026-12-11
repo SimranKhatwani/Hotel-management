@@ -12,6 +12,7 @@ import {
   refId,
   refObj,
   SelectChips,
+  shortTicket,
   StatusChip,
   toIsoDate,
 } from './adminShared';
@@ -211,7 +212,7 @@ export function AdminOperationsView({
           return (
             <Card key={b._id}>
               <View style={adminStyles.rowBetween}>
-                <Text style={adminStyles.cardTitle}>{b.bookingNumber || 'Reservation'}</Text>
+                <Text style={adminStyles.cardTitle}>{shortTicket(b.bookingNumber, b._id)}</Text>
                 <StatusChip label={st.replaceAll('_', ' ')} tone={statusTone(st)} />
               </View>
               <Text style={adminStyles.cardSub}>

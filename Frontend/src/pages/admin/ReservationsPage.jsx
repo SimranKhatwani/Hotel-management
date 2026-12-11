@@ -92,6 +92,8 @@ export default function ReservationsPage() {
         if (
           !b.guestName.toLowerCase().includes(q) &&
           !b.id.toLowerCase().includes(q) &&
+          !String(b.ticketNumber || '').toLowerCase().includes(q) &&
+          !String(b.bookingNumber || '').toLowerCase().includes(q) &&
           !(b.roomNumbers || []).join(',').includes(q)
         ) {
           return false;
@@ -187,6 +189,7 @@ export default function ReservationsPage() {
       '';
     setEditForm({
       id: booking.id,
+      ticketNumber: booking.ticketNumber || booking.bookingNumber || booking.id,
       guestName: booking.guestName,
       guestEmail: booking.guestEmail,
       guestPhone: sanitizeMobileNumber(booking.guestPhone),
@@ -201,6 +204,10 @@ export default function ReservationsPage() {
       status: booking.status,
       originalStatus: booking.status,
       paymentStatus: booking.paymentStatus,
+      paymentMethod:
+        booking.paymentMethod && booking.paymentMethod !== 'Pending'
+          ? booking.paymentMethod
+          : 'Cash',
       paidAmount: booking.paidAmount || 0,
       notes: booking.notes || '',
       originalPricing: booking.pricing,
@@ -232,6 +239,7 @@ export default function ReservationsPage() {
       source: editForm.source,
       ...(editForm.status !== editForm.originalStatus ? { status: editForm.status } : {}),
       paymentStatus: editForm.paymentStatus,
+      paymentMethod: editForm.paymentMethod,
       paidAmount: Number(editForm.paidAmount || 0),
       notes: editForm.notes.trim(),
     });
@@ -402,8 +410,8 @@ export default function ReservationsPage() {
               ) : (
                 paginated.map((b) => (
                   <tr key={b.id} className="hover:bg-[#FDFBF7] transition-colors">
-                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-[#542B32] whitespace-nowrap">
-                      {b.id}
+                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-[#542B32] whitespace-nowrap" title={b.bookingNumber || b.id}>
+                      {b.ticketNumber || b.id}
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-[#1C1917]">{b.guestName}</div>
@@ -424,6 +432,9 @@ export default function ReservationsPage() {
                     </td>
                     <td className="px-4 py-3.5">
                       <StatusBadge status={b.paymentStatus} />
+                      {b.paymentMethod && b.paymentMethod !== 'Pending' && (
+                        <div className="text-[11px] text-[#6B655C] mt-0.5">{b.paymentMethod}</div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-[#1C1917]">
                       {formatINR(b.pricing.totalAmount)}
@@ -655,7 +666,7 @@ export default function ReservationsPage() {
       <Modal
         open={Boolean(editForm)}
         onClose={() => setEditForm(null)}
-        title={`Edit Reservation · ${editForm?.id || ''}`}
+        title={`Edit Reservation · ${editForm?.ticketNumber || editForm?.id || ''}`}
         subtitle="Modify booking status, payment status, room assignment, dates, or guest notes"
         size="lg"
       >
@@ -742,6 +753,20 @@ export default function ReservationsPage() {
                   onChange={(e) => setEditForm({ ...editForm, paidAmount: Number(e.target.value) })}
                   className="w-full px-3 py-2 text-sm border border-[#DED8CE] rounded-lg font-mono tabular-nums"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#44403C] mb-1">Payment Method</label>
+                <select
+                  value={editForm.paymentMethod || 'Cash'}
+                  onChange={(e) => setEditForm({ ...editForm, paymentMethod: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-[#DED8CE] rounded-lg bg-white"
+                >
+                  {['Cash', 'UPI', 'Credit Card', 'Debit Card', 'Net Banking', 'Pay at Hotel'].map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -929,7 +954,7 @@ export default function ReservationsPage() {
       <Modal
         open={Boolean(viewBooking)}
         onClose={() => setViewBooking(null)}
-        title={`Reservation Folio · ${viewBooking?.id || ''}`}
+        title={`Reservation Folio · ${viewBooking?.ticketNumber || viewBooking?.id || ''}`}
       >
         {viewBooking && (
           <div className="space-y-4 text-sm">
@@ -957,6 +982,14 @@ export default function ReservationsPage() {
               <div>
                 <span className="text-xs text-[#6B655C] block">Check-out</span>
                 <span className="tabular-nums">{viewBooking.checkOut}</span>
+              </div>
+              <div>
+                <span className="text-xs text-[#6B655C] block">Payment Method</span>
+                <span>{viewBooking.paymentMethod || 'Pending'}</span>
+              </div>
+              <div>
+                <span className="text-xs text-[#6B655C] block">Ticket Number</span>
+                <span className="font-mono font-semibold text-[#542B32]">{viewBooking.ticketNumber || viewBooking.id}</span>
               </div>
             </div>
 

@@ -37,9 +37,17 @@ import { syncRoomReservationState } from './room.service.js';
 import { getUnavailableRoomIds, normalizeStayDates } from './availability.service.js';
 
 function generateBookingNumber() {
-  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const randPart = crypto.randomBytes(3).toString('hex').toUpperCase();
-  return `BK-${datePart}-${randPart}`;
+  const num = crypto.randomInt(1000, 10000);
+  return `#${num}`;
+}
+
+async function generateUniqueBookingNumber(session = null) {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const candidate = generateBookingNumber();
+    const exists = await Booking.exists({ bookingNumber: candidate }).session(session);
+    if (!exists) return candidate;
+  }
+  return `#${crypto.randomInt(10000, 100000)}`;
 }
 
 export function calculateGstTax(taxableAmount, averageNightlyRatePerRoom, customGstRate = null) {
@@ -490,7 +498,7 @@ export async function createBooking({
           propertyId: property._id,
           guestId: guest._id,
           customerUserId: isCustomer ? callerUser._id : null,
-          bookingNumber: generateBookingNumber(),
+          bookingNumber: await generateUniqueBookingNumber(session),
           checkIn: checkInDate,
           checkOut: checkOutDate,
           adults,

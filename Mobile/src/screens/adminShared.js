@@ -7,6 +7,19 @@ export const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')
 export const refObj = (value) => (value && typeof value === 'object' ? value : null);
 export const refId = (value) => (value && typeof value === 'object' ? value._id : value);
 
+export function shortTicket(refCode, fallbackId) {
+  const cleaned = String(refCode || '').trim();
+  if (/^#?\d{3,4}$/.test(cleaned)) {
+    return cleaned.startsWith('#') ? cleaned : `#${cleaned}`;
+  }
+  const source = String(fallbackId || cleaned || '0');
+  let hash = 0;
+  for (let i = 0; i < source.length; i += 1) {
+    hash = (hash * 31 + source.charCodeAt(i)) % 9000;
+  }
+  return `#${1000 + Math.abs(hash)}`;
+}
+
 export function toIsoDate(value) {
   if (!value) return new Date().toISOString().slice(0, 10);
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
