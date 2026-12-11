@@ -666,6 +666,8 @@ export function HotelDetailScreen({ navigation, route }) {
   const [couponCode, setCouponCode] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [mealPlanCode, setMealPlanCode] = useState('ROOM_ONLY');
+  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [paymentSubmitted, setPaymentSubmitted] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -781,7 +783,7 @@ export function HotelDetailScreen({ navigation, route }) {
   }, [propertyId]);
 
   async function checkAvailability() {
-    setBusy(true); setError(''); setSelectedCategory(null); setConfirmed(null);
+    setBusy(true); setError(''); setSelectedCategory(null); setConfirmed(null); setPaymentSubmitted(false);
     const requestedRooms = Math.max(1, Number(dates.numberOfRooms || 1));
     try {
       const result = await hotelApi.availability(propertyId, { ...dates, adults: Number(dates.adults), children: Number(dates.children || 0), numberOfRooms: requestedRooms });
@@ -796,7 +798,7 @@ export function HotelDetailScreen({ navigation, route }) {
     const guestPhone = sanitizeMobileNumber(guest.phone || session?.user?.phone);
     if (!isValidMobileNumber(guestPhone)) return setError('Enter a guest mobile number with exactly 10 digits.');
     const requestedRooms = Math.max(1, Number(dates.numberOfRooms || 1));
-    setBusy(true); setError(''); setMessage('');
+    setBusy(true); setError(''); setMessage(''); setPaymentSubmitted(false);
     try {
       const result = await hotelApi.createBooking({
         propertyId,
@@ -809,19 +811,45 @@ export function HotelDetailScreen({ navigation, route }) {
         guest: { name: guest.name || session?.user?.name, email: guest.email || session?.user?.email, phone: guestPhone },
         source: 'MOBILE_APP',
       });
-      setConfirmed(result);
-      setMessage('Your booking was created by the hotel booking service. The displayed total is authoritative.');
+      const createdBooking = result?.booking;
+      if (createdBooking?._id) {
+        try {
+          const payRes = await hotelApi.createPayment(createdBooking._id, createdBooking.totalAmount, paymentMethod);
+          setConfirmed({ ...result, booking: payRes?.booking || createdBooking, payment: payRes?.payment });
+          setPaymentSubmitted(true);
+          setMessage(
+            paymentMethod === 'PAY_AT_HOTEL'
+              ? 'Booking confirmed with Pay at Hotel. Payment can be settled at the front desk or online anytime.'
+              : `Booking confirmed and paid via ${paymentMethod.replaceAll('_', ' ')}.`
+          );
+        } catch (payErr) {
+          setConfirmed(result);
+          setMessage('Booking created. Choose a payment method below to complete payment.');
+        }
+      } else {
+        setConfirmed(result);
+      }
     } catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
 
-  async function payAtHotel() {
+  async function submitBookingPayment() {
     const booking = confirmed?.booking;
     if (!booking?._id) return;
     setBusy(true); setError('');
     try {
-      await hotelApi.payAtHotel(booking._id, booking.totalAmount);
-      setMessage('Pay at Hotel was recorded. Payment status is available in My Bookings.');
+      const payRes = await hotelApi.createPayment(booking._id, booking.totalAmount, paymentMethod);
+      setConfirmed((prev) => ({
+        ...(prev || {}),
+        booking: payRes?.booking || { ...booking, paymentStatus: paymentMethod === 'PAY_AT_HOTEL' ? 'UNPAID' : 'PAID' },
+        payment: payRes?.payment,
+      }));
+      setPaymentSubmitted(true);
+      setMessage(
+        paymentMethod === 'PAY_AT_HOTEL'
+          ? 'Pay at Hotel preference recorded. You can settle at check-in or via UPI/Card.'
+          : `Payment completed via ${paymentMethod.replaceAll('_', ' ')}. Invoice is available in your account.`
+      );
     } catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -1042,7 +1070,38 @@ export function HotelDetailScreen({ navigation, route }) {
           </>
         );
       })()}
-      <Button title={busy ? 'Creating booking…' : 'Confirm booking'} onPress={createBooking} busy={busy} />
+      <Text style={styles.sectionLabel}>SELECT PAYMENT METHOD</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
+        {[
+          { code: 'UPI', label: 'UPI (GPay / PhonePe)' },
+          { code: 'CREDIT_CARD', label: 'Credit Card' },
+          { code: 'DEBIT_CARD', label: 'Debit Card' },
+          { code: 'NET_BANKING', label: 'Net Banking' },
+          { code: 'PAY_AT_HOTEL', label: 'Pay at Hotel' },
+        ].map((pm) => {
+          const active = paymentMethod === pm.code;
+          return (
+            <Pressable
+              key={pm.code}
+              onPress={() => setPaymentMethod(pm.code)}
+              style={[styles.filterChip, active && styles.filterChipActive]}
+            >
+              <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>{pm.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Button
+        title={
+          busy
+            ? 'Processing booking…'
+            : paymentMethod === 'PAY_AT_HOTEL'
+            ? 'Confirm Pay-at-Hotel Booking'
+            : 'Pay & Confirm Booking'
+        }
+        onPress={createBooking}
+        busy={busy}
+      />
     </>}
     {confirmed?.booking && <Card>
       <Text style={styles.sectionLabel}>BOOKING CONFIRMED</Text>
@@ -1050,7 +1109,43 @@ export function HotelDetailScreen({ navigation, route }) {
       <Text style={styles.bodyText}>{stayDates}</Text>
       <Text style={styles.price}>Total {money(confirmed.booking.totalAmount)}</Text>
       <Text style={styles.muted}>Payment status: {confirmed.booking.paymentStatus || 'UNPAID'}</Text>
-      <Button title={busy ? 'Saving…' : 'Pay at Hotel'} secondary onPress={payAtHotel} busy={busy} />
+      {String(confirmed.booking.paymentStatus || 'UNPAID').toUpperCase() !== 'PAID' && (
+        <View style={{ marginTop: 12 }}>
+          <Text style={styles.sectionLabel}>CHOOSE PAYMENT METHOD</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
+            {[
+              { code: 'UPI', label: 'UPI' },
+              { code: 'CREDIT_CARD', label: 'Credit Card' },
+              { code: 'DEBIT_CARD', label: 'Debit Card' },
+              { code: 'NET_BANKING', label: 'Net Banking' },
+              { code: 'PAY_AT_HOTEL', label: 'Pay at Hotel' },
+            ].map((pm) => {
+              const active = paymentMethod === pm.code;
+              return (
+                <Pressable
+                  key={pm.code}
+                  onPress={() => setPaymentMethod(pm.code)}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                >
+                  <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>{pm.label}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <Button
+            title={
+              busy
+                ? 'Processing…'
+                : paymentMethod === 'PAY_AT_HOTEL'
+                ? paymentSubmitted ? 'Pay at Hotel Selected' : 'Confirm Pay at Hotel'
+                : `Pay ${money(confirmed.booking.totalAmount)} via ${paymentMethod.replaceAll('_', ' ')}`
+            }
+            secondary={paymentMethod === 'PAY_AT_HOTEL'}
+            onPress={submitBookingPayment}
+            busy={busy}
+          />
+        </View>
+      )}
     </Card>}
     {message ? <Notice>{message}</Notice> : null}
     <Modal visible={Boolean(tableVenue)} animationType="slide" transparent onRequestClose={() => setTableVenue(null)}>

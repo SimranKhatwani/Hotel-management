@@ -27,6 +27,8 @@ export const hotelApi = {
   payments: (id) => apiRequest({ method: 'GET', url: `/customer/bookings/${id}/payments` }),
   profile: () => apiRequest({ method: 'GET', url: '/users/profile' }),
   updateProfile: (data) => apiRequest({ method: 'PUT', url: '/users/profile', data }),
+  createPayment: (bookingId, amount, method = 'UPI') =>
+    apiRequest({ method: 'POST', url: '/payments', data: { bookingId, amount, method } }),
   payAtHotel: (bookingId, amount) => apiRequest({ method: 'POST', url: '/payments', data: { bookingId, amount, method: 'PAY_AT_HOTEL' } }),
   notifications: (params = {}) => apiRequest({ method: 'GET', url: '/customer/notifications', params: { limit: 100, ...params } }),
   markNotificationRead: (id) => apiRequest({ method: 'PATCH', url: `/customer/notifications/${id}/read` }),
