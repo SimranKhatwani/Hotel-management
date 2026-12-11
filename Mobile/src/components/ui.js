@@ -5,7 +5,7 @@ import { colors, radius, space, typography } from '../theme';
 import { getPropertyImage, hotelImages, normalizeHotelImage } from '../assets/hotelImages';
 
 export function Page({ children, scroll = true, style, scrollRef }) {
-  const content = <View style={[styles.content, style]}>{children}</View>;
+  const content = <View style={[scroll ? styles.contentScroll : styles.content, style]}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
       {scroll ? <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
@@ -108,6 +108,7 @@ export function LinkButton({ title, onPress }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, width: '100%', backgroundColor: colors.paper },
   scroll: { flexGrow: 1, paddingBottom: 24, alignItems: 'center' },
+  contentScroll: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.md, paddingTop: space.md },
   content: { flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: space.md, paddingTop: space.md },
   titleWrap: { marginBottom: space.md },
   eyebrow: { color: colors.wine, fontFamily: typography.sans, fontSize: 10, fontWeight: '700', letterSpacing: 1.5, marginBottom: 7 },

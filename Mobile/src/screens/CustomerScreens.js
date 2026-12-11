@@ -210,6 +210,7 @@ export function ExploreScreen({ navigation, route }) {
   const incomingSearch = route.params?.bookingSearch || null;
   const [query, setQuery] = useState(initialQuery);
   const [hotels, setHotels] = useState([]);
+  const [availableCities, setAvailableCities] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [city, setCity] = useState('');
@@ -217,15 +218,36 @@ export function ExploreScreen({ navigation, route }) {
   async function search(nextCity = city, nextQuery = query) {
     setCity(nextCity);
     setBusy(true); setError('');
-    try { const result = await hotelApi.hotels({ search: (nextQuery || '').trim() || undefined, city: nextCity || undefined, limit: 30 }); setHotels(result.hotels || []); }
+    try {
+      const result = await hotelApi.hotels({
+        search: (nextQuery || '').trim() || undefined,
+        city: nextCity || undefined,
+        limit: 30,
+      });
+      const fetched = result.hotels || [];
+      setHotels(fetched);
+      if (!nextCity && !(nextQuery || '').trim()) {
+        const cities = [...new Set(fetched.map((h) => String(h.city || '').trim()).filter(Boolean))];
+        setAvailableCities(cities);
+      }
+    }
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
+  useEffect(() => {
+    hotelApi.hotels({ limit: 50 }).then((res) => {
+      const allHotels = res.hotels || [];
+      const cities = [...new Set(allHotels.map((h) => String(h.city || '').trim()).filter(Boolean))];
+      if (cities.length) setAvailableCities(cities);
+    }).catch(() => {});
+  }, []);
   useEffect(() => {
     const q = route.params?.query ?? '';
     setQuery(q);
     search('', q);
   }, [route.params?.searchTimestamp, route.params?.query]);
+
+  const cityFilters = ['All stays', ...availableCities];
 
   return <Page>
     <Title eyebrow="Explore the collection" subtitle="Find a sanctuary for your next journey.">Remarkable stays</Title>
@@ -238,8 +260,8 @@ export function ExploreScreen({ navigation, route }) {
       <View style={styles.exploreSearchField}><Field label="Destination or property" value={query} onChangeText={setQuery} placeholder="Search hotels and cities" /></View>
       <Button title={busy ? 'Searching…' : 'Search'} compact onPress={() => search(city, query)} disabled={busy} />
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-      {['All stays', 'Jaipur', 'Udaipur', 'Mumbai'].map((filter) => <Pressable key={filter} onPress={() => search(filter === 'All stays' ? '' : filter, query)} style={[styles.filterChip, (city === filter || (!city && filter === 'All stays')) && styles.filterChipActive]}><Text style={[styles.filterLabel, (city === filter || (!city && filter === 'All stays')) && styles.filterLabelActive]}>{filter}</Text></Pressable>)}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
+      {cityFilters.map((filter) => <Pressable key={filter} onPress={() => search(filter === 'All stays' ? '' : filter, query)} style={[styles.filterChip, (city === filter || (!city && filter === 'All stays')) && styles.filterChipActive]}><Text style={[styles.filterLabel, (city === filter || (!city && filter === 'All stays')) && styles.filterLabelActive]}>{filter}</Text></Pressable>)}
     </ScrollView>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {!hotels.length && !busy && <Notice>No published properties found.</Notice>}
@@ -420,7 +442,7 @@ export function SuiteSearchResultsScreen({ navigation, route }) {
       )}
 
       {hotelsList.length > 1 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
           <Pressable
             onPress={() => setSelectedHotelFilter('ALL')}
             style={[styles.filterChip, selectedHotelFilter === 'ALL' && styles.filterChipActive]}
@@ -447,7 +469,7 @@ export function SuiteSearchResultsScreen({ navigation, route }) {
         </ScrollView>
       )}
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
         {[
           { key: 'recommended', label: 'Recommended' },
           { key: 'price-asc', label: 'Tariff: Low to High' },
@@ -922,7 +944,7 @@ export function HotelDetailScreen({ route }) {
       {coupons.length > 0 && (
         <View style={{ marginBottom: 12 }}>
           <Text style={styles.sectionLabel}>AVAILABLE COUPONS</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
             {coupons.map((cp) => {
               const selected = couponCode.trim().toUpperCase() === cp.code;
               const benefit = cp.discountType === 'PERCENTAGE' ? `${cp.discountValue}% OFF` : `${money(cp.discountValue)} OFF`;
@@ -1326,8 +1348,9 @@ const styles = StyleSheet.create({
   experienceLabel: { color: colors.ink, fontFamily: typography.display, fontSize: 15, fontWeight: '600', padding: 10 },
   exploreSearch: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, padding: 12, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.white, marginBottom: 12 },
   exploreSearchField: { flex: 1 },
-  filterRow: { gap: 7, paddingBottom: 12 },
-  filterChip: { borderColor: colors.line, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: colors.white },
+  filterScroll: { flexGrow: 0, flexShrink: 0, marginBottom: 4 },
+  filterRow: { gap: 7, paddingBottom: 12, alignItems: 'center' },
+  filterChip: { borderColor: colors.line, borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: colors.white, alignSelf: 'flex-start' },
   filterChipActive: { backgroundColor: colors.wine, borderColor: colors.wine },
   filterLabel: { color: colors.muted, fontFamily: typography.sans, fontSize: 11, fontWeight: '600' },
   filterLabelActive: { color: colors.white },
