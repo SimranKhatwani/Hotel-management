@@ -1031,23 +1031,107 @@ export function HotelSaaSProvider({ children }) {
 
   const updateBooking = async (bookingId, updates) => {
     try {
+      const existingBooking = state.bookings.find((b) => String(b.id) === String(bookingId));
+
       if (updates.status && Object.keys(updates).length === 1) {
-        await adminApi.updateBookingStatus(bookingId, BOOKING_STATUS_TO_API[updates.status] || updates.status);
+        if (!existingBooking || updates.status !== existingBooking.status) {
+          if (updates.status === 'Checked-in') {
+            await adminApi.checkIn(bookingId);
+          } else if (updates.status === 'Checked-out') {
+            await adminApi.checkOut(bookingId);
+          } else if (updates.status === 'Cancelled') {
+            await adminApi.cancelBooking(bookingId, 'Cancelled by Hotel Admin');
+          } else {
+            await adminApi.updateBookingStatus(
+              bookingId,
+              BOOKING_STATUS_TO_API[updates.status] || updates.status
+            );
+          }
+        }
       } else {
         const payload = {};
-        if (updates.checkIn) payload.checkIn = updates.checkIn;
-        if (updates.checkOut) payload.checkOut = updates.checkOut;
-        if (updates.adults !== undefined) payload.adults = Number(updates.adults);
-        if (updates.children !== undefined) payload.children = Number(updates.children);
-        if (updates.notes !== undefined) payload.specialRequests = updates.notes;
+        if (updates.checkIn && updates.checkIn !== existingBooking?.checkIn) {
+          payload.checkIn = updates.checkIn;
+        }
+        if (updates.checkOut && updates.checkOut !== existingBooking?.checkOut) {
+          payload.checkOut = updates.checkOut;
+        }
+        if (updates.adults !== undefined && Number(updates.adults) !== Number(existingBooking?.adults)) {
+          payload.adults = Number(updates.adults);
+        }
+        if (updates.children !== undefined && Number(updates.children) !== Number(existingBooking?.children)) {
+          payload.children = Number(updates.children);
+        }
+        if (updates.notes !== undefined && updates.notes !== (existingBooking?.notes || '')) {
+          payload.specialRequests = updates.notes;
+        }
+        if (Array.isArray(updates.assignedRoomIds) && updates.assignedRoomIds.length > 0) {
+          const prevRoomIds = (existingBooking?.assignedRoomIds || []).map(String).sort().join(',');
+          const nextRoomIds = updates.assignedRoomIds.map(String).sort().join(',');
+          if (prevRoomIds !== nextRoomIds) {
+            payload.roomIds = updates.assignedRoomIds;
+          }
+        } else if (updates.categoryId && updates.categoryId !== existingBooking?.categoryId) {
+          payload.categoryId = updates.categoryId;
+        }
+
         if (Object.keys(payload).length > 0) {
           await adminApi.updateBooking(bookingId, payload);
         }
-        if (updates.status) {
-          await adminApi.updateBookingStatus(
-            bookingId,
-            BOOKING_STATUS_TO_API[updates.status] || updates.status
-          );
+
+        if (updates.status && updates.status !== existingBooking?.status) {
+          if (updates.status === 'Checked-in') {
+            await adminApi.checkIn(bookingId);
+          } else if (updates.status === 'Checked-out') {
+            await adminApi.checkOut(bookingId);
+          } else if (updates.status === 'Cancelled') {
+            await adminApi.cancelBooking(bookingId, 'Cancelled by Hotel Admin');
+          } else {
+            await adminApi.updateBookingStatus(
+              bookingId,
+              BOOKING_STATUS_TO_API[updates.status] || updates.status
+            );
+          }
+        }
+
+        // Sync payment status & paid amount changes directly with backend Payments & Folio
+        const paymentChanged =
+          (updates.paymentStatus && updates.paymentStatus !== existingBooking?.paymentStatus) ||
+          (updates.paidAmount !== undefined &&
+            Number(updates.paidAmount) !== Number(existingBooking?.paidAmount || 0));
+
+        if (paymentChanged) {
+          const currentPaid = Number(existingBooking?.paidAmount || 0);
+          const bookingTotal = Number(existingBooking?.pricing?.totalAmount || 0);
+
+          if (updates.paymentStatus === 'Refunded') {
+            const activePayments = state.payments.filter(
+              (p) =>
+                String(p.bookingId) === String(bookingId) &&
+                p.paymentType !== 'REFUND' &&
+                (p.status === 'Paid' || p.status === 'Partially Paid')
+            );
+            for (const pay of activePayments) {
+              await adminApi.refundPayment(pay.id, { reason: 'Refunded from Reservation Edit' });
+            }
+          } else {
+            const targetPaid =
+              updates.paymentStatus === 'Paid'
+                ? Math.max(Number(updates.paidAmount || 0), bookingTotal)
+                : updates.paymentStatus === 'Pending'
+                ? 0
+                : Number(updates.paidAmount ?? currentPaid);
+            const delta = Number((targetPaid - currentPaid).toFixed(2));
+            if (delta > 0) {
+              await adminApi.createPayment({
+                bookingId,
+                amount: delta,
+                method: 'CASH',
+                paymentType: targetPaid >= bookingTotal ? 'FULL' : 'PARTIAL',
+                notes: 'Recorded from Reservation Edit',
+              });
+            }
+          }
         }
       }
       await loadAdminWorkspace();

@@ -122,6 +122,16 @@ export async function recordOrProcessPayment({
     );
 
     if (payment.status === PAYMENT_STATUS.SUCCESS) {
+      await Payment.updateMany(
+        {
+          bookingId: booking._id,
+          _id: { $ne: payment._id },
+          status: PAYMENT_STATUS.PENDING,
+          method: PAYMENT_METHODS.PAY_AT_HOTEL,
+        },
+        { $set: { status: PAYMENT_STATUS.CANCELLED } },
+        sessionOpts(session)
+      );
       await ensureAndRecalculateFolio(booking._id, session);
 
       const guest = booking.guestId

@@ -27,7 +27,7 @@ export const paymentAdapter = {
   async charge({ amount, method, bookingNumber, simulateFailure = false }) {
     const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
 
-    if (method === PAYMENT_METHODS.PAY_AT_HOTEL) {
+    if (method === PAYMENT_METHODS.PAY_AT_HOTEL || method === PAYMENT_METHODS.CASH) {
       return {
         gatewayProvider: 'HOTEL_DESK',
         transactionId: `DESK-${bookingNumber}-${suffix}`,

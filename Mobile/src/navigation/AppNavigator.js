@@ -1,8 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
-import { CalendarDays, House, Search, UserRound } from 'lucide-react-native';
 import { NavigationContainer } from '@react-navigation/native';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { colors, typography } from '../theme';
@@ -15,7 +12,6 @@ import {
 } from '../screens/AuthScreens';
 import {
   BookingDetailScreen,
-  BookingsScreen,
   CustomerHomeScreen,
   ExploreScreen,
   HotelDetailScreen,
@@ -28,7 +24,6 @@ import AdminWebsiteCmsScreen from '../screens/AdminWebsiteCmsScreen';
 const Root = createNativeStackNavigator();
 const Auth = createNativeStackNavigator();
 const Customer = createNativeStackNavigator();
-const Tabs = createBottomTabNavigator();
 const Admin = createNativeStackNavigator();
 
 const headerOptions = {
@@ -47,36 +42,15 @@ function AuthNavigator() {
   </Auth.Navigator>;
 }
 
-function CustomerTabs() {
-  const { unreadNotifications } = useAuth();
-  const icons = { Home: House, Explore: Search, 'My Bookings': CalendarDays, Profile: UserRound };
-  const tabOptions = {
-    headerShown: false,
-    tabBarActiveTintColor: colors.wine,
-    tabBarInactiveTintColor: colors.muted,
-    tabBarLabelStyle: { fontFamily: typography.sansStrong, fontSize: 10, fontWeight: '600', marginBottom: 5 },
-    tabBarIconStyle: { height: 24 },
-    tabBarStyle: { height: 68, maxWidth: 560, width: '100%', alignSelf: 'center', paddingTop: 6, backgroundColor: colors.white, borderTopColor: colors.line, borderTopWidth: 1, elevation: 8 },
-  };
-  return <Tabs.Navigator screenOptions={tabOptions}>
-    {Object.entries({ Home: CustomerHomeScreen, Explore: ExploreScreen, 'My Bookings': BookingsScreen, Profile: ProfileScreen }).map(([name, component]) => {
-      const Icon = icons[name];
-      return <Tabs.Screen key={name} name={name} component={component} options={{
-        tabBarLabel: name,
-        tabBarBadge: name === 'Profile' && unreadNotifications > 0 ? unreadNotifications : undefined,
-        tabBarIcon: ({ focused, color }) => <Icon color={color} size={19} strokeWidth={focused ? 2.2 : 1.8} />,
-      }} />;
-    })}
-  </Tabs.Navigator>;
-}
-
 function CustomerNavigator() {
-  return <Customer.Navigator screenOptions={{ ...headerOptions, headerBackTitle: 'Back' }}>
-    <Customer.Screen name="CustomerTabs" component={CustomerTabs} options={{ headerShown: false }} />
-    <Customer.Screen name="SuiteResults" component={SuiteSearchResultsScreen} options={{ title: 'Palace Suites & Rooms' }} />
-    <Customer.Screen name="HotelDetail" component={HotelDetailScreen} options={{ title: 'Hotel details' }} />
-    <Customer.Screen name="BookingDetail" component={BookingDetailScreen} options={{ title: 'Booking details' }} />
-    <Customer.Screen name="PasswordTools" component={PasswordToolsScreen} options={{ title: 'Account security' }} />
+  return <Customer.Navigator screenOptions={{ ...headerOptions, headerShown: false }}>
+    <Customer.Screen name="CustomerHome" component={CustomerHomeScreen} />
+    <Customer.Screen name="Explore" component={ExploreScreen} />
+    <Customer.Screen name="SuiteResults" component={SuiteSearchResultsScreen} />
+    <Customer.Screen name="HotelDetail" component={HotelDetailScreen} />
+    <Customer.Screen name="BookingDetail" component={BookingDetailScreen} />
+    <Customer.Screen name="Account" component={ProfileScreen} />
+    <Customer.Screen name="PasswordTools" component={PasswordToolsScreen} options={{ headerShown: true, title: 'Account security' }} />
   </Customer.Navigator>;
 }
 

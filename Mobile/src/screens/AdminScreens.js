@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { staffApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { colors, radius, space, typography } from '../theme';
-import { Button, Card, HotelImage, Notice, Title } from '../components/ui';
+import { Button, Card, Field, HotelImage, Notice, Title } from '../components/ui';
 import { hotelImages } from '../assets/hotelImages';
 import AdminShell, { ADMIN_NAV_GROUPS, canAccessAdminItem } from '../components/AdminShell';
 import { AdminOperationsView } from './AdminOperationsViews';
@@ -398,8 +398,75 @@ export function AdminModuleScreen({ navigation, route }) {
 
 export function AdminProfileScreen({ navigation }) {
   const { session, selectScope, logout } = useAuth();
+  const [settingsTab, setSettingsTab] = useState('general');
+  const [profile, setProfile] = useState(null);
+  const [form, setForm] = useState({
+    currency: 'INR',
+    gstRate: '12',
+    autoAssignRooms: true,
+    requireAdvancePercent: '25',
+    invoicePrefix: 'INV',
+    cancellationPolicy: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const canEditSettings = useMemo(() => {
+    const roleCode = String(session?.activeMembership?.role?.code || '').toUpperCase();
+    if (roleCode === 'TENANT_OWNER' || roleCode === 'SUPER_ADMIN') return true;
+    const perms = new Set((session?.activeMembership?.permissions || []).map((p) => p.toLowerCase()));
+    return perms.has('hotel.manage') || perms.has('tenant.update');
+  }, [session?.activeMembership]);
+
+  useEffect(() => {
+    staffApi.hotelProfiles().then((res) => {
+      const p = (res?.hotelProfiles || [])[0] || null;
+      if (p) {
+        setProfile(p);
+        setForm({
+          currency: p.settings?.currency || 'INR',
+          gstRate: String(p.gstRate ?? p.settings?.gstRate ?? 12),
+          autoAssignRooms: p.settings?.autoAssignRooms ?? true,
+          requireAdvancePercent: String(p.settings?.requireAdvancePercent ?? 25),
+          invoicePrefix: p.settings?.invoicePrefix || 'INV',
+          cancellationPolicy: p.policies?.cancellation || '',
+        });
+      }
+    }).catch(() => {});
+  }, [session?.activeBranch?._id]);
+
+  const saveSettings = async () => {
+    setBusy(true);
+    setMsg('');
+    setErr('');
+    try {
+      await staffApi.saveHotelProfile({
+        hotelName: profile?.hotelName || profile?.name || session?.activeBranch?.name || 'Hotel',
+        gstRate: form.gstRate !== '' ? Number(form.gstRate) : 12,
+        settings: {
+          ...(profile?.settings || {}),
+          currency: form.currency,
+          gstRate: form.gstRate !== '' ? Number(form.gstRate) : 12,
+          autoAssignRooms: Boolean(form.autoAssignRooms),
+          requireAdvancePercent: Number(form.requireAdvancePercent || 0),
+          invoicePrefix: form.invoicePrefix || 'INV',
+        },
+        policies: {
+          ...(profile?.policies || {}),
+          cancellation: form.cancellationPolicy,
+        },
+      });
+      setMsg('Property settings saved to MongoDB.');
+    } catch (e) {
+      setErr(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <AdminShell navigation={navigation} activeKey="settings" title="Profile & Settings" subtitle={session?.activeMembership?.tenant?.name}>
+    <AdminShell navigation={navigation} activeKey="settings" title="Settings" subtitle={session?.activeMembership?.tenant?.name}>
       <Title eyebrow={session?.activeMembership?.role?.name || 'Hotel Staff'} subtitle={session?.activeMembership?.tenant?.name}>
         {session?.user?.name || 'Staff profile'}
       </Title>
@@ -408,6 +475,58 @@ export function AdminProfileScreen({ navigation }) {
         <Text style={styles.muted}>Branch: {session?.activeBranch?.name || 'Assigned Tenant Scope'}</Text>
         <Text style={styles.muted}>Permissions synced: {(session?.activeMembership?.permissions || []).length}</Text>
       </Card>
+
+      {canEditSettings && (
+        <Card>
+          <Text style={styles.groupHeading}>PROPERTY SETTINGS</Text>
+          <View style={styles.settingsTabRow}>
+            {[
+              { id: 'general', label: 'General & Tax' },
+              { id: 'booking', label: 'Booking Policy' },
+              { id: 'invoice', label: 'Invoices' },
+            ].map((t) => (
+              <Pressable
+                key={t.id}
+                onPress={() => setSettingsTab(t.id)}
+                style={[styles.settingsTabPill, settingsTab === t.id && styles.settingsTabPillActive]}
+              >
+                <Text style={[styles.settingsTabText, settingsTab === t.id && styles.settingsTabTextActive]}>{t.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {err ? <Notice tone="error">{err}</Notice> : null}
+          {msg ? <Notice>{msg}</Notice> : null}
+
+          {settingsTab === 'general' && (
+            <>
+              <Field label="Currency (INR / USD)" value={form.currency} onChangeText={(v) => setForm({ ...form, currency: v })} />
+              <Field label="Default GST Rate (%)" value={form.gstRate} onChangeText={(v) => setForm({ ...form, gstRate: v })} keyboardType="number-pad" />
+            </>
+          )}
+
+          {settingsTab === 'booking' && (
+            <>
+              <Pressable
+                onPress={() => setForm({ ...form, autoAssignRooms: !form.autoAssignRooms })}
+                style={styles.toggleRow}
+              >
+                <Text style={styles.toggleLabel}>Auto-assign available rooms on booking</Text>
+                <Text style={styles.toggleState}>{form.autoAssignRooms ? 'ON' : 'OFF'}</Text>
+              </Pressable>
+              <Field label="Minimum Advance Deposit (%)" value={form.requireAdvancePercent} onChangeText={(v) => setForm({ ...form, requireAdvancePercent: v })} keyboardType="number-pad" />
+              <Field label="Standard Cancellation Policy" value={form.cancellationPolicy} onChangeText={(v) => setForm({ ...form, cancellationPolicy: v })} multiline />
+            </>
+          )}
+
+          {settingsTab === 'invoice' && (
+            <Field label="Invoice Prefix" value={form.invoicePrefix} onChangeText={(v) => setForm({ ...form, invoicePrefix: v })} autoCapitalize="characters" />
+          )}
+
+          <Button title={busy ? 'Saving…' : 'Save Settings'} compact busy={busy} onPress={saveSettings} />
+        </Card>
+      )}
+
       {(session?.memberships?.length > 1 || session?.availableBranches?.length > 1) && (
         <Button title="Switch Hotel Branch" secondary onPress={() => selectScope(session.activeMembership, null).then(() => navigation.navigate('SelectScope'))} />
       )}
@@ -441,6 +560,14 @@ const styles = StyleSheet.create({
   moduleTile: { flexBasis: '31%', flexGrow: 1, minWidth: 100, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, padding: 10, gap: 6 },
   moduleIconBox: { width: 30, height: 30, borderRadius: 8, backgroundColor: '#F7ECEE', alignItems: 'center', justifyContent: 'center' },
   moduleTileLabel: { color: colors.ink, fontFamily: typography.sansBold, fontSize: 12, fontWeight: '700' },
+  settingsTabRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  settingsTabPill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.paper },
+  settingsTabPillActive: { backgroundColor: colors.wine, borderColor: colors.wine },
+  settingsTabText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  settingsTabTextActive: { color: colors.white },
+  toggleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, marginBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  toggleLabel: { color: colors.ink, fontSize: 13, flex: 1, paddingRight: 8 },
+  toggleState: { color: colors.wine, fontSize: 12, fontWeight: '700' },
   rowTitle: { color: colors.ink, fontFamily: typography.display, fontSize: 19, fontWeight: '600' },
   muted: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, lineHeight: 18, marginTop: 4 },
   loader: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.paper },

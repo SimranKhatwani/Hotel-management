@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bell, CalendarDays, KeyRound, Utensils } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
-import { hotelApi } from '../services/hotelApi';
+import { authApi, hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { colors, radius, space, typography } from '../theme';
-import { Button, Card, DateField, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
+import { Button, Card, DateField, Field, HotelImage, LinkButton, Notice, Title } from '../components/ui';
+import CustomerShell from '../components/CustomerShell';
 import { getPropertyImage, getRoomImage, hotelImages } from '../assets/hotelImages';
 
 const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
@@ -130,8 +131,7 @@ export function CustomerHomeScreen({ navigation }) {
     }
   }
 
-  return <Page>
-    <View style={styles.homeBrand}><Text style={styles.brandName}>Aurelia Palaces</Text><Text style={styles.brandCaption}>HOTEL COLLECTION</Text></View>
+  return <CustomerShell navigation={navigation} activeKey="home" title="Home" subtitle="Aurelia Palaces Collection">
     <View style={styles.homeHero}>
       <HotelImage uri={cmsImage(heroBanner, hotelImages.jaipur)} style={StyleSheet.absoluteFill} fallback="JAIPUR PALACE" />
       <View style={styles.heroShade} />
@@ -222,7 +222,7 @@ export function CustomerHomeScreen({ navigation }) {
     </>}
 
     <Button title={busy ? 'Loading stays…' : 'Explore the collection'} secondary onPress={() => navigation.navigate('Explore', { bookingSearch: dates })} />
-  </Page>;
+  </CustomerShell>;
 }
 
 export function ExploreScreen({ navigation, route }) {
@@ -269,7 +269,7 @@ export function ExploreScreen({ navigation, route }) {
 
   const cityFilters = ['All stays', ...availableCities];
 
-  return <Page>
+  return <CustomerShell navigation={navigation} activeKey="explore" title="Explore Hotels" subtitle="Published properties across our collection">
     <Title eyebrow="Explore the collection" subtitle="Find a sanctuary for your next journey.">Remarkable stays</Title>
     {!!incomingSearch && (
       <Notice>
@@ -286,7 +286,7 @@ export function ExploreScreen({ navigation, route }) {
     {error ? <Notice tone="error">{error}</Notice> : null}
     {!hotels.length && !busy && <Notice>No published properties found.</Notice>}
     {hotels.map((hotel, index) => <HotelCard key={recordId(hotel)} hotel={hotel} index={index} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: incomingSearch, autoFocusRooms: Boolean(incomingSearch) })} />)}
-  </Page>;
+  </CustomerShell>;
 }
 
 export function SuiteSearchResultsScreen({ navigation, route }) {
@@ -412,7 +412,7 @@ export function SuiteSearchResultsScreen({ navigation, route }) {
   }, [results, selectedHotelFilter, sortBy]);
 
   return (
-    <Page>
+    <CustomerShell navigation={navigation} activeKey="explore" title="Available Rooms & Suites" subtitle={`${searchState.checkIn} → ${searchState.checkOut}`} showBack>
       <View style={styles.rowBetween}>
         <View style={{ flex: 1 }}>
           <Title
@@ -643,11 +643,11 @@ export function SuiteSearchResultsScreen({ navigation, route }) {
           </Card>
         );
       })}
-    </Page>
+    </CustomerShell>
   );
 }
 
-export function HotelDetailScreen({ route }) {
+export function HotelDetailScreen({ navigation, route }) {
   const initialHotel = route.params?.hotel;
   const [hotel, setHotel] = useState(initialHotel || null);
   const [categories, setCategories] = useState([]);
@@ -835,7 +835,7 @@ export function HotelDetailScreen({ route }) {
   const matchedDining = selectedDiningId ? allCmsDining.find((item) => item._id === selectedDiningId) : null;
   const cmsDining = matchedDining ? [matchedDining] : allCmsDining;
 
-  return <Page scrollRef={pageScrollRef}>
+  return <CustomerShell navigation={navigation} activeKey="explore" title={recordName(hotel)} subtitle={hotel?.city || 'Property Details'} showBack scrollRef={pageScrollRef}>
     <View style={styles.galleryWrap}>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
         {galleryImages.map((image, index) => <HotelImage key={`${propertyId}-gallery-${index}`} uri={image} property={hotel} index={index} style={styles.detailImage} fallback={recordName(hotel)} />)}
@@ -1098,7 +1098,7 @@ export function HotelDetailScreen({ route }) {
         </View>
       </View>
     </Modal>
-  </Page>;
+  </CustomerShell>;
 }
 
 const bookingGroups = ['UPCOMING', 'ONGOING', 'COMPLETED', 'CANCELLED'];
@@ -1150,7 +1150,7 @@ export function BookingsScreen({ navigation }) {
   </Page>;
 }
 
-export function BookingDetailScreen({ route }) {
+export function BookingDetailScreen({ navigation, route }) {
   const { bookingId } = route.params;
   const { liveEventCount } = useAuth();
   const [data, setData] = useState(null);
@@ -1190,7 +1190,7 @@ export function BookingDetailScreen({ route }) {
     ]);
   }
 
-  return <Page>
+  return <CustomerShell navigation={navigation} activeKey="upcoming" title={booking?.bookingNumber || 'Booking Details'} subtitle="Reservation summary & actions" showBack>
     <Title eyebrow="Reservation">{booking?.bookingNumber || 'Booking details'}</Title>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {busy && !booking ? <Notice>Loading booking details…</Notice> : null}
@@ -1209,27 +1209,60 @@ export function BookingDetailScreen({ route }) {
       {!['CANCELLED', 'CHECKED_OUT', 'COMPLETED'].includes(String(booking.bookingStatus || '').toUpperCase()) && <Button title="Cancel booking" onPress={cancel} />}
       {payments ? <Notice>Payment details loaded from the customer booking endpoint.</Notice> : null}
     </>}
-  </Page>;
+  </CustomerShell>;
 }
 
-export function ProfileScreen({ navigation }) {
-  const { session, logout, liveEventCount, refreshUnreadCount } = useAuth();
+export function ProfileScreen({ navigation, route }) {
+  const { session, liveEventCount, refreshUnreadCount } = useAuth();
+  const [activeSection, setActiveSection] = useState(route?.params?.section || 'overview');
   const [profile, setProfile] = useState({ name: session?.user?.name || '', phone: session?.user?.phone || '' });
   const [notifications, setNotifications] = useState([]);
   const [tableReservations, setTableReservations] = useState([]);
+  const [bookings, setBookings] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [hotels, setHotels] = useState([]);
+  const [myReviews, setMyReviews] = useState([]);
+  const [reviewForm, setReviewForm] = useState({ propertyId: '', rating: 5, title: '', comment: '' });
+  const [pwEmailSent, setPwEmailSent] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function loadCustomerUpdates() {
     try {
-      const [notifRes, tableRes] = await Promise.all([
+      const [notifRes, tableRes, bookingsRes, hotelsRes] = await Promise.all([
         hotelApi.notifications({ limit: 50 }).catch(() => ({ notifications: [] })),
         hotelApi.tableReservations({ limit: 50 }).catch(() => ({ reservations: [] })),
+        hotelApi.myBookings({ page: 1, limit: 50 }).catch(() => ({ bookings: [] })),
+        hotelApi.hotels({ limit: 20 }).catch(() => ({ hotels: [] })),
       ]);
+      const loadedBookings = bookingsRes?.bookings || [];
+      const loadedHotels = hotelsRes?.hotels || [];
       setNotifications(notifRes?.notifications || []);
       setTableReservations(tableRes?.reservations || []);
+      setBookings(loadedBookings);
+      setHotels(loadedHotels);
+      if (!reviewForm.propertyId && loadedHotels[0]) {
+        setReviewForm((prev) => ({ ...prev, propertyId: recordId(loadedHotels[0]) }));
+      }
       refreshUnreadCount?.();
+
+      if (loadedBookings.length) {
+        const payResponses = await Promise.all(
+          loadedBookings.slice(0, 20).map((b) =>
+            hotelApi.payments(b._id)
+              .then((res) => (res?.payments || []).map((p) => ({
+                ...p,
+                bookingNumber: b.bookingNumber,
+                hotelName: b.property?.name || b.hotelName || 'Hotel',
+              })))
+              .catch(() => [])
+          )
+        );
+        setPayments(payResponses.flat());
+      } else {
+        setPayments([]);
+      }
     } catch {
       // Ignore transient refresh errors
     }
@@ -1243,6 +1276,14 @@ export function ProfileScreen({ navigation }) {
     }).catch((e) => { if (active) setError(getErrorMessage(e)); });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (route?.params?.section) {
+      setError('');
+      setMessage('');
+      setActiveSection(route.params.section);
+    }
+  }, [route?.params?.section]);
 
   useEffect(() => {
     loadCustomerUpdates();
@@ -1291,67 +1332,315 @@ export function ProfileScreen({ navigation }) {
     finally { setBusy(false); }
   }
 
+  async function requestPasswordReset() {
+    const email = session?.user?.email;
+    if (!email) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await authApi.forgotPassword(email);
+      setPwEmailSent(true);
+      setMessage(`Password reset instructions sent to ${email}.`);
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submitReview() {
+    if (!reviewForm.title.trim() || !reviewForm.comment.trim()) {
+      setError('Enter a review headline and description.');
+      return;
+    }
+    setError('');
+    const matchedHotel = hotels.find((h) => String(recordId(h)) === String(reviewForm.propertyId));
+    setMyReviews((prev) => [
+      {
+        id: `rev-${Date.now()}`,
+        hotelName: recordName(matchedHotel),
+        rating: reviewForm.rating,
+        title: reviewForm.title.trim(),
+        comment: reviewForm.comment.trim(),
+        date: new Date().toISOString().slice(0, 10),
+      },
+      ...prev,
+    ]);
+    setReviewForm((prev) => ({ ...prev, title: '', comment: '' }));
+    setMessage('Your stay review has been added.');
+  }
+
   const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const upcomingBookings = bookings.filter((b) =>
+    !['CANCELLED', 'CHECKED_OUT', 'COMPLETED'].includes(String(b.bookingStatus || b.status || '').toUpperCase())
+  );
+  const pastBookings = bookings.filter((b) =>
+    ['CHECKED_OUT', 'COMPLETED'].includes(String(b.bookingStatus || b.status || '').toUpperCase())
+  );
+  const cancelledBookings = bookings.filter(
+    (b) => String(b.bookingStatus || b.status || '').toUpperCase() === 'CANCELLED'
+  );
 
-  return <Page>
-    <View style={styles.profileHero}>
-      <View style={styles.profileMonogram}><Text style={styles.profileInitial}>{(profile.name || session?.user?.name || 'G').slice(0, 1).toUpperCase()}</Text></View>
-      <Text style={styles.profileName}>{profile.name || session?.user?.name || 'Guest'}</Text>
-      <Text style={styles.profileEmail}>{session?.user?.email || ''}</Text>
-      <Text style={styles.profileCaption}>GUEST CIRCLE MEMBER</Text>
-    </View>
-
-    <View style={styles.rowBetween}>
-      <Title eyebrow="Live Alerts" subtitle="Real-time updates from bookings & dining.">Notifications</Title>
-      {unreadCount > 0 && <Button title="Mark all read" compact secondary onPress={markAllRead} />}
-    </View>
-    {!notifications.length && <Notice>No live notifications yet.</Notice>}
-    {notifications.slice(0, 10).map((n) => (
-      <Pressable key={n._id} onPress={() => !n.isRead && markRead(n._id)}>
-        <Card style={!n.isRead ? styles.unreadCard : undefined}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.eyebrow}>{String(n.eventType || 'UPDATE').replaceAll('_', ' ')}</Text>
-            {!n.isRead && <Text style={styles.statusPill}>NEW</Text>}
+  const renderBookingCards = (list, emptyLabel) => {
+    if (!list.length) {
+      return (
+        <>
+          <Notice>{emptyLabel}</Notice>
+          <Button title="Explore Properties" compact secondary onPress={() => navigation.navigate('Explore')} />
+        </>
+      );
+    }
+    return list.map((booking, index) => (
+      <Pressable key={booking._id} onPress={() => navigation.navigate('BookingDetail', { bookingId: booking._id })}>
+        <Card style={styles.bookingCard}>
+          <HotelImage uri={getPropertyImage(booking.property || booking, index)} style={styles.bookingImage} fallback="AURELIA PALACES" />
+          <View style={styles.bookingInfo}>
+            <Text style={styles.sectionLabel}>
+              {booking.bookingNumber || 'RESERVATION'}
+              {Array.isArray(booking.roomNumbers) && booking.roomNumbers.length ? ` · ROOM ${booking.roomNumbers.join(', ')}` : ''}
+            </Text>
+            <Text style={styles.hotelName}>{booking.property?.name || booking.hotelName || 'Hotel stay'}</Text>
+            <Text style={styles.dateText}>{formatDate(booking.checkIn)} — {formatDate(booking.checkOut)}</Text>
+            <View style={styles.rowBetween}>
+              <Text style={styles.statusPill}>{String(booking.bookingStatus || booking.status || 'CONFIRMED').replaceAll('_', ' ')}</Text>
+              <Text style={styles.price}>{money(booking.totalAmount)}</Text>
+            </View>
+            <Text style={styles.muted}>Payment · {booking.paymentStatus || 'Pending'}</Text>
+            <Text style={styles.linkText}>View details &amp; invoice</Text>
           </View>
-          <Text style={styles.hotelName}>{n.title}</Text>
-          <Text style={styles.bodyText}>{n.message}</Text>
-          <Text style={styles.muted}>{formatDate(n.createdAt)}</Text>
         </Card>
       </Pressable>
-    ))}
+    ));
+  };
 
-    <View style={{ marginTop: 10 }}>
-      <Title eyebrow="Culinary" subtitle="Table reservation requests & approvals.">Dining Tables</Title>
-      {!tableReservations.length && <Notice>No table reservations yet. Reserve from any hotel Dining section.</Notice>}
-      {tableReservations.map((r) => {
-        const st = String(r.status || 'PENDING').toUpperCase();
-        return (
-          <Card key={r._id}>
-            <View style={styles.rowBetween}>
-              <Text style={styles.sectionLabel}>{r.reservationNumber}</Text>
-              <Text style={styles.statusPill}>{st}</Text>
-            </View>
-            <Text style={styles.hotelName}>{r.venueTitle}</Text>
-            <Text style={styles.bodyText}>{r.reservationDate} · {r.timeSlot} · {r.partySize} Guest(s)</Text>
-            {!!r.adminNote && <Text style={styles.muted}>Note: {r.adminNote}</Text>}
-            {st !== 'CANCELLED' && <Button title="Cancel table" compact secondary onPress={() => cancelTable(r._id)} />}
+  const SECTION_TITLES = {
+    overview: 'Overview',
+    notifications: 'Notifications',
+    tables: 'Dining Tables',
+    profile: 'My Profile',
+    upcoming: 'Upcoming Bookings',
+    past: 'Past Bookings',
+    cancelled: 'Cancelled Bookings',
+    payments: 'Payment History',
+    reviews: 'My Reviews',
+    password: 'Change Password',
+  };
+
+  return (
+    <CustomerShell
+      navigation={navigation}
+      activeKey={activeSection}
+      title={SECTION_TITLES[activeSection] || 'Guest Circle'}
+      subtitle={profile.name || session?.user?.name || 'Guest'}
+    >
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {message ? <Notice>{message}</Notice> : null}
+
+      {activeSection === 'overview' && (
+        <>
+          <Title eyebrow="Guest Circle" subtitle={session?.user?.email}>
+            Welcome back, {profile.name || session?.user?.name || 'Guest'}
+          </Title>
+          <View style={styles.overviewGrid}>
+            <Pressable style={styles.overviewStatCard} onPress={() => setActiveSection('upcoming')}>
+              <Text style={styles.overviewStatValue}>{upcomingBookings.length}</Text>
+              <Text style={styles.overviewStatLabel}>Upcoming Stays</Text>
+            </Pressable>
+            <Pressable style={styles.overviewStatCard} onPress={() => setActiveSection('past')}>
+              <Text style={styles.overviewStatValue}>{pastBookings.length}</Text>
+              <Text style={styles.overviewStatLabel}>Past Stays</Text>
+            </Pressable>
+            <Pressable style={styles.overviewStatCard} onPress={() => setActiveSection('notifications')}>
+              <Text style={styles.overviewStatValue}>{unreadCount}</Text>
+              <Text style={styles.overviewStatLabel}>Unread Alerts</Text>
+            </Pressable>
+            <Pressable style={styles.overviewStatCard} onPress={() => setActiveSection('payments')}>
+              <Text style={styles.overviewStatValue}>{payments.length}</Text>
+              <Text style={styles.overviewStatLabel}>Payments</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent Reservation</Text>
+          </View>
+          {upcomingBookings.length > 0
+            ? renderBookingCards(upcomingBookings.slice(0, 1), '')
+            : renderBookingCards(bookings.slice(0, 1), 'No reservations yet. Plan your stay from Home or Explore.')}
+        </>
+      )}
+
+      {activeSection === 'notifications' && (
+        <>
+          <View style={styles.rowBetween}>
+            <Title eyebrow="Live Alerts" subtitle="Real-time updates from bookings & dining.">Notifications</Title>
+            {unreadCount > 0 && <Button title="Mark all read" compact secondary onPress={markAllRead} />}
+          </View>
+          {!notifications.length && <Notice>No live notifications yet.</Notice>}
+          {notifications.map((n) => (
+            <Pressable key={n._id} onPress={() => !n.isRead && markRead(n._id)}>
+              <Card style={!n.isRead ? styles.unreadCard : undefined}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.eyebrow}>{String(n.eventType || 'UPDATE').replaceAll('_', ' ')}</Text>
+                  {!n.isRead && <Text style={styles.statusPill}>NEW</Text>}
+                </View>
+                <Text style={styles.hotelName}>{n.title}</Text>
+                <Text style={styles.bodyText}>{n.message}</Text>
+                <Text style={styles.muted}>{formatDate(n.createdAt)}</Text>
+              </Card>
+            </Pressable>
+          ))}
+        </>
+      )}
+
+      {activeSection === 'tables' && (
+        <>
+          <Title eyebrow="Culinary" subtitle="Table reservation requests & approvals.">Dining Tables</Title>
+          {!tableReservations.length && <Notice>No table reservations yet. Reserve from any hotel Dining section.</Notice>}
+          {tableReservations.map((r) => {
+            const st = String(r.status || 'PENDING').toUpperCase();
+            return (
+              <Card key={r._id}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.sectionLabel}>{r.reservationNumber}</Text>
+                  <Text style={styles.statusPill}>{st}</Text>
+                </View>
+                <Text style={styles.hotelName}>{r.venueTitle}</Text>
+                <Text style={styles.bodyText}>{r.reservationDate} · {r.timeSlot} · {r.partySize} Guest(s)</Text>
+                {!!r.adminNote && <Text style={styles.muted}>Note: {r.adminNote}</Text>}
+                {st !== 'CANCELLED' && <Button title="Cancel table" compact secondary onPress={() => cancelTable(r._id)} />}
+              </Card>
+            );
+          })}
+        </>
+      )}
+
+      {activeSection === 'profile' && (
+        <>
+          <Title eyebrow="Your Details" subtitle={session?.user?.email}>My Profile</Title>
+          <Card>
+            <Field label="Full Name" value={profile.name} onChangeText={(value) => setProfile({ ...profile, name: value })} />
+            <Field label="Mobile Number" value={profile.phone} onChangeText={(value) => setProfile({ ...profile, phone: value })} keyboardType="phone-pad" />
+            <Button title="Save profile" onPress={save} busy={busy} />
           </Card>
-        );
-      })}
-    </View>
+        </>
+      )}
 
-    <Title eyebrow="Your account">My profile</Title>
-    <View style={styles.accountMenu}>
-      <Pressable style={styles.accountRow} onPress={() => navigation.navigate('My Bookings')}><CalendarDays size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>My bookings</Text><Text style={styles.accountHint}>Upcoming, completed and cancelled stays</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
-      <Pressable style={styles.accountRow} onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })}><KeyRound size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Change password</Text><Text style={styles.accountHint}>Secure your guest account</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
-    </View>
-    {error ? <Notice tone="error">{error}</Notice> : null}
-    {message ? <Notice>{message}</Notice> : null}
-    <Field label="Name" value={profile.name} onChangeText={(value) => setProfile({ ...profile, name: value })} />
-    <Field label="Mobile" value={profile.phone} onChangeText={(value) => setProfile({ ...profile, phone: value })} keyboardType="phone-pad" />
-    <Button title="Save profile" onPress={save} busy={busy} />
-    <Button title="Sign out" secondary onPress={logout} />
-  </Page>;
+      {activeSection === 'upcoming' && (
+        <>
+          <Title eyebrow="Reservations" subtitle="Confirmed, pending and in-house stays.">Upcoming Bookings</Title>
+          {renderBookingCards(upcomingBookings, 'No upcoming reservations found.')}
+        </>
+      )}
+
+      {activeSection === 'past' && (
+        <>
+          <Title eyebrow="Stay History" subtitle="Checked-out and completed stays.">Past Bookings</Title>
+          {renderBookingCards(pastBookings, 'No completed stays recorded yet.')}
+        </>
+      )}
+
+      {activeSection === 'cancelled' && (
+        <>
+          <Title eyebrow="Cancellations" subtitle="Cancelled stays & refund statuses.">Cancelled Bookings</Title>
+          {renderBookingCards(cancelledBookings, 'No cancelled bookings.')}
+        </>
+      )}
+
+      {activeSection === 'payments' && (
+        <>
+          <Title eyebrow="Billing Ledger" subtitle="Payments, methods and refunds across your bookings.">Payment History</Title>
+          {!payments.length && <Notice>No payment transactions found.</Notice>}
+          {payments.map((p) => (
+            <Card key={p._id}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.hotelName}>{money(p.amount)}</Text>
+                <Text style={styles.statusPill}>{p.status || 'SUCCESS'}</Text>
+              </View>
+              <Text style={styles.bodyText}>{p.bookingNumber || p.bookingId} · {p.hotelName || 'Hotel'}</Text>
+              <Text style={styles.muted}>{p.method || 'UPI'} · {formatDate(p.paidAt || p.createdAt)}{p.notes ? ` · ${p.notes}` : ''}</Text>
+            </Card>
+          ))}
+        </>
+      )}
+
+      {activeSection === 'reviews' && (
+        <>
+          <Title eyebrow="Guest Circle Feedback" subtitle="Share feedback on your stay.">My Reviews</Title>
+          <Card>
+            {hotels.length > 0 && (
+              <>
+                <Text style={styles.sectionLabel}>PROPERTY</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
+                  {hotels.map((h) => {
+                    const hId = recordId(h);
+                    const active = String(reviewForm.propertyId) === String(hId);
+                    return (
+                      <Pressable
+                        key={hId}
+                        onPress={() => setReviewForm({ ...reviewForm, propertyId: hId })}
+                        style={[styles.filterChip, active && styles.filterChipActive]}
+                      >
+                        <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>{recordName(h)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            )}
+            <Text style={styles.sectionLabel}>RATING</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll} contentContainerStyle={styles.filterRow}>
+              {[5, 4, 3, 2, 1].map((n) => {
+                const active = reviewForm.rating === n;
+                return (
+                  <Pressable
+                    key={n}
+                    onPress={() => setReviewForm({ ...reviewForm, rating: n })}
+                    style={[styles.filterChip, active && styles.filterChipActive]}
+                  >
+                    <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>{n} ★</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            <Field label="Headline" value={reviewForm.title} onChangeText={(v) => setReviewForm({ ...reviewForm, title: v })} placeholder="Headline of your stay" />
+            <Field label="Review" value={reviewForm.comment} onChangeText={(v) => setReviewForm({ ...reviewForm, comment: v })} placeholder="Share your experience..." multiline />
+            <Button title="Publish Review" compact onPress={submitReview} />
+          </Card>
+          {myReviews.map((rev) => (
+            <Card key={rev.id}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionLabel}>{rev.hotelName}</Text>
+                <Text style={styles.rating}>★ {rev.rating}/5</Text>
+              </View>
+              <Text style={styles.hotelName}>{rev.title}</Text>
+              <Text style={styles.bodyText}>{rev.comment}</Text>
+              <Text style={styles.muted}>{rev.date}</Text>
+            </Card>
+          ))}
+        </>
+      )}
+
+      {activeSection === 'password' && (
+        <>
+          <Title eyebrow="Account Security" subtitle={session?.user?.email}>Change Password</Title>
+          <Card>
+            <Text style={styles.bodyText}>
+              Request a password reset token for your verified account email and set a new password securely.
+            </Text>
+            <Button
+              title={pwEmailSent ? 'Resend Reset Instructions' : 'Send Password Reset Instructions'}
+              busy={busy}
+              onPress={requestPasswordReset}
+            />
+            <Button
+              title="Enter Reset Token & New Password"
+              secondary
+              onPress={() => navigation.navigate('PasswordTools', { mode: 'reset' })}
+            />
+          </Card>
+        </>
+      )}
+    </CustomerShell>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -1437,4 +1726,16 @@ const styles = StyleSheet.create({
   unreadCard: { borderColor: colors.brass, backgroundColor: '#FDF9F0' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(22,18,15,0.55)', justifyContent: 'flex-end', alignItems: 'center' },
   modalSheet: { width: '100%', maxWidth: 560, maxHeight: '88%', backgroundColor: colors.paper, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, padding: space.md, borderWidth: 1, borderColor: colors.line },
+  overviewGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
+  overviewStatCard: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    backgroundColor: colors.white,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.md,
+    padding: 14,
+  },
+  overviewStatValue: { color: colors.wine, fontFamily: typography.display, fontSize: 28, fontWeight: '600' },
+  overviewStatLabel: { color: colors.muted, fontFamily: typography.sans, fontSize: 12, marginTop: 3 },
 });

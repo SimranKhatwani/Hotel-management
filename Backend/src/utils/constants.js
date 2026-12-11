@@ -128,6 +128,7 @@ export const PAYMENT_METHODS = Object.freeze({
   UPI: 'UPI',
   NET_BANKING: 'NET_BANKING',
   PAY_AT_HOTEL: 'PAY_AT_HOTEL',
+  CASH: 'CASH',
 });
 
 export const PAYMENT_STATUS = Object.freeze({

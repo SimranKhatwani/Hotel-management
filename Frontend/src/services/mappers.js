@@ -349,7 +349,12 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
 
   const assignedRoomIds = rooms.map((br) => br.roomId?._id || br.roomId).filter(Boolean);
   const roomNumbers = rooms.map((br) => br.roomId?.roomNumber).filter(Boolean);
-  const firstCatId = rooms[0]?.categoryId?._id || rooms[0]?.categoryId || null;
+  const firstCatId =
+    rooms[0]?.categoryId?._id ||
+    rooms[0]?.categoryId ||
+    booking.categoryId?._id ||
+    booking.categoryId ||
+    null;
   const catName =
     rooms[0]?.categoryId?.name ||
     (firstCatId && categoriesById[firstCatId]?.name) ||
@@ -402,6 +407,8 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
     specialRequests: booking.specialRequests || '',
     createdAt: toDateStr(booking.createdAt),
     pricing: {
+      nights,
+      nightlyRate: nights > 0 ? Math.round(subtotal / nights) : subtotal,
       roomSubtotal: subtotal,
       mealPlanTotal: 0,
       extrasTotal: 0,

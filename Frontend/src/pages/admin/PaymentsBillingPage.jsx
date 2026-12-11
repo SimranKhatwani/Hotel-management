@@ -36,7 +36,7 @@ export default function PaymentsBillingPage() {
     if (p.paymentType === 'REFUND' && p.parentPaymentId && parentPaymentIds.has(String(p.parentPaymentId))) {
       return false;
     }
-    if (p.paymentType === 'REFUND' && p.status === 'Cancelled') {
+    if (p.status === 'Cancelled') {
       return false;
     }
     return true;

@@ -988,6 +988,9 @@ export async function updateBookingStatus({
   });
 
   const nextStatus = status.toUpperCase();
+  if (nextStatus === booking.bookingStatus) {
+    return { booking };
+  }
   if (nextStatus === BOOKING_STATUS.CHECKED_IN || nextStatus === BOOKING_STATUS.CHECKED_OUT) {
     throw new ApiError(400, 'Use /api/frontdesk check-in and check-out endpoints for stay transitions.');
   }

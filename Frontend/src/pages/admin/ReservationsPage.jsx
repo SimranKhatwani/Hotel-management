@@ -180,13 +180,18 @@ export default function ReservationsPage() {
     const extrasTotal =
       (booking.extraCharges || []).reduce((s, c) => s + Number(c.amount || 0), 0) +
       (booking.selectedServices || []).reduce((s, x) => s + Number(x.price || 0), 0);
+    const resolvedCategoryId =
+      booking.categoryId ||
+      categories.find((c) => c.name === booking.categoryName)?.id ||
+      categories[0]?.id ||
+      '';
     setEditForm({
       id: booking.id,
       guestName: booking.guestName,
       guestEmail: booking.guestEmail,
       guestPhone: sanitizeMobileNumber(booking.guestPhone),
-      categoryId: booking.categoryId,
-      originalCategoryId: booking.categoryId,
+      categoryId: resolvedCategoryId,
+      originalCategoryId: resolvedCategoryId,
       assignedRoomIds: booking.assignedRoomIds || [],
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
@@ -194,6 +199,7 @@ export default function ReservationsPage() {
       children: booking.children || 0,
       source: booking.source || 'Website',
       status: booking.status,
+      originalStatus: booking.status,
       paymentStatus: booking.paymentStatus,
       paidAmount: booking.paidAmount || 0,
       notes: booking.notes || '',
@@ -224,7 +230,7 @@ export default function ReservationsPage() {
       adults: Number(editForm.adults),
       children: Number(editForm.children),
       source: editForm.source,
-      status: editForm.status,
+      ...(editForm.status !== editForm.originalStatus ? { status: editForm.status } : {}),
       paymentStatus: editForm.paymentStatus,
       paidAmount: Number(editForm.paidAmount || 0),
       notes: editForm.notes.trim(),

@@ -12,8 +12,13 @@ const router = Router();
 const createPaymentValidation = [
   body('bookingId').notEmpty().withMessage('bookingId is required'),
   body('amount').isFloat({ gt: 0 }).withMessage('amount must be greater than 0'),
-  body('method').isIn(Object.values(PAYMENT_METHODS)),
-  body('paymentType').optional().isIn(Object.values(PAYMENT_TYPES)),
+  body('method')
+    .isIn(Object.values(PAYMENT_METHODS))
+    .withMessage(`method must be one of: ${Object.values(PAYMENT_METHODS).join(', ')}`),
+  body('paymentType')
+    .optional()
+    .isIn(Object.values(PAYMENT_TYPES))
+    .withMessage(`paymentType must be one of: ${Object.values(PAYMENT_TYPES).join(', ')}`),
 ];
 
 const refundValidation = [

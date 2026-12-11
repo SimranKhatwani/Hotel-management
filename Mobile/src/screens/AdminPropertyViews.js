@@ -750,7 +750,7 @@ export function AdminPropertyView({
       if (String(p.paymentType || '').toUpperCase() === 'REFUND' && p.parentPaymentId && parentPaymentIds.has(String(p.parentPaymentId))) {
         return false;
       }
-      if (String(p.paymentType || '').toUpperCase() === 'REFUND' && String(p.status || '').toUpperCase() === 'CANCELLED') {
+      if (String(p.status || '').toUpperCase() === 'CANCELLED') {
         return false;
       }
       return true;
@@ -856,7 +856,7 @@ export function AdminPropertyView({
         >
           <SelectChips label="Booking *" options={bookings.slice(0, 8)} value={form.bookingId} onChange={(v) => setForm({ ...form, bookingId: v })} getValue={(b) => b._id} getLabel={(b) => `${b.bookingNumber} (${money(b.totalAmount)})`} />
           <Field label="Amount (₹) *" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="number-pad" />
-          <SelectChips label="Method" options={['CASH', 'CARD', 'UPI', 'PAY_AT_HOTEL']} value={form.method} onChange={(v) => setForm({ ...form, method: v })} />
+          <SelectChips label="Method" options={['CASH', 'CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'PAY_AT_HOTEL']} value={form.method} onChange={(v) => setForm({ ...form, method: v })} />
           <Field label="Notes" value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} />
         </FormModal>
         <FormModal
