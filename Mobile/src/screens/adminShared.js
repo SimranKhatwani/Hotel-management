@@ -7,6 +7,266 @@ export const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')
 export const refObj = (value) => (value && typeof value === 'object' ? value : null);
 export const refId = (value) => (value && typeof value === 'object' ? value._id : value);
 
+export function normalizeDashboardOverview(raw = {}, arrivalsRes = null, departuresRes = null) {
+  const source = raw || {};
+  const legacyKpis = source.kpis || {};
+
+  const bookingStatusMap = Array.isArray(source.bookingsByStatus)
+    ? source.bookingsByStatus.reduce((acc, row) => {
+        const key = String(row?._id || 'UNKNOWN').toUpperCase();
+        acc[key] = (acc[key] || 0) + Number(row?.count || 0);
+        return acc;
+      }, {})
+    : (source.bookingsByStatus && typeof source.bookingsByStatus === 'object' ? source.bookingsByStatus : {});
+
+  const totalBookings = legacyKpis.totalBookings
+    ?? Object.values(bookingStatusMap).reduce((sum, count) => sum + Number(count || 0), 0);
+
+  const totalRooms = legacyKpis.totalRooms
+    ?? (Array.isArray(source.roomsByStatus)
+      ? source.roomsByStatus.reduce((sum, row) => sum + Number(row?.count || 0), 0)
+      : 0);
+
+  const pendingHousekeepingTasks = legacyKpis.pendingHousekeepingTasks
+    ?? (Array.isArray(source.housekeepingByStatus)
+      ? source.housekeepingByStatus.reduce((sum, row) => {
+          const st = String(row?._id || '').toUpperCase();
+          return ['COMPLETED', 'VERIFIED', 'CANCELLED'].includes(st) ? sum : sum + Number(row?.count || 0);
+        }, 0)
+      : 0);
+
+  const todayArrivals = arrivalsRes?.pagination?.total
+    ?? (Array.isArray(arrivalsRes?.arrivals) ? arrivalsRes.arrivals.length : undefined)
+    ?? legacyKpis.todayArrivals
+    ?? 0;
+
+  const todayDepartures = departuresRes?.pagination?.total
+    ?? (Array.isArray(departuresRes?.departures) ? departuresRes.departures.length : undefined)
+    ?? legacyKpis.todayDepartures
+    ?? 0;
+
+  return {
+    kpis: {
+      totalBookings,
+      revenueCollected: source.revenue?.netRevenue ?? source.revenue?.grossCollected ?? legacyKpis.revenueCollected ?? 0,
+      totalRooms,
+      openFolios: source.outstandingDues?.openFolios ?? legacyKpis.openFolios ?? 0,
+      todayArrivals,
+      todayDepartures,
+      pendingHousekeepingTasks,
+      totalGuests: source.totalGuests ?? legacyKpis.totalGuests ?? 0,
+    },
+    bookingsByStatus: bookingStatusMap,
+    revenue: source.revenue || {},
+    roomsByStatus: Array.isArray(source.roomsByStatus) ? source.roomsByStatus : [],
+    outstandingDues: source.outstandingDues || {},
+  };
+}
+
+const ROOM_STATUS_DISPLAY = [
+  { api: 'AVAILABLE', label: 'Available', tone: 'green' },
+  { api: 'OCCUPIED', label: 'Occupied', tone: 'wine' },
+  { api: 'RESERVED', label: 'Reserved', tone: 'amber' },
+  { api: 'CLEANING', label: 'Cleaning', tone: 'amber' },
+  { api: 'MAINTENANCE', label: 'Under Maintenance', tone: 'red' },
+  { api: 'BLOCKED', label: 'Out of Service', tone: 'neutral' },
+];
+
+const PAYMENT_METHOD_LABEL = {
+  CREDIT_CARD: 'Credit Card',
+  DEBIT_CARD: 'Debit Card',
+  UPI: 'UPI',
+  NET_BANKING: 'Net Banking',
+  PAY_AT_HOTEL: 'Pay at Hotel',
+  CASH: 'Cash',
+};
+
+const BOOKING_STATUS_LABEL = {
+  PENDING: 'Pending',
+  CONFIRMED: 'Confirmed',
+  CHECKED_IN: 'Checked-in',
+  CHECKED_OUT: 'Checked-out',
+  CANCELLED: 'Cancelled',
+  NO_SHOW: 'No-show',
+};
+
+const PAYMENT_STATUS_LABEL = {
+  PENDING: 'Pending',
+  SUCCESS: 'Paid',
+  FAILED: 'Failed',
+  REFUNDED: 'Refunded',
+  PARTIALLY_REFUNDED: 'Refunded',
+  CANCELLED: 'Cancelled',
+  UNPAID: 'Pending',
+  PARTIALLY_PAID: 'Partially Paid',
+  PAID: 'Paid',
+};
+
+export function buildAdminDashboardState({
+  rooms = [],
+  bookings = [],
+  payments = [],
+  dateFilter = '30d',
+  customStart,
+  customEnd,
+  todayStr = new Date().toISOString().slice(0, 10),
+}) {
+  const activeRooms = rooms.filter((r) => !r.isDeleted);
+  const totalRooms = activeRooms.length;
+  const availableRooms = activeRooms.filter((r) => String(r.status || '').toUpperCase() === 'AVAILABLE').length;
+  const occupiedRooms = activeRooms.filter((r) => String(r.status || '').toUpperCase() === 'OCCUPIED').length;
+
+  const normalizedBookings = bookings.map((b) => {
+    const checkIn = toIsoDate(b.checkIn);
+    const checkOut = toIsoDate(b.checkOut);
+    const d1 = new Date(`${checkIn}T00:00:00Z`);
+    const d2 = new Date(`${checkOut}T00:00:00Z`);
+    const nights = Math.max(1, Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) || 1);
+
+    const linkedPayments = payments.filter((p) => {
+      const pid = p.bookingId && typeof p.bookingId === 'object' ? p.bookingId._id : p.bookingId;
+      return String(pid || '') === String(b._id);
+    });
+    const successfulPaid = linkedPayments
+      .filter((p) => p.paymentType !== 'REFUND' && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(String(p.status || '').toUpperCase()))
+      .reduce((sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0), 0);
+
+    const totalAmount = Number(b.totalAmount || 0);
+    const paidAmount = successfulPaid > 0
+      ? successfulPaid
+      : String(b.paymentStatus || '').toUpperCase() === 'PAID'
+      ? totalAmount
+      : 0;
+
+    const assignedRooms = Array.isArray(b.assignedRooms) ? b.assignedRooms : [];
+    const roomNumbers = Array.isArray(b.roomNumbers) && b.roomNumbers.length
+      ? b.roomNumbers
+      : assignedRooms.map((ar) => ar.roomId?.roomNumber).filter(Boolean);
+    const categoryName = assignedRooms[0]?.categoryId?.name || b.categoryId?.name || 'Suite';
+    const rawStatus = String(b.bookingStatus || '').toUpperCase();
+    const rawPaymentStatus = String(b.paymentStatus || '').toUpperCase();
+
+    return {
+      id: b._id,
+      ticket: shortTicket(b.bookingNumber, b._id),
+      bookingNumber: b.bookingNumber || shortTicket(b.bookingNumber, b._id),
+      guestName: b.guestId?.name || 'Guest',
+      categoryName,
+      roomNumbers: roomNumbers.length ? roomNumbers : ['Pending'],
+      checkIn,
+      checkOut,
+      nights,
+      rawStatus,
+      statusLabel: BOOKING_STATUS_LABEL[rawStatus] || b.bookingStatus || 'Confirmed',
+      rawPaymentStatus,
+      paymentStatusLabel: PAYMENT_STATUS_LABEL[rawPaymentStatus] || 'Pending',
+      totalAmount,
+      paidAmount,
+      balanceDue: Math.max(0, totalAmount - paidAmount),
+      createdAt: b.createdAt || b.checkIn,
+    };
+  });
+
+  let rangeStart = addDays(todayStr, -30);
+  let rangeEnd = addDays(todayStr, 30);
+  if (dateFilter === 'today') {
+    rangeStart = todayStr;
+    rangeEnd = todayStr;
+  } else if (dateFilter === '7d') {
+    rangeStart = addDays(todayStr, -7);
+    rangeEnd = addDays(todayStr, 7);
+  } else if (dateFilter === 'month') {
+    rangeStart = `${todayStr.slice(0, 7)}-01`;
+    rangeEnd = addDays(todayStr, 30);
+  } else if (dateFilter === 'custom') {
+    rangeStart = customStart || addDays(todayStr, -30);
+    rangeEnd = customEnd || todayStr;
+  }
+
+  const filteredBookings = normalizedBookings.filter(
+    (b) => b.checkIn >= rangeStart && b.checkIn <= rangeEnd
+  );
+
+  const todaysCheckIns = normalizedBookings.filter(
+    (b) => b.checkIn === todayStr && ['CONFIRMED', 'PENDING'].includes(b.rawStatus)
+  );
+  const todaysCheckOuts = normalizedBookings.filter(
+    (b) => b.checkOut === todayStr && b.rawStatus === 'CHECKED_IN'
+  );
+
+  const totalRevenue = filteredBookings
+    .filter((b) => b.rawStatus !== 'CANCELLED')
+    .reduce((sum, b) => sum + Number(b.paidAmount || 0), 0);
+
+  const pendingPaymentsAmount = normalizedBookings
+    .filter((b) => b.rawStatus !== 'CANCELLED' && b.paidAmount < b.totalAmount)
+    .reduce((sum, b) => sum + Math.max(0, b.totalAmount - b.paidAmount), 0);
+
+  const cancelledCount = filteredBookings.filter((b) => b.rawStatus === 'CANCELLED').length;
+
+  const trendData = [];
+  for (let i = -6; i <= 3; i += 1) {
+    const d = addDays(todayStr, i);
+    const dayBookings = normalizedBookings.filter(
+      (b) => b.checkIn <= d && b.checkOut > d && b.rawStatus !== 'CANCELLED'
+    );
+    const dayRev = dayBookings.reduce(
+      (s, b) => s + Math.round((b.totalAmount || 0) / Math.max(1, b.nights)),
+      0
+    );
+    const occPct = totalRooms > 0 ? Math.min(100, Math.round((dayBookings.length / totalRooms) * 100)) : 0;
+    trendData.push({
+      date: d.slice(5),
+      revenue: dayRev,
+      bookings: dayBookings.length,
+      occupancy: occPct,
+    });
+  }
+
+  const statusBreakdown = ROOM_STATUS_DISPLAY.map((entry) => ({
+    status: entry.label,
+    tone: entry.tone,
+    count: activeRooms.filter((r) => String(r.status || '').toUpperCase() === entry.api).length,
+  }));
+
+  const recentBookings = [...normalizedBookings]
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+    .slice(0, 5);
+
+  const recentTransactions = [...payments]
+    .sort((a, b) => new Date(b.paidAt || b.createdAt || 0) - new Date(a.paidAt || a.createdAt || 0))
+    .slice(0, 5)
+    .map((p) => {
+      const bookingObj = refObj(p.bookingId);
+      const rawStatus = String(p.status || '').toUpperCase();
+      return {
+        id: p._id,
+        ref: shortTicket(bookingObj?.bookingNumber || p.transactionId, p._id),
+        guestName: bookingObj?.guestId?.name || p.guestName || 'Guest',
+        method: PAYMENT_METHOD_LABEL[p.method] || p.method || 'UPI',
+        rawStatus,
+        statusLabel: PAYMENT_STATUS_LABEL[rawStatus] || p.status || 'Paid',
+        amount: Number(p.amount || 0),
+      };
+    });
+
+  return {
+    totalRooms,
+    availableRooms,
+    occupiedRooms,
+    todaysCheckIns,
+    todaysCheckOuts,
+    bookingsInRangeCount: filteredBookings.length,
+    totalRevenue,
+    pendingPaymentsAmount,
+    cancelledCount,
+    trendData,
+    statusBreakdown,
+    recentBookings,
+    recentTransactions,
+  };
+}
+
 export function shortTicket(refCode, fallbackId) {
   const cleaned = String(refCode || '').trim();
   if (/^#?\d{3,4}$/.test(cleaned)) {

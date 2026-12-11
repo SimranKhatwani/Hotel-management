@@ -28,6 +28,7 @@ import {
   Menu,
   MessageSquare,
   Receipt,
+  RefreshCw,
   Settings,
   Sparkles,
   Tag,
@@ -249,10 +250,10 @@ function SidebarContent({
   );
 }
 
-export default function AdminShell({ navigation, activeKey, title, subtitle, children }) {
+export default function AdminShell({ navigation, activeKey, title, subtitle, onSync, syncing = false, children }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 900;
-  const { session, selectScope, logout } = useAuth();
+  const { session, selectScope, logout, unreadNotifications } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const permissions = useMemo(
@@ -292,7 +293,14 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, chi
   };
 
   const branches = session?.availableBranches || [];
-  const activeBranchName = session?.activeBranch?.name || session?.activeMembership?.tenant?.name || 'Hotel Property';
+  const activeBranchName = session?.activeBranch?.hotelName || session?.activeBranch?.name || session?.activeMembership?.tenant?.name || 'Hotel Property';
+  const roleLabel = session?.activeMembership?.role?.name || 'Hotel Staff';
+  const userHeaderLine = `${session?.user?.name || 'Team Member'} (${roleLabel})`;
+  const canOpenNotifications = canAccessAdminItem(
+    { key: 'notifications', moduleKey: 'notifications', permission: 'notification.view' },
+    session?.activeMembership,
+    permissions
+  );
 
   return (
     <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
@@ -320,13 +328,42 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, chi
               </Pressable>
             )}
             <View style={styles.topbarTitles}>
-              <Text style={styles.topbarTitle} numberOfLines={1}>{title}</Text>
-              <Text style={styles.topbarSub} numberOfLines={1}>{subtitle || activeBranchName}</Text>
-            </View>
-            <View style={styles.topbarBadge}>
-              <Text style={styles.topbarBadgeText} numberOfLines={1}>
-                {session?.activeMembership?.role?.name || 'Admin'}
+              <Text style={styles.topbarSub} numberOfLines={1}>
+                {subtitle || `${activeBranchName} · Property Operations Console`}
               </Text>
+              <Text style={styles.topbarTitle} numberOfLines={1}>
+                {activeKey === 'dashboard' ? userHeaderLine : (title || userHeaderLine)}
+              </Text>
+            </View>
+            <View style={styles.topbarActions}>
+              {canOpenNotifications && (
+                <Pressable
+                  onPress={() => navigation.navigate('AdminModule', { moduleId: 'notifications' })}
+                  style={styles.bellBtn}
+                  hitSlop={6}
+                >
+                  <Bell color={colors.ink} size={17} />
+                  {unreadNotifications > 0 && (
+                    <View style={styles.bellBadge}>
+                      <Text style={styles.bellBadgeText}>
+                        {unreadNotifications > 99 ? '99+' : unreadNotifications}
+                      </Text>
+                    </View>
+                  )}
+                </Pressable>
+              )}
+              {typeof onSync === 'function' ? (
+                <Pressable onPress={onSync} disabled={syncing} style={styles.syncBtn}>
+                  <RefreshCw color={colors.ink} size={14} />
+                  <Text style={styles.syncBtnText}>{syncing ? 'Syncing…' : 'Sync DB'}</Text>
+                </Pressable>
+              ) : (
+                <View style={styles.topbarBadge}>
+                  <Text style={styles.topbarBadgeText} numberOfLines={1}>
+                    {roleLabel}
+                  </Text>
+                </View>
+              )}
             </View>
           </View>
 
@@ -438,12 +475,18 @@ const styles = StyleSheet.create({
   mobileModuleChipText: { fontSize: 11, fontWeight: '600', color: colors.ink },
   mobileModuleChipTextActive: { color: colors.white },
   topbarTitles: { flex: 1, minWidth: 0 },
-  topbarTitle: { fontSize: 17, fontWeight: '700', color: colors.ink, fontFamily: typography.heading },
-  topbarSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
+  topbarTitle: { fontSize: 14, fontWeight: '700', color: '#1C1917', fontFamily: typography.sansBold, marginTop: 1 },
+  topbarSub: { fontSize: 11, color: '#6B655C' },
+  topbarActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bellBtn: { width: 34, height: 34, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', position: 'relative' },
+  bellBadge: { position: 'absolute', top: 2, right: 2, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: colors.wine, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  bellBadgeText: { color: colors.white, fontSize: 9, fontWeight: '700' },
+  syncBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 7, borderRadius: radius.md, borderWidth: 1, borderColor: '#E6E0D4', backgroundColor: '#FAF8F4' },
+  syncBtnText: { fontSize: 12, fontWeight: '600', color: '#1C1917' },
   topbarBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.sand, borderWidth: 1, borderColor: colors.line, maxWidth: 140 },
   topbarBadgeText: { fontSize: 11, fontWeight: '700', color: colors.wine },
   contentScroll: { flex: 1 },
-  contentContainer: { padding: 16, paddingBottom: 32, width: '100%', maxWidth: 1120, alignSelf: 'center' },
+  contentContainer: { padding: 16, paddingBottom: 32, width: '100%', maxWidth: 1240, alignSelf: 'center' },
   drawerBackdrop: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(22, 18, 15, 0.45)' },
   drawerPanel: { width: 280, maxWidth: '82%', height: '100%', backgroundColor: colors.white },
   drawerScrim: { flex: 1 },
