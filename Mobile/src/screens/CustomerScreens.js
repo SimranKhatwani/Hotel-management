@@ -6,7 +6,7 @@ import { hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
 import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidation';
 import { colors, radius, space, typography } from '../theme';
-import { Button, Card, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
+import { Button, Card, DateField, Field, HotelImage, LinkButton, Notice, Page, Title } from '../components/ui';
 import { getPropertyImage, getRoomImage, hotelImages } from '../assets/hotelImages';
 
 const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
@@ -19,6 +19,12 @@ const nextDate = (days) => {
   const date = new Date();
   date.setDate(date.getDate() + days);
   return date.toISOString().slice(0, 10);
+};
+const nextDayFrom = (iso, offset = 1) => {
+  const base = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(base.getTime())) return nextDate(offset);
+  base.setDate(base.getDate() + offset);
+  return base.toISOString().slice(0, 10);
 };
 
 function HotelCard({ hotel, onPress, index = 0 }) {
@@ -139,8 +145,22 @@ export function CustomerHomeScreen({ navigation }) {
       <Text style={styles.searchHeading}>Plan your stay</Text>
       <Field label="Destination" value={destination} onChangeText={setDestination} placeholder="City or hotel name" />
       <View style={styles.rowFields}>
-        <View style={styles.halfField}><Field label="Check-in" value={dates.checkIn} onChangeText={(value) => setDates({ ...dates, checkIn: value })} placeholder="YYYY-MM-DD" /></View>
-        <View style={styles.halfField}><Field label="Check-out" value={dates.checkOut} onChangeText={(value) => setDates({ ...dates, checkOut: value })} placeholder="YYYY-MM-DD" /></View>
+        <View style={styles.halfField}>
+          <DateField
+            label="Check-in"
+            value={dates.checkIn}
+            minDate={nextDate(0)}
+            onChange={(value) => setDates({ ...dates, checkIn: value, checkOut: dates.checkOut <= value ? nextDayFrom(value, 1) : dates.checkOut })}
+          />
+        </View>
+        <View style={styles.halfField}>
+          <DateField
+            label="Check-out"
+            value={dates.checkOut}
+            minDate={nextDayFrom(dates.checkIn, 1)}
+            onChange={(value) => setDates({ ...dates, checkOut: value })}
+          />
+        </View>
       </View>
       <View style={styles.guestControl}>
         <View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View>
@@ -420,10 +440,20 @@ export function SuiteSearchResultsScreen({ navigation, route }) {
           />
           <View style={styles.rowFields}>
             <View style={styles.halfField}>
-              <Field label="Check-in" value={searchState.checkIn} onChangeText={(v) => setSearchState({ ...searchState, checkIn: v })} placeholder="YYYY-MM-DD" />
+              <DateField
+                label="Check-in"
+                value={searchState.checkIn}
+                minDate={nextDate(0)}
+                onChange={(v) => setSearchState({ ...searchState, checkIn: v, checkOut: searchState.checkOut <= v ? nextDayFrom(v, 1) : searchState.checkOut })}
+              />
             </View>
             <View style={styles.halfField}>
-              <Field label="Check-out" value={searchState.checkOut} onChangeText={(v) => setSearchState({ ...searchState, checkOut: v })} placeholder="YYYY-MM-DD" />
+              <DateField
+                label="Check-out"
+                value={searchState.checkOut}
+                minDate={nextDayFrom(searchState.checkIn, 1)}
+                onChange={(v) => setSearchState({ ...searchState, checkOut: v })}
+              />
             </View>
           </View>
           <View style={styles.guestControl}>
@@ -880,8 +910,22 @@ export function HotelDetailScreen({ route }) {
       <Title eyebrow="Your stay">Check dates and availability</Title>
     </View>
     <View style={styles.rowFields}>
-      <View style={styles.halfField}><Field label="Check-in" value={dates.checkIn} onChangeText={(value) => setDates({ ...dates, checkIn: value })} placeholder="YYYY-MM-DD" /></View>
-      <View style={styles.halfField}><Field label="Check-out" value={dates.checkOut} onChangeText={(value) => setDates({ ...dates, checkOut: value })} placeholder="YYYY-MM-DD" /></View>
+      <View style={styles.halfField}>
+        <DateField
+          label="Check-in"
+          value={dates.checkIn}
+          minDate={nextDate(0)}
+          onChange={(value) => setDates({ ...dates, checkIn: value, checkOut: dates.checkOut <= value ? nextDayFrom(value, 1) : dates.checkOut })}
+        />
+      </View>
+      <View style={styles.halfField}>
+        <DateField
+          label="Check-out"
+          value={dates.checkOut}
+          minDate={nextDayFrom(dates.checkIn, 1)}
+          onChange={(value) => setDates({ ...dates, checkOut: value })}
+        />
+      </View>
     </View>
     <View style={styles.rowFields}>
       <View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View>
@@ -1026,7 +1070,12 @@ export function HotelDetailScreen({ route }) {
               </>
             ) : (
               <>
-                <Field label="Date (YYYY-MM-DD)" value={tableForm.reservationDate} onChangeText={(v) => setTableForm({ ...tableForm, reservationDate: v })} />
+                <DateField
+                  label="Date"
+                  value={tableForm.reservationDate}
+                  minDate={nextDate(0)}
+                  onChange={(v) => setTableForm({ ...tableForm, reservationDate: v })}
+                />
                 <Text style={styles.sectionLabel}>PREFERRED TIME SLOT</Text>
                 <View style={styles.amenityRow}>
                   {['12:30 PM (Lunch)', '04:30 PM (High Tea)', '07:00 PM (Early Dinner)', '08:30 PM (Prime Dinner)'].map((slot) => (

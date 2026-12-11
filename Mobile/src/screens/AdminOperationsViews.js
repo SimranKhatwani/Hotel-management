@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { CalendarDays, Check, Lock, Plus, Unlock } from 'lucide-react-native';
 import { colors } from '../theme';
-import { Button, Card, Field, Notice } from '../components/ui';
+import { Button, Card, DateField, Field, Notice } from '../components/ui';
 import {
   addDays,
   adminStyles,
@@ -259,10 +259,10 @@ export function AdminOperationsView({
           <Field label="Guest Email" value={form.guestEmail} onChangeText={(v) => setForm({ ...form, guestEmail: v })} placeholder="Optional" autoCapitalize="none" />
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}>
-              <Field label="Check-in (YYYY-MM-DD)" value={form.checkIn} onChangeText={(v) => setForm({ ...form, checkIn: v })} />
+              <DateField label="Check-in" value={form.checkIn} minDate={toIsoDate(new Date())} onChange={(v) => setForm({ ...form, checkIn: v, checkOut: form.checkOut <= v ? addDays(v, 1) : form.checkOut })} />
             </View>
             <View style={adminStyles.halfCol}>
-              <Field label="Check-out (YYYY-MM-DD)" value={form.checkOut} onChangeText={(v) => setForm({ ...form, checkOut: v })} />
+              <DateField label="Check-out" value={form.checkOut} minDate={addDays(form.checkIn || toIsoDate(new Date()), 1)} onChange={(v) => setForm({ ...form, checkOut: v })} />
             </View>
           </View>
           <SelectChips

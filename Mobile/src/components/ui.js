@@ -1,6 +1,7 @@
 import React from 'react';
-import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react-native';
 import { colors, radius, space, typography } from '../theme';
 import { getPropertyImage, hotelImages, normalizeHotelImage } from '../assets/hotelImages';
 
@@ -105,6 +106,179 @@ export function LinkButton({ title, onPress }) {
   return <Pressable onPress={onPress} hitSlop={8}><Text style={styles.link}>{title}</Text></Pressable>;
 }
 
+const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function parseIsoParts(iso) {
+  const match = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth(), day: now.getDate() };
+  }
+  return {
+    year: Number(match[1]),
+    month: Math.max(0, Math.min(11, Number(match[2]) - 1)),
+    day: Number(match[3]),
+  };
+}
+
+function toIsoYmd(year, month, day) {
+  const m = String(month + 1).padStart(2, '0');
+  const d = String(day).padStart(2, '0');
+  return `${year}-${m}-${d}`;
+}
+
+function formatDisplayDate(iso) {
+  const match = String(iso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return iso || 'Select date';
+  return `${match[2]}/${match[3]}/${match[1]}`;
+}
+
+export function DateField({ label, value, onChange, minDate }) {
+  const [open, setOpen] = React.useState(false);
+  const initial = parseIsoParts(value || minDate);
+  const [viewYear, setViewYear] = React.useState(initial.year);
+  const [viewMonth, setViewMonth] = React.useState(initial.month);
+
+  React.useEffect(() => {
+    if (open) {
+      const target = parseIsoParts(value || minDate);
+      setViewYear(target.year);
+      setViewMonth(target.month);
+    }
+  }, [open, value, minDate]);
+
+  const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+  const todayDate = new Date();
+  const todayIso = toIsoYmd(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate());
+
+  const cells = [];
+  for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  const stepMonth = (delta) => {
+    let nextMonth = viewMonth + delta;
+    let nextYear = viewYear;
+    if (nextMonth < 0) {
+      nextMonth = 11;
+      nextYear -= 1;
+    } else if (nextMonth > 11) {
+      nextMonth = 0;
+      nextYear += 1;
+    }
+    setViewMonth(nextMonth);
+    setViewYear(nextYear);
+  };
+
+  return (
+    <View style={styles.fieldWrap}>
+      {!!label && <Text style={styles.label}>{label}</Text>}
+      <Pressable
+        onPress={() => setOpen(true)}
+        style={styles.dateTrigger}
+        accessibilityRole="button"
+        accessibilityLabel={label ? `${label} ${formatDisplayDate(value)}` : 'Select date'}
+      >
+        <View style={styles.dateLeft}>
+          <Calendar size={16} color={colors.brass} />
+          <Text style={styles.dateValueText} numberOfLines={1}>
+            {formatDisplayDate(value)}
+          </Text>
+        </View>
+        <Calendar size={14} color={colors.ink} />
+      </Pressable>
+
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <Pressable style={styles.calBackdrop} onPress={() => setOpen(false)}>
+          <Pressable style={styles.calCard} onPress={() => {}}>
+            <View style={styles.calTopRow}>
+              <Text style={styles.calHeading}>{label || 'Select Date'}</Text>
+              <Pressable onPress={() => setOpen(false)} hitSlop={8}>
+                <X size={18} color={colors.muted} />
+              </Pressable>
+            </View>
+
+            <View style={styles.calMonthBar}>
+              <Pressable onPress={() => stepMonth(-1)} style={styles.calNavBtn} hitSlop={8}>
+                <ChevronLeft size={18} color={colors.ink} />
+              </Pressable>
+              <Text style={styles.calMonthLabel}>{MONTHS[viewMonth]} {viewYear}</Text>
+              <Pressable onPress={() => stepMonth(1)} style={styles.calNavBtn} hitSlop={8}>
+                <ChevronRight size={18} color={colors.ink} />
+              </Pressable>
+            </View>
+
+            <View style={styles.calWeekRow}>
+              {WEEKDAYS.map((wd) => (
+                <Text key={wd} style={styles.calWeekday}>{wd}</Text>
+              ))}
+            </View>
+
+            <View style={styles.calGrid}>
+              {cells.map((dayNum, idx) => {
+                if (!dayNum) {
+                  return <View key={`empty-${idx}`} style={styles.calDayCell} />;
+                }
+                const iso = toIsoYmd(viewYear, viewMonth, dayNum);
+                const disabled = Boolean(minDate && iso < minDate);
+                const selected = iso === value;
+                const isToday = iso === todayIso;
+                return (
+                  <Pressable
+                    key={iso}
+                    disabled={disabled}
+                    onPress={() => {
+                      onChange?.(iso);
+                      setOpen(false);
+                    }}
+                    style={[
+                      styles.calDayCell,
+                      isToday && !selected && styles.calDayToday,
+                      selected && styles.calDaySelected,
+                      disabled && styles.calDayDisabled,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.calDayText,
+                        selected && styles.calDayTextSelected,
+                        disabled && styles.calDayTextDisabled,
+                      ]}
+                    >
+                      {dayNum}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.calFooter}>
+              <Pressable
+                onPress={() => {
+                  const fallbackIso = minDate && minDate > todayIso ? minDate : todayIso;
+                  onChange?.(fallbackIso);
+                  setOpen(false);
+                }}
+                style={styles.calActionBtn}
+              >
+                <Text style={styles.calActionText}>Earliest Available</Text>
+              </Pressable>
+              <Pressable onPress={() => setOpen(false)} style={styles.calCloseBtn}>
+                <Text style={styles.calCloseText}>Close</Text>
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   safe: { flex: 1, width: '100%', backgroundColor: colors.paper },
   scroll: { flexGrow: 1, paddingBottom: 24, alignItems: 'center' },
@@ -138,4 +312,97 @@ const styles = StyleSheet.create({
   imageLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.field },
   imageFallbackText: { color: colors.wine, fontFamily: typography.display, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
   link: { color: colors.wine, fontFamily: typography.sans, fontSize: 13, fontWeight: '700', paddingVertical: 8 },
+  dateTrigger: {
+    minHeight: 46,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    backgroundColor: colors.white,
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  dateLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  dateValueText: { color: colors.ink, fontFamily: typography.sans, fontSize: 13, fontWeight: '500' },
+  calBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(25, 16, 14, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+  },
+  calCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.paper,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 16,
+  },
+  calTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  calHeading: { color: colors.wine, fontFamily: typography.display, fontSize: 20, fontWeight: '600' },
+  calMonthBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 4,
+  },
+  calNavBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calMonthLabel: { color: colors.ink, fontFamily: typography.sansStrong, fontSize: 14, fontWeight: '700' },
+  calWeekRow: { flexDirection: 'row', marginBottom: 6 },
+  calWeekday: {
+    flex: 1,
+    textAlign: 'center',
+    color: colors.muted,
+    fontFamily: typography.sansStrong,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calDayCell: {
+    width: '14.2857%',
+    aspectRatio: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.sm,
+  },
+  calDayToday: { borderWidth: 1, borderColor: colors.brass },
+  calDaySelected: { backgroundColor: colors.wine },
+  calDayDisabled: { opacity: 0.35 },
+  calDayText: { color: colors.ink, fontFamily: typography.sans, fontSize: 13, fontWeight: '500' },
+  calDayTextSelected: { color: colors.white, fontWeight: '700' },
+  calDayTextDisabled: { color: colors.muted },
+  calFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+  },
+  calActionBtn: { paddingVertical: 6, paddingHorizontal: 10 },
+  calActionText: { color: colors.wine, fontFamily: typography.sansStrong, fontSize: 12, fontWeight: '700' },
+  calCloseBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 14,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
+  },
+  calCloseText: { color: colors.ink, fontFamily: typography.sansStrong, fontSize: 12, fontWeight: '600' },
 });
