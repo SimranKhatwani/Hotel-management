@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Bell, CalendarDays, Heart, KeyRound, Utensils } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
@@ -75,6 +75,55 @@ export function CustomerHomeScreen({ navigation }) {
   const offers = cmsItems.filter((item) => item.type === 'OFFER');
   const patronNotes = cmsItems.filter((item) => item.type === 'PATRON_NOTE');
 
+  async function handleSearchStays() {
+    setBusy(true);
+    setError('');
+    try {
+      const checkInStr = String(dates.checkIn || nextDate(3)).trim();
+      let checkOutStr = String(dates.checkOut || nextDate(5)).trim();
+      if (checkOutStr <= checkInStr) {
+        const d = new Date(checkInStr);
+        if (!Number.isNaN(d.getTime())) {
+          d.setDate(d.getDate() + 1);
+          checkOutStr = d.toISOString().slice(0, 10);
+        }
+      }
+      const normalizedSearch = {
+        checkIn: checkInStr,
+        checkOut: checkOutStr,
+        adults: String(Math.max(1, Number(dates.adults || 2))),
+        children: String(Math.max(0, Number(dates.children || 0))),
+        numberOfRooms: String(Math.max(1, Number(dates.numberOfRooms || 1))),
+      };
+      setDates(normalizedSearch);
+
+      const trimmedDest = destination.trim();
+      const result = await hotelApi.hotels({ limit: 30, search: trimmedDest || undefined });
+      const matched = result.hotels || [];
+      if (matched.length) setHotels(matched);
+
+      if (matched.length === 1) {
+        navigation.navigate('SuiteResults', {
+          destination: trimmedDest,
+          initialHotels: matched,
+          bookingSearch: normalizedSearch,
+          searchTimestamp: Date.now(),
+        });
+      } else {
+        navigation.navigate('SuiteResults', {
+          destination: trimmedDest,
+          initialHotels: matched,
+          bookingSearch: normalizedSearch,
+          searchTimestamp: Date.now(),
+        });
+      }
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <Page>
     <View style={styles.homeBrand}><Text style={styles.brandName}>Aurelia Palaces</Text><Text style={styles.brandCaption}>HOTEL COLLECTION</Text></View>
     <View style={styles.homeHero}>
@@ -98,7 +147,7 @@ export function CustomerHomeScreen({ navigation }) {
         <View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View>
         <View style={styles.halfField}><Field label="Rooms" value={dates.numberOfRooms} onChangeText={(value) => setDates({ ...dates, numberOfRooms: value.replace(/[^\d]/g, '') })} placeholder="1" keyboardType="number-pad" /></View>
       </View>
-      <Button title="Search stays" compact onPress={() => load({ search: destination.trim() || undefined })} />
+      <Button title={busy ? 'Searching stays…' : 'Search stays'} compact busy={busy} onPress={handleSearchStays} />
     </View>
     <Title eyebrow="The collection" subtitle="A considered selection of India's most remarkable stays.">Featured palaces</Title>
     {error ? <Notice tone="error">{error}</Notice> : null}
@@ -157,34 +206,393 @@ export function CustomerHomeScreen({ navigation }) {
 }
 
 export function ExploreScreen({ navigation, route }) {
-  const [query, setQuery] = useState('');
+  const initialQuery = route.params?.query || '';
+  const incomingSearch = route.params?.bookingSearch || null;
+  const [query, setQuery] = useState(initialQuery);
   const [hotels, setHotels] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [city, setCity] = useState('');
 
-  async function search(nextCity = city) {
+  async function search(nextCity = city, nextQuery = query) {
     setCity(nextCity);
     setBusy(true); setError('');
-    try { const result = await hotelApi.hotels({ search: query, city: nextCity || undefined, limit: 30 }); setHotels(result.hotels || []); }
+    try { const result = await hotelApi.hotels({ search: (nextQuery || '').trim() || undefined, city: nextCity || undefined, limit: 30 }); setHotels(result.hotels || []); }
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
-  useEffect(() => { search(); }, []);
+  useEffect(() => {
+    const q = route.params?.query ?? '';
+    setQuery(q);
+    search('', q);
+  }, [route.params?.searchTimestamp, route.params?.query]);
 
   return <Page>
     <Title eyebrow="Explore the collection" subtitle="Find a sanctuary for your next journey.">Remarkable stays</Title>
+    {!!incomingSearch && (
+      <Notice>
+        Stay window: {incomingSearch.checkIn} → {incomingSearch.checkOut} · {incomingSearch.adults || 2} Adult(s), {incomingSearch.children || 0} Child · {incomingSearch.numberOfRooms || 1} Room(s)
+      </Notice>
+    )}
     <View style={styles.exploreSearch}>
       <View style={styles.exploreSearchField}><Field label="Destination or property" value={query} onChangeText={setQuery} placeholder="Search hotels and cities" /></View>
-      <Button title={busy ? 'Searching…' : 'Search'} compact onPress={search} disabled={busy} />
+      <Button title={busy ? 'Searching…' : 'Search'} compact onPress={() => search(city, query)} disabled={busy} />
     </View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-      {['All stays', 'Jaipur', 'Udaipur', 'Mumbai'].map((filter) => <Pressable key={filter} onPress={() => search(filter === 'All stays' ? '' : filter)} style={[styles.filterChip, (city === filter || (!city && filter === 'All stays')) && styles.filterChipActive]}><Text style={[styles.filterLabel, (city === filter || (!city && filter === 'All stays')) && styles.filterLabelActive]}>{filter}</Text></Pressable>)}
+      {['All stays', 'Jaipur', 'Udaipur', 'Mumbai'].map((filter) => <Pressable key={filter} onPress={() => search(filter === 'All stays' ? '' : filter, query)} style={[styles.filterChip, (city === filter || (!city && filter === 'All stays')) && styles.filterChipActive]}><Text style={[styles.filterLabel, (city === filter || (!city && filter === 'All stays')) && styles.filterLabelActive]}>{filter}</Text></Pressable>)}
     </ScrollView>
     {error ? <Notice tone="error">{error}</Notice> : null}
     {!hotels.length && !busy && <Notice>No published properties found.</Notice>}
-    {hotels.map((hotel, index) => <HotelCard key={recordId(hotel)} hotel={hotel} index={index} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: route.params?.bookingSearch })} />)}
+    {hotels.map((hotel, index) => <HotelCard key={recordId(hotel)} hotel={hotel} index={index} onPress={() => navigation.navigate('HotelDetail', { hotel, bookingSearch: incomingSearch, autoFocusRooms: Boolean(incomingSearch) })} />)}
   </Page>;
+}
+
+export function SuiteSearchResultsScreen({ navigation, route }) {
+  const initialSearch = route.params?.bookingSearch || {
+    checkIn: nextDate(3),
+    checkOut: nextDate(5),
+    adults: '2',
+    children: '0',
+    numberOfRooms: '1',
+  };
+  const [destination, setDestination] = useState(route.params?.destination || '');
+  const [searchState, setSearchState] = useState({
+    checkIn: initialSearch.checkIn || nextDate(3),
+    checkOut: initialSearch.checkOut || nextDate(5),
+    adults: String(initialSearch.adults || '2'),
+    children: String(initialSearch.children || '0'),
+    numberOfRooms: String(initialSearch.numberOfRooms || '1'),
+  });
+  const [results, setResults] = useState([]);
+  const [hotelsList, setHotelsList] = useState(route.params?.initialHotels || []);
+  const [selectedHotelFilter, setSelectedHotelFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState('recommended');
+  const [showFilters, setShowFilters] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+
+  async function runSuiteSearch(overrideDest = destination, overrideDates = searchState) {
+    setBusy(true);
+    setError('');
+    try {
+      const checkInStr = String(overrideDates.checkIn || nextDate(3)).trim();
+      let checkOutStr = String(overrideDates.checkOut || nextDate(5)).trim();
+      if (checkOutStr <= checkInStr) {
+        const d = new Date(checkInStr);
+        if (!Number.isNaN(d.getTime())) {
+          d.setDate(d.getDate() + 1);
+          checkOutStr = d.toISOString().slice(0, 10);
+        }
+      }
+      const normalized = {
+        checkIn: checkInStr,
+        checkOut: checkOutStr,
+        adults: String(Math.max(1, Number(overrideDates.adults || 2))),
+        children: String(Math.max(0, Number(overrideDates.children || 0))),
+        numberOfRooms: String(Math.max(1, Number(overrideDates.numberOfRooms || 1))),
+      };
+      setSearchState(normalized);
+
+      const hRes = await hotelApi.hotels({
+        limit: 20,
+        search: (overrideDest || '').trim() || undefined,
+      });
+      const matchedHotels = hRes.hotels || [];
+      setHotelsList(matchedHotels);
+
+      const availabilityPayloads = await Promise.all(
+        matchedHotels.slice(0, 6).map(async (hotel) => {
+          const propId = recordId(hotel);
+          try {
+            const avail = await hotelApi.availability(propId, {
+              checkIn: normalized.checkIn,
+              checkOut: normalized.checkOut,
+              adults: Number(normalized.adults),
+              children: Number(normalized.children),
+              numberOfRooms: Number(normalized.numberOfRooms),
+            });
+            return (avail.categories || []).map((entry) => ({
+              hotel,
+              entry,
+              category: entry.category || entry,
+            }));
+          } catch {
+            return [];
+          }
+        })
+      );
+
+      setResults(availabilityPayloads.flat());
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const incomingDates = route.params?.bookingSearch || initialSearch;
+    const incomingDest = route.params?.destination || '';
+    const nextDates = {
+      checkIn: incomingDates.checkIn || nextDate(3),
+      checkOut: incomingDates.checkOut || nextDate(5),
+      adults: String(incomingDates.adults || '2'),
+      children: String(incomingDates.children || '0'),
+      numberOfRooms: String(incomingDates.numberOfRooms || '1'),
+    };
+    setDestination(incomingDest);
+    setSearchState(nextDates);
+    setSelectedHotelFilter('ALL');
+    runSuiteSearch(incomingDest, nextDates);
+  }, [route.params?.searchTimestamp]);
+
+  const requestedRooms = Math.max(1, Number(searchState.numberOfRooms || 1));
+
+  const visibleSuites = useMemo(() => {
+    const filtered = results.filter(({ hotel }) =>
+      selectedHotelFilter === 'ALL' ? true : String(recordId(hotel)) === String(selectedHotelFilter)
+    );
+    if (sortBy === 'price-asc') {
+      return [...filtered].sort(
+        (a, b) =>
+          Number(a.entry.baseCategoryAverageNightlyRate ?? a.category.basePrice ?? 0) -
+          Number(b.entry.baseCategoryAverageNightlyRate ?? b.category.basePrice ?? 0)
+      );
+    }
+    if (sortBy === 'price-desc') {
+      return [...filtered].sort(
+        (a, b) =>
+          Number(b.entry.baseCategoryAverageNightlyRate ?? b.category.basePrice ?? 0) -
+          Number(a.entry.baseCategoryAverageNightlyRate ?? a.category.basePrice ?? 0)
+      );
+    }
+    return filtered;
+  }, [results, selectedHotelFilter, sortBy]);
+
+  return (
+    <Page>
+      <View style={styles.rowBetween}>
+        <View style={{ flex: 1 }}>
+          <Title
+            eyebrow={hotelsList.length === 1 ? `${recordName(hotelsList[0])} · ${hotelsList[0]?.city || ''}` : 'Palace Suites & Chambers'}
+            subtitle={`${searchState.checkIn} → ${searchState.checkOut} · ${searchState.adults} Adults, ${searchState.children} Child · ${requestedRooms} Room(s)`}
+          >
+            Available Rooms &amp; Suites
+          </Title>
+        </View>
+        <Button
+          title={showFilters ? 'Hide' : 'Edit Dates'}
+          compact
+          secondary
+          onPress={() => setShowFilters((v) => !v)}
+        />
+      </View>
+
+      {showFilters && (
+        <View style={styles.searchPanel}>
+          <Field
+            label="Destination or hotel"
+            value={destination}
+            onChangeText={setDestination}
+            placeholder="City or hotel name"
+          />
+          <View style={styles.rowFields}>
+            <View style={styles.halfField}>
+              <Field label="Check-in" value={searchState.checkIn} onChangeText={(v) => setSearchState({ ...searchState, checkIn: v })} placeholder="YYYY-MM-DD" />
+            </View>
+            <View style={styles.halfField}>
+              <Field label="Check-out" value={searchState.checkOut} onChangeText={(v) => setSearchState({ ...searchState, checkOut: v })} placeholder="YYYY-MM-DD" />
+            </View>
+          </View>
+          <View style={styles.guestControl}>
+            <View style={styles.halfField}>
+              <Field label="Adults" value={searchState.adults} onChangeText={(v) => setSearchState({ ...searchState, adults: v })} keyboardType="number-pad" />
+            </View>
+            <View style={styles.halfField}>
+              <Field label="Children" value={searchState.children} onChangeText={(v) => setSearchState({ ...searchState, children: v })} keyboardType="number-pad" />
+            </View>
+            <View style={styles.halfField}>
+              <Field label="Rooms" value={searchState.numberOfRooms} onChangeText={(v) => setSearchState({ ...searchState, numberOfRooms: v.replace(/[^\d]/g, '') })} placeholder="1" keyboardType="number-pad" />
+            </View>
+          </View>
+          <Button title={busy ? 'Checking...' : 'Check Availability'} compact busy={busy} onPress={() => runSuiteSearch(destination, searchState)} />
+        </View>
+      )}
+
+      {hotelsList.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          <Pressable
+            onPress={() => setSelectedHotelFilter('ALL')}
+            style={[styles.filterChip, selectedHotelFilter === 'ALL' && styles.filterChipActive]}
+          >
+            <Text style={[styles.filterLabel, selectedHotelFilter === 'ALL' && styles.filterLabelActive]}>
+              All Properties ({hotelsList.length})
+            </Text>
+          </Pressable>
+          {hotelsList.map((h) => {
+            const hId = recordId(h);
+            const active = String(selectedHotelFilter) === String(hId);
+            return (
+              <Pressable
+                key={hId}
+                onPress={() => setSelectedHotelFilter(hId)}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+              >
+                <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>
+                  {recordName(h)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        {[
+          { key: 'recommended', label: 'Recommended' },
+          { key: 'price-asc', label: 'Tariff: Low to High' },
+          { key: 'price-desc', label: 'Tariff: High to Low' },
+        ].map((opt) => {
+          const active = sortBy === opt.key;
+          return (
+            <Pressable
+              key={opt.key}
+              onPress={() => setSortBy(opt.key)}
+              style={[styles.filterChip, active && styles.filterChipActive]}
+            >
+              <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>{opt.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {busy && !visibleSuites.length ? <Notice>Checking live suite availability for {searchState.checkIn} → {searchState.checkOut}…</Notice> : null}
+      {!busy && !visibleSuites.length ? (
+        <Notice>No rooms matched this search. Try editing dates, destination, or room count.</Notice>
+      ) : null}
+
+      {visibleSuites.map(({ hotel, entry, category }, idx) => {
+        const categoryId = category._id || category.categoryId;
+        const availCount = Number(entry.availableCount || 0);
+        const canBook =
+          availCount >= requestedRooms &&
+          entry.meetsOccupancyRequest !== false &&
+          entry.meetsRoomCountRequest !== false;
+        const nightlyRate = Number(entry.baseCategoryAverageNightlyRate ?? category.basePrice ?? 0);
+        const stayTotal = Number(entry.minStayTotal ?? nightlyRate) * requestedRooms;
+        const nights = Number(entry.numberOfNights || 1);
+        const dynamicRuleActive = category.basePrice !== undefined && nightlyRate !== Number(category.basePrice);
+
+        return (
+          <Card key={`${recordId(hotel)}-${categoryId}-${idx}`} style={styles.roomCard}>
+            {Array.isArray(category.images) && category.images.length > 1 ? (
+              <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+                {category.images.slice(0, 3).map((imgUrl, imgIdx) => (
+                  <HotelImage
+                    key={`${categoryId}-sr-${imgIdx}`}
+                    uri={imgUrl}
+                    style={[styles.roomImage, { width: 320 }]}
+                    fallback={category.name || 'PALACE SUITE'}
+                  />
+                ))}
+              </ScrollView>
+            ) : (
+              <HotelImage
+                uri={getRoomImage(category, idx)}
+                style={styles.roomImage}
+                fallback={category.name || 'PALACE SUITE'}
+              />
+            )}
+
+            <View style={styles.roomInfo}>
+              <Text style={styles.eyebrow}>
+                {`${recordName(hotel)}${hotel?.city ? ` · ${hotel.city}` : ''}`.toUpperCase()}
+              </Text>
+              <Text style={[styles.hotelName, { marginTop: 4 }]}>{category.name || 'Suite'}</Text>
+              <Text style={styles.muted}>
+                {`${category.maxOccupancy || 2} guests${category.bedConfiguration ? ` · ${category.bedConfiguration}` : ''}${category.sizeSqFt ? ` · ${category.sizeSqFt} sq ft` : ''}`}
+              </Text>
+              {!!category.description && (
+                <Text numberOfLines={2} style={styles.description}>{category.description}</Text>
+              )}
+              {Array.isArray(category.amenities) && category.amenities.length > 0 && (
+                <View style={styles.amenityRow}>
+                  {category.amenities.slice(0, 4).map((am, amIdx) => (
+                    <Text style={styles.amenity} key={`${categoryId}-am-${amIdx}`}>
+                      {typeof am === 'string' ? am : am.name}
+                    </Text>
+                  ))}
+                </View>
+              )}
+
+              <Text
+                style={[
+                  styles.muted,
+                  {
+                    marginTop: 8,
+                    fontWeight: '700',
+                    color: canBook ? colors.green : colors.red,
+                  },
+                ]}
+              >
+                {canBook
+                  ? `${availCount} suite(s) available for ${searchState.checkIn} → ${searchState.checkOut}`
+                  : availCount > 0
+                  ? `Only ${availCount} suite(s) left (requested ${requestedRooms} or higher guest capacity)`
+                  : 'Sold out for selected dates'}
+              </Text>
+
+              <View style={[styles.rowBetween, { marginTop: 10 }]}>
+                <View>
+                  <Text style={styles.price}>{money(nightlyRate)} / night + GST</Text>
+                  <Text style={styles.muted}>
+                    Est. {money(stayTotal)} ({nights} night{nights === 1 ? '' : 's'}, {requestedRooms} room{requestedRooms === 1 ? '' : 's'})
+                  </Text>
+                  {dynamicRuleActive && (
+                    <Text style={[styles.muted, { color: colors.brass, fontWeight: '600' }]}>
+                      Dynamic pricing active (Base {money(category.basePrice)})
+                    </Text>
+                  )}
+                </View>
+              </View>
+
+              <View style={[styles.rowFields, { marginTop: 12 }]}>
+                <View style={styles.halfField}>
+                  <Button
+                    title={canBook ? 'Book Suite' : 'Unavailable'}
+                    compact
+                    disabled={!canBook}
+                    onPress={() =>
+                      navigation.navigate('HotelDetail', {
+                        hotel,
+                        bookingSearch: searchState,
+                        preselectedCategoryId: categoryId,
+                        autoFocusBookingForm: true,
+                      })
+                    }
+                  />
+                </View>
+                <View style={styles.halfField}>
+                  <Button
+                    title="Hotel Info"
+                    compact
+                    secondary
+                    onPress={() =>
+                      navigation.navigate('HotelDetail', {
+                        hotel,
+                        bookingSearch: searchState,
+                      })
+                    }
+                  />
+                </View>
+              </View>
+            </View>
+          </Card>
+        );
+      })}
+    </Page>
+  );
 }
 
 export function HotelDetailScreen({ route }) {
@@ -225,6 +633,10 @@ export function HotelDetailScreen({ route }) {
   const [tableError, setTableError] = useState('');
   const propertyId = recordId(hotel);
   const { session } = useAuth();
+  const pageScrollRef = useRef(null);
+  const roomsSectionY = useRef(0);
+  const bookingFormY = useRef(0);
+  const didAutoScroll = useRef(false);
 
   function openTableModal(item) {
     setTableVenue(item);
@@ -292,6 +704,27 @@ export function HotelDetailScreen({ route }) {
     }).then((result) => {
       setAvailability(result);
       if (result.categories) setCategories(result.categories);
+      if (route.params?.preselectedCategoryId && Array.isArray(result.categories)) {
+        const matchedCat = result.categories.find(
+          (entry) => String(entry.category?._id || entry._id || entry.categoryId) === String(route.params.preselectedCategoryId)
+        );
+        if (matchedCat && matchedCat.availableCount > 0 && matchedCat.meetsOccupancyRequest !== false && matchedCat.meetsRoomCountRequest !== false) {
+          setSelectedCategory(matchedCat);
+        }
+      }
+      if (!didAutoScroll.current) {
+        if (route.params?.autoFocusBookingForm && bookingFormY.current > 0) {
+          didAutoScroll.current = true;
+          setTimeout(() => {
+            pageScrollRef.current?.scrollTo({ y: Math.max(0, bookingFormY.current - 12), animated: true });
+          }, 150);
+        } else if (route.params?.autoFocusRooms && roomsSectionY.current > 0) {
+          didAutoScroll.current = true;
+          setTimeout(() => {
+            pageScrollRef.current?.scrollTo({ y: Math.max(0, roomsSectionY.current - 12), animated: true });
+          }, 120);
+        }
+      }
     }).catch(() => {});
   }, [propertyId]);
 
@@ -350,7 +783,7 @@ export function HotelDetailScreen({ route }) {
   const matchedDining = selectedDiningId ? allCmsDining.find((item) => item._id === selectedDiningId) : null;
   const cmsDining = matchedDining ? [matchedDining] : allCmsDining;
 
-  return <Page>
+  return <Page scrollRef={pageScrollRef}>
     <View style={styles.galleryWrap}>
       <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
         {galleryImages.map((image, index) => <HotelImage key={`${propertyId}-gallery-${index}`} uri={image} property={hotel} index={index} style={styles.detailImage} fallback={recordName(hotel)} />)}
@@ -413,7 +846,17 @@ export function HotelDetailScreen({ route }) {
         ))}
       </View>
     </>}
-    <Title eyebrow="Your stay">Check dates and availability</Title>
+    <View
+      onLayout={(e) => {
+        roomsSectionY.current = e.nativeEvent.layout.y;
+        if (route.params?.autoFocusRooms && !didAutoScroll.current && availability) {
+          didAutoScroll.current = true;
+          pageScrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 12), animated: true });
+        }
+      }}
+    >
+      <Title eyebrow="Your stay">Check dates and availability</Title>
+    </View>
     <View style={styles.rowFields}>
       <View style={styles.halfField}><Field label="Check-in" value={dates.checkIn} onChangeText={(value) => setDates({ ...dates, checkIn: value })} placeholder="YYYY-MM-DD" /></View>
       <View style={styles.halfField}><Field label="Check-out" value={dates.checkOut} onChangeText={(value) => setDates({ ...dates, checkOut: value })} placeholder="YYYY-MM-DD" /></View>
@@ -459,7 +902,19 @@ export function HotelDetailScreen({ route }) {
       </Pressable>;
     })}
     {!!availability && !!selectedCategory && !confirmed && <>
-      <Title eyebrow="Guest details">Who is checking in?</Title>
+      <View
+        onLayout={(e) => {
+          bookingFormY.current = e.nativeEvent.layout.y;
+          if (route.params?.autoFocusBookingForm && !didAutoScroll.current) {
+            didAutoScroll.current = true;
+            setTimeout(() => {
+              pageScrollRef.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - 12), animated: true });
+            }, 120);
+          }
+        }}
+      >
+        <Title eyebrow="Guest details">Who is checking in?</Title>
+      </View>
       <Field label="Guest name" value={guest.name} onChangeText={(value) => setGuest({ ...guest, name: value })} placeholder={session?.user?.name || 'Full name'} />
       <Field label="Mobile number" value={guest.phone} onChangeText={(value) => setGuest({ ...guest, phone: value })} placeholder="10-digit number" keyboardType="phone-pad" />
       <Field label="Email" value={guest.email} onChangeText={(value) => setGuest({ ...guest, email: value })} placeholder={session?.user?.email || 'Email'} keyboardType="email-address" autoCapitalize="none" />

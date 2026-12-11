@@ -21,6 +21,7 @@ import {
   HotelDetailScreen,
   ProfileScreen,
   SavedHotelsScreen,
+  SuiteSearchResultsScreen,
 } from '../screens/CustomerScreens';
 import { AdminHomeScreen, AdminModuleScreen, AdminProfileScreen, LoadingScreen } from '../screens/AdminScreens';
 import AdminWebsiteCmsScreen from '../screens/AdminWebsiteCmsScreen';
@@ -73,6 +74,7 @@ function CustomerTabs() {
 function CustomerNavigator() {
   return <Customer.Navigator screenOptions={{ ...headerOptions, headerBackTitle: 'Back' }}>
     <Customer.Screen name="CustomerTabs" component={CustomerTabs} options={{ headerShown: false }} />
+    <Customer.Screen name="SuiteResults" component={SuiteSearchResultsScreen} options={{ title: 'Palace Suites & Rooms' }} />
     <Customer.Screen name="HotelDetail" component={HotelDetailScreen} options={{ title: 'Hotel details' }} />
     <Customer.Screen name="BookingDetail" component={BookingDetailScreen} options={{ title: 'Booking details' }} />
     <Customer.Screen name="PasswordTools" component={PasswordToolsScreen} options={{ title: 'Account security' }} />

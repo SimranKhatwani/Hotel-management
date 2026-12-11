@@ -4,11 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radius, space, typography } from '../theme';
 import { getPropertyImage, hotelImages, normalizeHotelImage } from '../assets/hotelImages';
 
-export function Page({ children, scroll = true, style }) {
+export function Page({ children, scroll = true, style, scrollRef }) {
   const content = <View style={[styles.content, style]}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
-      {scroll ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
+      {scroll ? <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>{content}</ScrollView> : content}
     </SafeAreaView>
   );
 }
