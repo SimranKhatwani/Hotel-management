@@ -4,7 +4,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useAuth } from '../context/AuthContext';
 import { colors, typography } from '../theme';
 import {
-  EntryScreen,
   PasswordToolsScreen,
   RegisterScreen,
   ScopeSelectScreen,
@@ -35,7 +34,6 @@ const headerOptions = {
 
 function AuthNavigator() {
   return <Auth.Navigator screenOptions={{ ...headerOptions, headerShown: false }}>
-    <Auth.Screen name="Entry" component={EntryScreen} />
     <Auth.Screen name="SignIn" component={SignInScreen} />
     <Auth.Screen name="Register" component={RegisterScreen} />
     <Auth.Screen name="PasswordTools" component={PasswordToolsScreen} />

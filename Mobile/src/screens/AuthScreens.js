@@ -7,25 +7,8 @@ import { useAuth } from '../context/AuthContext';
 import { colors, radius, typography } from '../theme';
 import { Button, Card, Field, LinkButton, Notice, Page, Title } from '../components/ui';
 
-export function EntryScreen({ navigation }) {
-  return <Page style={styles.entry}>
-    <View style={styles.brandBlock}>
-      <Text style={styles.brandMark}>A</Text>
-      <Text style={styles.brandName}>Aurelia Palaces</Text>
-      <Text style={styles.brandCaption}>HOTEL COLLECTION</Text>
-    </View>
-    <View>
-      <Title eyebrow="Welcome" subtitle="Sign in to discover stays or manage your hotel operations.">A stay, well considered.</Title>
-      <Button title="Continue as a customer" onPress={() => navigation.navigate('SignIn', { userType: 'customer' })} />
-      <Button title="Hotel Admin / Staff" secondary onPress={() => navigation.navigate('SignIn', { userType: 'staff' })} />
-    </View>
-    <Text style={styles.entryFoot}>Private stays. Thoughtful service.</Text>
-  </Page>;
-}
-
-export function SignInScreen({ route, navigation }) {
+export function SignInScreen({ navigation }) {
   const { signIn } = useAuth();
-  const userType = route.params?.userType || 'customer';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -34,40 +17,50 @@ export function SignInScreen({ route, navigation }) {
   async function submit() {
     setError('');
     setBusy(true);
-    try { await signIn(userType, email, password); }
+    try { await signIn(email, password); }
     catch (e) { setError(getErrorMessage(e)); }
     finally { setBusy(false); }
   }
 
   return <Page>
-    <LinkButton title="Back" onPress={() => navigation.goBack()} />
-    <Title eyebrow={userType === 'customer' ? 'Guest access' : 'Team access'}>
-      {userType === 'customer' ? 'Welcome back' : 'Hotel team sign in'}
-    </Title>
-    {error ? <Notice tone="error">{error}</Notice> : null}
-    <Field
-      label="Email"
-      name={userType === 'customer' ? 'mobile-customer-login-email' : 'mobile-staff-login-email'}
-      preventAutofill={userType === 'customer'}
-      value={email}
-      onChangeText={setEmail}
-      placeholder="name@example.com"
-      keyboardType="email-address"
-      autoCapitalize="none"
-    />
-    <Field
-      label="Password"
-      name={userType === 'customer' ? 'mobile-customer-login-password' : 'mobile-staff-login-password'}
-      preventAutofill={userType === 'customer'}
-      value={password}
-      onChangeText={setPassword}
-      placeholder="Enter your password"
-      secureTextEntry
-      autoCapitalize="none"
-    />
-    <Button title="Sign in" onPress={submit} busy={busy} disabled={!email || !password} />
-    <LinkButton title="Forgot password?" onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })} />
-    {userType === 'customer' && <View style={styles.inlineLink}><Text style={styles.bodyText}>New to Aurelia? </Text><LinkButton title="Create an account" onPress={() => navigation.navigate('Register')} /></View>}
+    <View style={styles.brandBlockCompact}>
+      <View style={styles.brandBadge}><Text style={styles.brandBadgeText}>A</Text></View>
+      <Text style={styles.brandName}>Aurelia Palaces</Text>
+      <Text style={styles.brandCaption}>HOTEL COLLECTION</Text>
+    </View>
+
+    <Card style={styles.loginCard}>
+      <Title eyebrow="Welcome">Sign in</Title>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <Field
+        label="Email"
+        name="mobile-unified-login-email"
+        preventAutofill
+        value={email}
+        onChangeText={setEmail}
+        placeholder="name@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+      />
+      <Field
+        label="Password"
+        name="mobile-unified-login-password"
+        preventAutofill
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Enter your password"
+        secureTextEntry
+        autoCapitalize="none"
+      />
+      <Button title="Sign in" onPress={submit} busy={busy} disabled={!email || !password} />
+      <View style={styles.forgotRow}>
+        <LinkButton title="Forgot password?" onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })} />
+      </View>
+      <View style={styles.inlineLink}>
+        <Text style={styles.bodyText}>New guest? </Text>
+        <LinkButton title="Create an account" onPress={() => navigation.navigate('Register')} />
+      </View>
+    </Card>
   </Page>;
 }
 
@@ -112,7 +105,7 @@ export function RegisterScreen({ navigation }) {
     <Field label="Mobile" name="mobile-customer-reg-phone" preventAutofill value={form.phone} onChangeText={update('phone')} placeholder="Optional, exactly 10 digits" keyboardType="phone-pad" />
     <Field label="Password" name="mobile-customer-reg-password" preventAutofill value={form.password} onChangeText={update('password')} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" />
     <Button title="Create account" onPress={submit} busy={busy} disabled={!form.name || !form.email || form.password.length < 8} />
-    <LinkButton title="Already registered? Sign in" onPress={() => navigation.navigate('SignIn', { userType: 'customer' })} />
+    <LinkButton title="Already registered? Sign in" onPress={() => navigation.navigate('SignIn')} />
   </Page>;
 }
 
@@ -185,13 +178,22 @@ export function ScopeSelectScreen() {
 }
 
 const styles = StyleSheet.create({
-  entry: { justifyContent: 'space-between', paddingTop: 32, paddingBottom: 22 },
-  brandBlock: { alignItems: 'center', marginVertical: 28 },
-  brandMark: { color: colors.brass, backgroundColor: colors.wine, width: 58, height: 58, textAlign: 'center', textAlignVertical: 'center', fontFamily: typography.display, fontSize: 34, marginBottom: 12, borderRadius: radius.pill },
+  brandBlockCompact: { alignItems: 'center', marginTop: 14, marginBottom: 18 },
+  brandBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: colors.wine,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  brandBadgeText: { color: colors.brass, fontFamily: typography.display, fontSize: 28, fontWeight: '600' },
   brandName: { color: colors.wine, fontFamily: typography.display, fontSize: 27, fontWeight: '600' },
   brandCaption: { color: colors.brass, fontFamily: typography.sans, fontSize: 9, fontWeight: '700', letterSpacing: 2, marginTop: 2 },
-  entryFoot: { color: colors.muted, fontFamily: typography.sans, fontSize: 11, textAlign: 'center', paddingTop: 20 },
-  inlineLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  loginCard: { padding: 18 },
+  forgotRow: { alignItems: 'flex-start', marginTop: 6 },
+  inlineLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10 },
   bodyText: { color: colors.muted, fontFamily: typography.sans, fontSize: 13, lineHeight: 20 },
   cardTitle: { color: colors.ink, fontFamily: typography.display, fontSize: 19, fontWeight: '600', marginBottom: 5 },
   modeLinks: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 12 },

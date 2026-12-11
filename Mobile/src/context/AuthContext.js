@@ -121,18 +121,15 @@ export function AuthProvider({ children }) {
     };
   }, [session?.user?._id, session?.accountType, session?.activeMembership?.tenant?._id]);
 
-  async function signIn(userType, email, password) {
+  async function signIn(email, password) {
     const result = await authApi.login(email.trim(), password);
     const user = result?.user;
     const accountType = normalizedAccountType(user?.accountType);
     if (accountType === 'SUPER_ADMIN') {
-      throw new Error('Super Admin access is web-only. Use the hotel staff account for this app.');
+      throw new Error('Super Admin access is web-only. Please sign in through the web control plane.');
     }
-    const expected = userType === 'customer' ? 'CUSTOMER' : 'TENANT_USER';
-    if (accountType !== expected) {
-      throw new Error(userType === 'customer'
-        ? 'This account is not a customer account. Choose Hotel Admin / Staff instead.'
-        : 'This account is not a hotel staff account. Choose Customer instead.');
+    if (!['CUSTOMER', 'TENANT_USER'].includes(accountType)) {
+      throw new Error('This account type is not supported in the mobile app.');
     }
     if (!result.accessToken || !result.refreshToken) throw new Error('The server did not issue mobile session tokens.');
 
