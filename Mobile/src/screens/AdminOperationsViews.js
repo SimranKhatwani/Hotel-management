@@ -296,12 +296,17 @@ export function AdminOperationsView({
 
   if (moduleId === 'inventory') {
     const rooms = data.rooms || [];
-    const bookings = (data.bookings || []).filter(
-      (b) => !['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(String(b.bookingStatus || '').toUpperCase())
-    );
+    const bookings = (data.bookings || [])
+      .filter((b) => !['CANCELLED', 'CHECKED_OUT', 'NO_SHOW'].includes(String(b.bookingStatus || '').toUpperCase()))
+      .sort((a, b) => toIsoDate(a.checkIn).localeCompare(toIsoDate(b.checkIn)));
     const startDate = filter && /^\d{4}-\d{2}-\d{2}$/.test(filter) ? filter : toIsoDate(new Date());
     const todayIso = toIsoDate(new Date());
     const days = Array.from({ length: 10 }, (_, idx) => addDays(startDate, idx));
+    const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const headerParts = (iso) => {
+      const [y, m, d] = String(iso || '').split('-');
+      return { dayMonth: `${Number(d || 1)} ${monthsShort[Math.max(0, Number(m || 1) - 1)] || m}`, year: y || '' };
+    };
 
     const getCell = (room, dayIso) => {
       const booking = bookings.find((b) => {
@@ -333,14 +338,13 @@ export function AdminOperationsView({
         <Card>
           <View style={adminStyles.rowBetween}>
             <View style={{ flex: 1 }}>
-              <Field
-                label="Matrix Start Date (YYYY-MM-DD)"
+              <DateField
+                label="Matrix Start Date"
                 value={startDate}
-                onChangeText={(v) => setFilter(v)}
-                placeholder="YYYY-MM-DD"
+                onChange={(v) => setFilter(v)}
               />
             </View>
-            <Pressable onPress={() => setFilter(todayIso)} style={adminStyles.secondaryBtn}>
+            <Pressable onPress={() => setFilter(todayIso)} style={[adminStyles.secondaryBtn, { marginTop: 8 }]}>
               <Text style={adminStyles.secondaryBtnText}>Today</Text>
             </Pressable>
           </View>
@@ -367,7 +371,7 @@ export function AdminOperationsView({
                         Room {roomNums} · {guest.name || b.bookingNumber}
                       </Text>
                       <Text style={adminStyles.cardSub}>
-                        {formatShortDate(b.checkIn)} → {formatShortDate(b.checkOut)} ({String(b.bookingStatus || '').replaceAll('_', ' ')})
+                        {formatShortDate(b.checkIn)} {toIsoDate(b.checkIn).slice(0, 4)} → {formatShortDate(b.checkOut)} {toIsoDate(b.checkOut).slice(0, 4)} ({String(b.bookingStatus || '').replaceAll('_', ' ')})
                       </Text>
                     </View>
                     <Pressable onPress={() => setFilter(toIsoDate(b.checkIn))} style={adminStyles.secondaryBtn}>
@@ -390,11 +394,15 @@ export function AdminOperationsView({
                 <View style={adminStyles.matrixRoomCol}>
                   <Text style={{ fontWeight: '700', fontSize: 12, color: colors.ink }}>Room / Category</Text>
                 </View>
-                {days.map((d) => (
-                  <View key={d} style={adminStyles.matrixHeaderCell}>
-                    <Text style={{ fontWeight: '700', fontSize: 11, color: colors.ink }}>{d.slice(5)}</Text>
-                  </View>
-                ))}
+                {days.map((d) => {
+                  const hp = headerParts(d);
+                  return (
+                    <View key={d} style={adminStyles.matrixHeaderCell}>
+                      <Text style={{ fontWeight: '700', fontSize: 11, color: colors.ink }}>{hp.dayMonth}</Text>
+                      <Text style={{ fontSize: 9, color: colors.muted }}>{hp.year}</Text>
+                    </View>
+                  );
+                })}
               </View>
               {rooms.map((r) => (
                 <View key={r._id} style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.line }}>

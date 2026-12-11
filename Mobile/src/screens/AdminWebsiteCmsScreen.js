@@ -312,6 +312,8 @@ export default function AdminWebsiteCmsScreen({ navigation, route }) {
       activeKey={`cms-${section}`}
       title={config.label}
       subtitle="Website Management · Manage published hotel storefront content"
+      onSync={loadContent}
+      syncing={loading}
     >
       {!canView ? (
         <Notice tone="error">Your assigned role does not include Website Management access.</Notice>

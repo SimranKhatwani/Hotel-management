@@ -3,7 +3,15 @@ import { useOutletContext } from 'react-router-dom';
 import { Lock, Trash2 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import { Modal } from '../../components/common/Modal';
-import { TODAY, addDays, datesOverlap } from '../../utils/hotelLogic';
+import { TODAY, addDays, datesOverlap, formatDateDisplay } from '../../utils/hotelLogic';
+
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function formatMatrixHeaderParts(isoDate) {
+  const [y, m, d] = String(isoDate || '').split('-');
+  const monthLabel = MONTHS_SHORT[Math.max(0, Number(m || 1) - 1)] || m;
+  return { dayMonth: `${Number(d || 1)} ${monthLabel}`, year: y || '' };
+}
 
 export default function InventoryCalendarPage() {
   const { tenant } = useOutletContext();
@@ -20,8 +28,11 @@ export default function InventoryCalendarPage() {
 
   const rooms = state.rooms.filter((r) => r.tenantId === tenant.id && !r.archived);
   const categories = state.roomCategories.filter((c) => c.tenantId === tenant.id);
-  const tenantBookings = state.bookings.filter(
-    (b) => b.tenantId === tenant.id && !['Cancelled', 'Checked-out', 'No-show'].includes(b.status)
+  const tenantBookings = useMemo(
+    () => state.bookings
+      .filter((b) => b.tenantId === tenant.id && !['Cancelled', 'Checked-out', 'No-show'].includes(b.status))
+      .sort((a, b) => String(a.checkIn || '').localeCompare(String(b.checkIn || ''))),
+    [state.bookings, tenant.id]
   );
   const tenantBlocks = state.blockedDates.filter((blk) => blk.tenantId === tenant.id);
 
@@ -123,7 +134,7 @@ export default function InventoryCalendarPage() {
                   Room {(b.roomNumbers || []).join(', ') || 'Pending'}
                 </span>
                 <span className="text-[#57534E]">
-                  {b.guestName} · <span className="tabular-nums">{b.checkIn} → {b.checkOut}</span>
+                  {b.guestName} · <span className="tabular-nums">{formatDateDisplay(b.checkIn)} → {formatDateDisplay(b.checkOut)}</span>
                 </span>
                 <button
                   type="button"
@@ -147,11 +158,15 @@ export default function InventoryCalendarPage() {
                 <th className="text-left px-4 py-3 border-b border-[#E6E0D4] sticky left-0 bg-[#FAF8F4] min-w-[150px] font-semibold">
                   Room / Category
                 </th>
-                {days.map((d) => (
-                  <th key={d} className="px-2 py-3 border-b border-l border-[#E6E0D4] text-center tabular-nums min-w-[88px] font-semibold">
-                    {d.slice(5)}
-                  </th>
-                ))}
+                {days.map((d) => {
+                  const parts = formatMatrixHeaderParts(d);
+                  return (
+                    <th key={d} className="px-2 py-2.5 border-b border-l border-[#E6E0D4] text-center tabular-nums min-w-[88px] font-semibold">
+                      <div className="text-[#1C1917]">{parts.dayMonth}</div>
+                      <div className="text-[10px] font-normal text-[#8C8479]">{parts.year}</div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

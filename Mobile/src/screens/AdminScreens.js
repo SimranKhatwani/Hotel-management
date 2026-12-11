@@ -203,6 +203,7 @@ export function AdminHomeScreen({ navigation }) {
   const [rawData, setRawData] = useState({ rooms: [], bookings: [], payments: [], loaded: false });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const permissions = useMemo(
     () => new Set((session?.activeMembership?.permissions || []).map((item) => item.toLowerCase())),
@@ -230,13 +231,14 @@ export function AdminHomeScreen({ navigation }) {
     [permissions, session?.activeMembership]
   );
 
-  const load = useCallback(async (silent = false) => {
+  const load = useCallback(async (silent = false, showSync = false) => {
     if (!canOperationsDashboard) {
       setRawData({ rooms: [], bookings: [], payments: [], loaded: true });
       setError('');
       return;
     }
     if (!silent) setBusy(true);
+    if (showSync) setSyncing(true);
     setError('');
     try {
       const [roomsRes, bookingsRes, paymentsRes] = await Promise.all([
@@ -255,6 +257,7 @@ export function AdminHomeScreen({ navigation }) {
       setError(getErrorMessage(e));
     } finally {
       setBusy(false);
+      setSyncing(false);
     }
   }, [canOperationsDashboard, canRooms, canBookings, canPayments, refreshUnreadCount]);
 
@@ -312,8 +315,8 @@ export function AdminHomeScreen({ navigation }) {
       navigation={navigation}
       activeKey="dashboard"
       title="Property Operations Dashboard"
-      onSync={() => load(true)}
-      syncing={busy}
+      onSync={() => load(true, true)}
+      syncing={busy || syncing}
     >
       {error ? <Notice tone="error">{error}</Notice> : null}
 
@@ -614,6 +617,7 @@ export function AdminModuleScreen({ navigation, route }) {
 
   const [data, setData] = useState({});
   const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [mutating, setMutating] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -632,6 +636,21 @@ export function AdminModuleScreen({ navigation, route }) {
       setError(getErrorMessage(e));
     } finally {
       setInitialLoading(false);
+    }
+  }, [moduleId]);
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    setError('');
+    setNotice('');
+    try {
+      const next = await loadModuleDataset(moduleId);
+      setData(next);
+      setNotice('Synced latest data.');
+    } catch (e) {
+      setError(getErrorMessage(e));
+    } finally {
+      setRefreshing(false);
     }
   }, [moduleId]);
 
@@ -681,6 +700,8 @@ export function AdminModuleScreen({ navigation, route }) {
       activeKey={moduleId}
       title={meta.title}
       subtitle={meta.subtitle}
+      onSync={handleRefresh}
+      syncing={refreshing || mutating}
     >
       <Title eyebrow="Workspace" subtitle={meta.subtitle}>{meta.title}</Title>
       {error ? <Notice tone="error">{error}</Notice> : null}
@@ -721,7 +742,13 @@ export function AdminModuleScreen({ navigation, route }) {
       )}
 
       <View style={{ marginTop: 12 }}>
-        <Button title={mutating ? 'Syncing…' : 'Refresh'} secondary onPress={() => load(true)} disabled={mutating} />
+        <Button
+          title={refreshing || mutating ? 'Syncing…' : 'Refresh'}
+          secondary
+          busy={refreshing}
+          onPress={handleRefresh}
+          disabled={mutating || refreshing}
+        />
       </View>
     </AdminShell>
   );

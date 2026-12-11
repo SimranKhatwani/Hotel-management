@@ -1,15 +1,17 @@
-export const TODAY = new Date().toISOString().slice(0, 10);
+const nowLocal = new Date();
+export const TODAY = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
 
 export function addDays(dateStr, days) {
-  const date = new Date(`${dateStr}T00:00:00`);
-  date.setDate(date.getDate() + days);
+  const iso = String(dateStr || TODAY).slice(0, 10);
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 }
 
 export function calculateNights(checkIn, checkOut) {
   if (!checkIn || !checkOut) return 1;
-  const start = new Date(`${checkIn}T00:00:00`);
-  const end = new Date(`${checkOut}T00:00:00`);
+  const start = new Date(`${String(checkIn).slice(0, 10)}T00:00:00Z`);
+  const end = new Date(`${String(checkOut).slice(0, 10)}T00:00:00Z`);
   const diff = Math.round((end - start) / (1000 * 60 * 60 * 24));
   return diff > 0 ? diff : 1;
 }
