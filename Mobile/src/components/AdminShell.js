@@ -271,11 +271,6 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, onS
     [permissions, session?.activeMembership]
   );
 
-  const visibleItems = useMemo(
-    () => visibleGroups.flatMap((group) => group.items),
-    [visibleGroups]
-  );
-
   const navigateItem = (item) => {
     setDrawerOpen(false);
     if (item.screen === 'AdminModule') {
@@ -323,8 +318,7 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, onS
           <View style={styles.topbar}>
             {!isDesktop && (
               <Pressable onPress={() => setDrawerOpen(true)} style={styles.menuBtn} hitSlop={8}>
-                <Menu color={colors.wine} size={17} />
-                <Text style={styles.menuBtnText}>Modules</Text>
+                <Menu color={colors.wine} size={18} />
               </Pressable>
             )}
             <View style={styles.topbarTitles}>
@@ -366,34 +360,6 @@ export default function AdminShell({ navigation, activeKey, title, subtitle, onS
               )}
             </View>
           </View>
-
-          {!isDesktop && visibleItems.length > 0 && (
-            <View style={styles.mobileModuleBar}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.mobileModuleBarContent}
-                dataSet={{ noScrollbar: 'true' }}
-              >
-                {visibleItems.map((item) => {
-                  const Icon = item.icon;
-                  const active = item.key === activeKey;
-                  return (
-                    <Pressable
-                      key={item.key}
-                      onPress={() => navigateItem(item)}
-                      style={[styles.mobileModuleChip, active && styles.mobileModuleChipActive]}
-                    >
-                      <Icon size={13} color={active ? colors.white : colors.wine} />
-                      <Text style={[styles.mobileModuleChipText, active && styles.mobileModuleChipTextActive]}>
-                        {item.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-            </View>
-          )}
 
           <ScrollView
             style={styles.contentScroll}
@@ -465,15 +431,8 @@ const styles = StyleSheet.create({
   logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: radius.sm, borderWidth: 1, borderColor: '#E8CBC6', backgroundColor: '#FDF6F5' },
   logoutText: { color: colors.red, fontSize: 12, fontWeight: '700' },
   mainColumn: { flex: 1, minWidth: 0, backgroundColor: colors.paper },
-  topbar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
-  menuBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.field },
-  menuBtnText: { fontSize: 12, fontWeight: '700', color: colors.wine },
-  mobileModuleBar: { backgroundColor: '#FAF7F2', borderBottomWidth: 1, borderBottomColor: colors.line },
-  mobileModuleBarContent: { paddingHorizontal: 12, paddingVertical: 8, gap: 7, alignItems: 'center' },
-  mobileModuleChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.white },
-  mobileModuleChipActive: { backgroundColor: colors.wine, borderColor: colors.wine },
-  mobileModuleChipText: { fontSize: 11, fontWeight: '600', color: colors.ink },
-  mobileModuleChipTextActive: { color: colors.white },
+  topbar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.line },
+  menuBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.md, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.field },
   topbarTitles: { flex: 1, minWidth: 0 },
   topbarTitle: { fontSize: 14, fontWeight: '700', color: '#1C1917', fontFamily: typography.sansBold, marginTop: 1 },
   topbarSub: { fontSize: 11, color: '#6B655C' },
