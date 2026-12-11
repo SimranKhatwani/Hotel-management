@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Bell, CalendarDays, Heart, KeyRound, Utensils } from 'lucide-react-native';
+import { Bell, CalendarDays, KeyRound, Utensils } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
@@ -1163,13 +1163,6 @@ export function BookingDetailScreen({ route }) {
   </Page>;
 }
 
-export function SavedHotelsScreen() {
-  return <Page>
-    <Title eyebrow="Saved collection">Saved hotels</Title>
-    <Notice>The backend currently has no customer favorites endpoint. Saved hotels are not synchronized across devices, so this app does not store or present local-only favorites as account data.</Notice>
-  </Page>;
-}
-
 export function ProfileScreen({ navigation }) {
   const { session, logout, liveEventCount, refreshUnreadCount } = useAuth();
   const [profile, setProfile] = useState({ name: session?.user?.name || '', phone: session?.user?.phone || '' });
@@ -1301,7 +1294,6 @@ export function ProfileScreen({ navigation }) {
     <Title eyebrow="Your account">My profile</Title>
     <View style={styles.accountMenu}>
       <Pressable style={styles.accountRow} onPress={() => navigation.navigate('My Bookings')}><CalendarDays size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>My bookings</Text><Text style={styles.accountHint}>Upcoming, completed and cancelled stays</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
-      <Pressable style={styles.accountRow} onPress={() => navigation.navigate('Saved')}><Heart size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Saved hotels</Text><Text style={styles.accountHint}>Your bookmarked collection</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
       <Pressable style={styles.accountRow} onPress={() => navigation.navigate('PasswordTools', { mode: 'forgot' })}><KeyRound size={18} color={colors.wine} /><View style={styles.accountCopy}><Text style={styles.accountTitle}>Change password</Text><Text style={styles.accountHint}>Secure your guest account</Text></View><Text style={styles.accountChevron}>›</Text></Pressable>
     </View>
     {error ? <Notice tone="error">{error}</Notice> : null}

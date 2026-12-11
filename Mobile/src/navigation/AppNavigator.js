@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text } from 'react-native';
-import { CalendarDays, Heart, House, Search, UserRound } from 'lucide-react-native';
+import { CalendarDays, House, Search, UserRound } from 'lucide-react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -20,7 +20,6 @@ import {
   ExploreScreen,
   HotelDetailScreen,
   ProfileScreen,
-  SavedHotelsScreen,
   SuiteSearchResultsScreen,
 } from '../screens/CustomerScreens';
 import { AdminHomeScreen, AdminModuleScreen, AdminProfileScreen, LoadingScreen } from '../screens/AdminScreens';
@@ -50,20 +49,20 @@ function AuthNavigator() {
 
 function CustomerTabs() {
   const { unreadNotifications } = useAuth();
-  const icons = { Home: House, Explore: Search, 'My Bookings': CalendarDays, Saved: Heart, Profile: UserRound };
+  const icons = { Home: House, Explore: Search, 'My Bookings': CalendarDays, Profile: UserRound };
   const tabOptions = {
     headerShown: false,
     tabBarActiveTintColor: colors.wine,
     tabBarInactiveTintColor: colors.muted,
-    tabBarLabelStyle: { fontFamily: typography.sansStrong, fontSize: 9, fontWeight: '600', marginBottom: 5 },
+    tabBarLabelStyle: { fontFamily: typography.sansStrong, fontSize: 10, fontWeight: '600', marginBottom: 5 },
     tabBarIconStyle: { height: 24 },
     tabBarStyle: { height: 68, maxWidth: 560, width: '100%', alignSelf: 'center', paddingTop: 6, backgroundColor: colors.white, borderTopColor: colors.line, borderTopWidth: 1, elevation: 8 },
   };
   return <Tabs.Navigator screenOptions={tabOptions}>
-    {Object.entries({ Home: CustomerHomeScreen, Explore: ExploreScreen, 'My Bookings': BookingsScreen, Saved: SavedHotelsScreen, Profile: ProfileScreen }).map(([name, component]) => {
+    {Object.entries({ Home: CustomerHomeScreen, Explore: ExploreScreen, 'My Bookings': BookingsScreen, Profile: ProfileScreen }).map(([name, component]) => {
       const Icon = icons[name];
       return <Tabs.Screen key={name} name={name} component={component} options={{
-        tabBarLabel: name === 'Saved' ? 'Saved Hotels' : name,
+        tabBarLabel: name,
         tabBarBadge: name === 'Profile' && unreadNotifications > 0 ? unreadNotifications : undefined,
         tabBarIcon: ({ focused, color }) => <Icon color={color} size={19} strokeWidth={focused ? 2.2 : 1.8} />,
       }} />;
