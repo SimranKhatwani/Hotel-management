@@ -43,7 +43,7 @@ export function CustomerHomeScreen({ navigation }) {
   const [hotels, setHotels] = useState([]);
   const [cmsItems, setCmsItems] = useState([]);
   const [destination, setDestination] = useState('');
-  const [dates, setDates] = useState({ checkIn: nextDate(3), checkOut: nextDate(5), adults: '2', children: '0' });
+  const [dates, setDates] = useState({ checkIn: nextDate(3), checkOut: nextDate(5), adults: '2', children: '0', numberOfRooms: '1' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -93,7 +93,11 @@ export function CustomerHomeScreen({ navigation }) {
         <View style={styles.halfField}><Field label="Check-in" value={dates.checkIn} onChangeText={(value) => setDates({ ...dates, checkIn: value })} placeholder="YYYY-MM-DD" /></View>
         <View style={styles.halfField}><Field label="Check-out" value={dates.checkOut} onChangeText={(value) => setDates({ ...dates, checkOut: value })} placeholder="YYYY-MM-DD" /></View>
       </View>
-      <View style={styles.guestControl}><View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View><View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View></View>
+      <View style={styles.guestControl}>
+        <View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View>
+        <View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View>
+        <View style={styles.halfField}><Field label="Rooms" value={dates.numberOfRooms} onChangeText={(value) => setDates({ ...dates, numberOfRooms: value.replace(/[^\d]/g, '') })} placeholder="1" keyboardType="number-pad" /></View>
+      </View>
       <Button title="Search stays" compact onPress={() => load({ search: destination.trim() || undefined })} />
     </View>
     <Title eyebrow="The collection" subtitle="A considered selection of India's most remarkable stays.">Featured palaces</Title>
@@ -191,7 +195,13 @@ export function HotelDetailScreen({ route }) {
   const [coupons, setCoupons] = useState([]);
   const [cmsItems, setCmsItems] = useState([]);
   const [availability, setAvailability] = useState(null);
-  const [dates, setDates] = useState({ checkIn: route.params?.bookingSearch?.checkIn || nextDate(3), checkOut: route.params?.bookingSearch?.checkOut || nextDate(5), adults: route.params?.bookingSearch?.adults || '2', children: route.params?.bookingSearch?.children || '0' });
+  const [dates, setDates] = useState({
+    checkIn: route.params?.bookingSearch?.checkIn || nextDate(3),
+    checkOut: route.params?.bookingSearch?.checkOut || nextDate(5),
+    adults: route.params?.bookingSearch?.adults || '2',
+    children: route.params?.bookingSearch?.children || '0',
+    numberOfRooms: route.params?.bookingSearch?.numberOfRooms || '1',
+  });
   const [guest, setGuest] = useState({ name: '', phone: '', email: '' });
   const [couponCode, setCouponCode] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
@@ -278,7 +288,7 @@ export function HotelDetailScreen({ route }) {
       checkOut: dates.checkOut,
       adults: Number(dates.adults || 2),
       children: Number(dates.children || 0),
-      numberOfRooms: 1,
+      numberOfRooms: Math.max(1, Number(dates.numberOfRooms || 1)),
     }).then((result) => {
       setAvailability(result);
       if (result.categories) setCategories(result.categories);
@@ -287,8 +297,9 @@ export function HotelDetailScreen({ route }) {
 
   async function checkAvailability() {
     setBusy(true); setError(''); setSelectedCategory(null); setConfirmed(null);
+    const requestedRooms = Math.max(1, Number(dates.numberOfRooms || 1));
     try {
-      const result = await hotelApi.availability(propertyId, { ...dates, adults: Number(dates.adults), children: Number(dates.children || 0), numberOfRooms: 1 });
+      const result = await hotelApi.availability(propertyId, { ...dates, adults: Number(dates.adults), children: Number(dates.children || 0), numberOfRooms: requestedRooms });
       setAvailability(result);
       setCategories(result.categories || categories);
     } catch (e) { setError(getErrorMessage(e)); }
@@ -299,6 +310,7 @@ export function HotelDetailScreen({ route }) {
     if (!selectedCategory) return setError('Select an available room category first.');
     const guestPhone = sanitizeMobileNumber(guest.phone || session?.user?.phone);
     if (!isValidMobileNumber(guestPhone)) return setError('Enter a guest mobile number with exactly 10 digits.');
+    const requestedRooms = Math.max(1, Number(dates.numberOfRooms || 1));
     setBusy(true); setError(''); setMessage('');
     try {
       const result = await hotelApi.createBooking({
@@ -307,7 +319,7 @@ export function HotelDetailScreen({ route }) {
         checkOut: dates.checkOut,
         adults: Number(dates.adults),
         children: Number(dates.children),
-        rooms: [{ categoryId: selectedCategory.category?._id || selectedCategory._id || selectedCategory.categoryId, quantity: 1, mealPlan: mealPlanCode }],
+        rooms: [{ categoryId: selectedCategory.category?._id || selectedCategory._id || selectedCategory.categoryId, quantity: requestedRooms, mealPlan: mealPlanCode }],
         couponCode: couponCode.trim() || undefined,
         guest: { name: guest.name || session?.user?.name, email: guest.email || session?.user?.email, phone: guestPhone },
         source: 'MOBILE_APP',
@@ -409,6 +421,7 @@ export function HotelDetailScreen({ route }) {
     <View style={styles.rowFields}>
       <View style={styles.halfField}><Field label="Adults" value={dates.adults} onChangeText={(value) => setDates({ ...dates, adults: value })} keyboardType="number-pad" /></View>
       <View style={styles.halfField}><Field label="Children" value={dates.children} onChangeText={(value) => setDates({ ...dates, children: value })} keyboardType="number-pad" /></View>
+      <View style={styles.halfField}><Field label="Rooms" value={dates.numberOfRooms} onChangeText={(value) => setDates({ ...dates, numberOfRooms: value.replace(/[^\d]/g, '') })} placeholder="1" keyboardType="number-pad" /></View>
     </View>
     <Button title={busy ? 'Checking…' : 'Check availability'} onPress={checkAvailability} busy={busy} />
     {error ? <Notice tone="error">{error}</Notice> : null}
@@ -434,7 +447,11 @@ export function HotelDetailScreen({ route }) {
             <Text style={styles.hotelName}>{category.name || 'Room category'}</Text>
             <Text style={styles.muted}>{category.description || `${category.maxOccupancy || 2} guests · ${category.bedConfiguration || 'Palace accommodation'}`}</Text>
             <Text style={styles.muted}>{availability ? `${availabilityEntry.availableCount} room(s) available` : 'Check dates for availability'}</Text>
-            {availabilityEntry.minStayTotal !== undefined && <Text style={styles.price}>From {money(availabilityEntry.minStayTotal)} · {availabilityEntry.numberOfNights} nights</Text>}
+            {availabilityEntry.minStayTotal !== undefined && (
+              <Text style={styles.price}>
+                From {money(Number(availabilityEntry.minStayTotal) * Math.max(1, Number(dates.numberOfRooms || 1)))} · {availabilityEntry.numberOfNights} nights · {Math.max(1, Number(dates.numberOfRooms || 1))} room(s)
+              </Text>
+            )}
             {!availability && category.basePrice !== undefined && <Text style={styles.price}>From {money(category.basePrice)} / night</Text>}
           </View>
           <Text style={styles.linkText}>{!availability ? 'Availability required' : !canBook ? 'Does not meet this stay' : isSelected ? 'Selected' : 'Select room'}</Text>
@@ -477,7 +494,8 @@ export function HotelDetailScreen({ route }) {
         ];
         const chosenMeal = mealPlans.find((m) => m.code === mealPlanCode) || mealPlans[0];
         const stayNights = Number(selectedCategory.numberOfNights || 1);
-        const staySubtotal = Number(selectedCategory.minStayTotal ?? selectedCategory.category?.basePrice ?? 0) + (Number(chosenMeal?.extraPerNight || 0) * stayNights);
+        const requestedRooms = Math.max(1, Number(dates.numberOfRooms || 1));
+        const staySubtotal = (Number(selectedCategory.minStayTotal ?? selectedCategory.category?.basePrice ?? 0) + (Number(chosenMeal?.extraPerNight || 0) * stayNights)) * requestedRooms;
         const gstRate = Number(hotel?.gstRate ?? 12);
         const gstAmount = Math.round((staySubtotal * gstRate) / 100);
         return (
@@ -499,7 +517,7 @@ export function HotelDetailScreen({ route }) {
                 );
               })}
             </View>
-            <Notice>Subtotal: {money(staySubtotal)} + GST ({gstRate}%): {money(gstAmount)} = Est. {money(staySubtotal + gstAmount)} ({stayNights} night{stayNights === 1 ? '' : 's'}).</Notice>
+            <Notice>Subtotal: {money(staySubtotal)} + GST ({gstRate}%): {money(gstAmount)} = Est. {money(staySubtotal + gstAmount)} ({requestedRooms} room{requestedRooms === 1 ? '' : 's'}, {stayNights} night{stayNights === 1 ? '' : 's'}).</Notice>
           </>
         );
       })()}
