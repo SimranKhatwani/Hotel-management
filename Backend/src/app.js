@@ -2,7 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { env, normalizeOriginUrl, parseAllowedOrigins } from './config/env.js';
+import { env, normalizeOriginUrl } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { globalApiLimiter, publicApiLimiter } from './middleware/rateLimiter.js';
@@ -19,10 +19,7 @@ export function createApp({
   const app = express();
   const configuredOrigins = allowedOrigins
     ? allowedOrigins.map((o) => normalizeOriginUrl(o))
-    : parseAllowedOrigins(
-        process.env.CLIENT_URL || env.CLIENT_URL,
-        process.env.ALLOWED_ORIGINS || ''
-      );
+    : env.ALLOWED_ORIGINS;
   const allowedOriginSet = new Set(configuredOrigins);
 
   app.set('trust proxy', 1);

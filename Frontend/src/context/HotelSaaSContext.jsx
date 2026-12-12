@@ -48,6 +48,15 @@ import { HOTEL_GALLERY_DEFAULTS } from '../data/assets';
 
 const HotelSaaSContext = createContext(null);
 
+function fallbackForUnavailableEndpoint(fallback) {
+  return (error) => {
+    if ([403, 404].includes(error?.response?.status)) {
+      return fallback;
+    }
+    throw error;
+  };
+}
+
 export function HotelSaaSProvider({ children }) {
   const [state, setState] = useState({
     hotels: [],
@@ -132,7 +141,7 @@ export function HotelSaaSProvider({ children }) {
             publicApi
               .getRoomCategories(h._id)
               .then((r) => ({ propertyId: h._id, categories: r?.categories || [] }))
-              .catch(() => ({ propertyId: h._id, categories: [] }))
+              .catch(fallbackForUnavailableEndpoint({ propertyId: h._id, categories: [] }))
           )
         ),
         Promise.all(
@@ -140,7 +149,7 @@ export function HotelSaaSProvider({ children }) {
             publicApi
               .getServices(h._id)
               .then((r) => ({ propertyId: h._id, services: r?.services || [] }))
-              .catch(() => ({ propertyId: h._id, services: [] }))
+              .catch(fallbackForUnavailableEndpoint({ propertyId: h._id, services: [] }))
           )
         ),
       ]);
@@ -190,10 +199,11 @@ export function HotelSaaSProvider({ children }) {
           publicCats[0]?.id ||
           '',
       }));
-    } catch {
+    } catch (error) {
+      showToast(extractErrorMessage(error, 'Could not load the hotel catalog.'), 'error');
       setState((prev) => ({ ...prev, loadingPublic: false }));
     }
-  }, []);
+  }, [showToast]);
 
   const loadPublicHotelBySlug = useCallback(async (slug) => {
     const response = await publicApi.getHotelBySlug(slug);
@@ -205,10 +215,10 @@ export function HotelSaaSProvider({ children }) {
     const [categoryResponse, serviceResponse] = await Promise.all([
       publicApi
         .getRoomCategories(hotel.id)
-        .catch(() => ({ categories: [] })),
+        .catch(fallbackForUnavailableEndpoint({ categories: [] })),
       publicApi
         .getServices(hotel.id)
-        .catch(() => ({ services: [] })),
+        .catch(fallbackForUnavailableEndpoint({ services: [] })),
     ]);
     const roomCategories = (categoryResponse?.categories || []).map((category) =>
       mapRoomCategory(category, hotel.id)
@@ -258,8 +268,12 @@ export function HotelSaaSProvider({ children }) {
 
       const [bookingsRes, customerNotifsRes, customerTablesRes] = await Promise.all([
         customerApi.getBookings({ limit: 100 }),
-        customerApi.getNotifications({ limit: 100 }).catch(() => ({ notifications: [] })),
-        customerApi.getTableReservations({ limit: 100 }).catch(() => ({ reservations: [] })),
+        customerApi
+          .getNotifications({ limit: 100 })
+          .catch(fallbackForUnavailableEndpoint({ notifications: [] })),
+        customerApi
+          .getTableReservations({ limit: 100 })
+          .catch(fallbackForUnavailableEndpoint({ reservations: [] })),
       ]);
       const rawBookings = bookingsRes?.bookings || [];
 
@@ -271,7 +285,7 @@ export function HotelSaaSProvider({ children }) {
               booking: d?.booking || b,
               rooms: d?.rooms || [],
             }))
-            .catch(() => ({ booking: b, rooms: [] }))
+            .catch(fallbackForUnavailableEndpoint({ booking: b, rooms: [] }))
         )
       );
 
@@ -280,7 +294,7 @@ export function HotelSaaSProvider({ children }) {
           customerApi
             .getBookingPayments(b._id)
             .then((p) => p?.payments || [])
-            .catch(() => [])
+            .catch(fallbackForUnavailableEndpoint([]))
         )
       );
       const allCustPayments = paymentsNested.flat();
@@ -318,13 +332,17 @@ export function HotelSaaSProvider({ children }) {
         };
       });
       return userObj;
-    } catch {
-      setStorageToken(CUSTOMER_TOKEN_KEY, null);
-      setAuth((prev) => ({ ...prev, customerUser: null }));
+    } catch (error) {
+      if ([401, 403].includes(error?.response?.status)) {
+        setStorageToken(CUSTOMER_TOKEN_KEY, null);
+        setAuth((prev) => ({ ...prev, customerUser: null }));
+      } else {
+        showToast(extractErrorMessage(error, 'Could not load your account.'), 'error');
+      }
       setState((prev) => ({ ...prev, loadingCustomer: false }));
       return null;
     }
-  }, []);
+  }, [showToast]);
 
   // ==================== ADMIN HYDRATION ====================
   const loadAdminWorkspace = useCallback(async (overrideTenantId = null, overrideBranchId = null) => {
@@ -364,11 +382,11 @@ export function HotelSaaSProvider({ children }) {
 
       // Fetch branches & subscriptions first so we know active branch
       const [branchesRes, profilesRes, subsRes, plansRes, rolesRes] = await Promise.all([
-        adminApi.getBranches().catch(() => ({ branches: [] })),
-        adminApi.getHotelProfiles().catch(() => ({ profiles: [] })),
-        adminApi.getSubscriptions().catch(() => ({ subscriptions: [] })),
-        adminApi.getPlans().catch(() => ({ plans: [] })),
-        adminApi.getRoles().catch(() => ({ roles: [] })),
+        adminApi.getBranches().catch(fallbackForUnavailableEndpoint({ branches: [] })),
+        adminApi.getHotelProfiles().catch(fallbackForUnavailableEndpoint({ profiles: [] })),
+        adminApi.getSubscriptions().catch(fallbackForUnavailableEndpoint({ subscriptions: [] })),
+        adminApi.getPlans().catch(fallbackForUnavailableEndpoint({ plans: [] })),
+        adminApi.getRoles().catch(fallbackForUnavailableEndpoint({ roles: [] })),
       ]);
 
       const rawBranches = branchesRes?.branches || profilesRes?.profiles || [];
@@ -414,22 +432,22 @@ export function HotelSaaSProvider({ children }) {
         tableReservationsRes,
         notifsRes,
       ] = await Promise.all([
-        adminApi.getRoomCategories().catch(() => ({ categories: [] })),
-        adminApi.getRooms().catch(() => ({ rooms: [] })),
-        adminApi.getRates().catch(() => ({ rates: [] })),
-        adminApi.getCoupons().catch(() => ({ coupons: [] })),
-        adminApi.getBookings().catch(() => ({ bookings: [] })),
-        adminApi.getGuests().catch(() => ({ guests: [] })),
-        adminApi.getPayments().catch(() => ({ payments: [] })),
-        adminApi.getInvoices().catch(() => ({ invoices: [] })),
-        adminApi.getFolios().catch(() => ({ folios: [] })),
-        adminApi.getHousekeepingTasks().catch(() => ({ tasks: [] })),
-        adminApi.getMaintenanceRequests().catch(() => ({ requests: [] })),
-        adminApi.getStaff().catch(() => ({ staff: [] })),
-        adminApi.getServices().catch(() => ({ services: [] })),
-        adminApi.getServiceOrders().catch(() => ({ orders: [] })),
-        adminApi.getTableReservations().catch(() => ({ reservations: [] })),
-        adminApi.getNotifications().catch(() => ({ notifications: [] })),
+        adminApi.getRoomCategories().catch(fallbackForUnavailableEndpoint({ categories: [] })),
+        adminApi.getRooms().catch(fallbackForUnavailableEndpoint({ rooms: [] })),
+        adminApi.getRates().catch(fallbackForUnavailableEndpoint({ rates: [] })),
+        adminApi.getCoupons().catch(fallbackForUnavailableEndpoint({ coupons: [] })),
+        adminApi.getBookings().catch(fallbackForUnavailableEndpoint({ bookings: [] })),
+        adminApi.getGuests().catch(fallbackForUnavailableEndpoint({ guests: [] })),
+        adminApi.getPayments().catch(fallbackForUnavailableEndpoint({ payments: [] })),
+        adminApi.getInvoices().catch(fallbackForUnavailableEndpoint({ invoices: [] })),
+        adminApi.getFolios().catch(fallbackForUnavailableEndpoint({ folios: [] })),
+        adminApi.getHousekeepingTasks().catch(fallbackForUnavailableEndpoint({ tasks: [] })),
+        adminApi.getMaintenanceRequests().catch(fallbackForUnavailableEndpoint({ requests: [] })),
+        adminApi.getStaff().catch(fallbackForUnavailableEndpoint({ staff: [] })),
+        adminApi.getServices().catch(fallbackForUnavailableEndpoint({ services: [] })),
+        adminApi.getServiceOrders().catch(fallbackForUnavailableEndpoint({ orders: [] })),
+        adminApi.getTableReservations().catch(fallbackForUnavailableEndpoint({ reservations: [] })),
+        adminApi.getNotifications().catch(fallbackForUnavailableEndpoint({ notifications: [] })),
       ]);
 
       const mappedCategories = (catsRes?.categories || []).map((c) =>
@@ -450,7 +468,7 @@ export function HotelSaaSProvider({ children }) {
             : adminApi
                 .getBooking(b._id)
                 .then((d) => ({ booking: d?.booking || b, rooms: d?.rooms || [] }))
-                .catch(() => ({ booking: b, rooms: [] }))
+                .catch(fallbackForUnavailableEndpoint({ booking: b, rooms: [] }))
         )
       );
       const mappedBookings = detailedBookings.map(({ booking, rooms }) =>
@@ -547,15 +565,19 @@ export function HotelSaaSProvider({ children }) {
         loadingAdmin: false,
       }));
       return adminUser;
-    } catch {
-      setStorageToken(ADMIN_TOKEN_KEY, null);
-      setLocalValue(ADMIN_TENANT_KEY, null);
-      setLocalValue(ADMIN_BRANCH_KEY, null);
-      setAuth((prev) => ({ ...prev, adminUser: null }));
+    } catch (error) {
+      if ([401, 403].includes(error?.response?.status)) {
+        setStorageToken(ADMIN_TOKEN_KEY, null);
+        setLocalValue(ADMIN_TENANT_KEY, null);
+        setLocalValue(ADMIN_BRANCH_KEY, null);
+        setAuth((prev) => ({ ...prev, adminUser: null }));
+      } else {
+        showToast(extractErrorMessage(error, 'Could not load your hotel workspace.'), 'error');
+      }
       setState((prev) => ({ ...prev, loadingAdmin: false }));
       return null;
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     try {

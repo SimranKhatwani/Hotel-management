@@ -30,8 +30,10 @@ npm run test:phaseK      # Production audit test script
 ## Environment Variables
 
 Copy `.env.example` to `.env` and set secrets before starting:
-- `MONGODB_URI`, `MONGODB_DB_NAME`
+- `MONGODB_URI` (or `MONGO_URI`), `MONGODB_DB_NAME`
 - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`
-- `CLIENT_URL`, `ALLOWED_ORIGINS`, `APP_BASE_URL`
-- `PAYMENT_PROVIDER`, `PAYMENT_WEBHOOK_SECRET` (default adapter is `MOCK_GATEWAY` for local sandbox testing)
-- `EMAIL_PROVIDER`, `SMS_PROVIDER` (`MOCK` in local dev; `HTTP_WEBHOOK` for production relays)
+- `FRONTEND_URL`, `FRONTEND_URLS`, `APP_BASE_URL` (`CLIENT_URL` and `ALLOWED_ORIGINS` remain supported aliases)
+- On Render, set `NODE_ENV=production`, `FRONTEND_URL=https://hotel-management-one-indol.vercel.app`, and include `http://localhost:5173` plus any extra deployed frontend origins in `FRONTEND_URLS` if local development should use the production API.
+- Set `APP_BASE_URL` to the Vercel origin if password reset or verification email links are enabled. Render must also have `JWT_ACCESS_EXPIRES_IN` and `JWT_REFRESH_EXPIRES_IN` configured.
+- `PAYMENT_PROVIDER`, `PAYMENT_WEBHOOK_SECRET` (`MOCK_GATEWAY` is local/test only; online charges and refunds are blocked in production until a real gateway adapter is integrated)
+- `EMAIL_PROVIDER`, `SMS_PROVIDER` (`MOCK` in local dev; set to `HTTP_WEBHOOK` with provider URLs/keys in production; mock delivery is disabled there)

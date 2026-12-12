@@ -23,3 +23,10 @@ npm install
 npm run dev      # Starts Vite dev server on http://localhost:5173 (proxies /api & /socket.io to 127.0.0.1:5000)
 npm run build    # Builds production dist bundle
 ```
+
+## Production API
+
+The production build uses `VITE_API_URL` as the backend base URL, including `/api`.
+`Frontend/.env.production` targets the deployed Render API; configure the same variable
+in Vercel's project environment for Production and rebuild after changing it. The
+legacy `VITE_API_BASE_URL` variable remains supported.

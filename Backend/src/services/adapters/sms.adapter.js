@@ -96,6 +96,15 @@ export const smsAdapter = {
       }
     }
 
+    if (env.IS_PRODUCTION) {
+      return {
+        status: 'FAILED',
+        provider,
+        messageId: null,
+        error: 'Mock SMS delivery is disabled in production. Configure SMS_PROVIDER=HTTP_WEBHOOK.',
+      };
+    }
+
     // Default MOCK development/test delivery
     const messageId = `mock-sms-${crypto.randomUUID()}`;
     mockSmsOutbox.push({

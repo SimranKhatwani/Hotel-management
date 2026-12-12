@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { Server } from 'socket.io';
-import { env, normalizeOriginUrl, parseAllowedOrigins } from '../config/env.js';
+import { env, normalizeOriginUrl } from '../config/env.js';
 import {
   BranchAssignment,
   Property,
@@ -42,10 +42,7 @@ function isOriginAllowed(requestOrigin, allowedOriginSet) {
 export function initSocketServer(httpServer) {
   if (ioInstance) return ioInstance;
 
-  const configuredOrigins = parseAllowedOrigins(
-    process.env.CLIENT_URL || env.CLIENT_URL,
-    process.env.ALLOWED_ORIGINS || ''
-  );
+  const configuredOrigins = env.ALLOWED_ORIGINS;
   const allowedOriginSet = new Set(configuredOrigins);
 
   const io = new Server(httpServer, {

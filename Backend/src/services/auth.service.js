@@ -34,7 +34,7 @@ async function issueAndSendEmailVerification(user) {
   await user.save();
 
   try {
-    await emailAdapter.sendEmail({
+    const delivery = await emailAdapter.sendEmail({
       to: user.email,
       template: 'EMAIL_VERIFICATION',
       data: {
@@ -43,8 +43,11 @@ async function issueAndSendEmailVerification(user) {
         verificationUrl: `${env.APP_BASE_URL}/verify-email?token=${rawToken}`,
       },
     });
-  } catch {
-    // Email adapter failures must not break user registration or trigger token leak
+    if (delivery.status !== 'SENT') {
+      console.error(`[EMAIL ERROR] Verification delivery failed: ${delivery.error || 'Provider reported failure.'}`);
+    }
+  } catch (err) {
+    console.error(`[EMAIL ERROR] Verification delivery failed: ${err?.message || err}`);
   }
 }
 
@@ -291,7 +294,7 @@ export async function initiateForgotPassword({ email }) {
   await user.save();
 
   try {
-    await emailAdapter.sendEmail({
+    const delivery = await emailAdapter.sendEmail({
       to: user.email,
       template: 'PASSWORD_RESET',
       data: {
@@ -300,8 +303,11 @@ export async function initiateForgotPassword({ email }) {
         resetUrl: `${env.APP_BASE_URL}/reset-password?token=${rawResetToken}`,
       },
     });
-  } catch {
-    // Non-blocking delivery failure protection
+    if (delivery.status !== 'SENT') {
+      console.error(`[EMAIL ERROR] Password reset delivery failed: ${delivery.error || 'Provider reported failure.'}`);
+    }
+  } catch (err) {
+    console.error(`[EMAIL ERROR] Password reset delivery failed: ${err?.message || err}`);
   }
 
   return { processed: true };

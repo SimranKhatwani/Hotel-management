@@ -1,7 +1,8 @@
 import { io } from 'socket.io-client';
+import { API_BASE_URL } from './apiClients';
 
 function resolveSocketBaseUrl() {
-  const configured = import.meta.env.VITE_API_BASE_URL || '';
+  const configured = API_BASE_URL;
   if (/^https?:\/\//i.test(configured)) {
     return configured.replace(/\/api\/?$/i, '').replace(/\/$/, '');
   }

@@ -13,7 +13,7 @@ function getRefreshCookieOptions(expiresAt) {
   return {
     httpOnly: true,
     secure: env.IS_PRODUCTION,
-    sameSite: env.IS_PRODUCTION ? 'strict' : 'lax',
+    sameSite: env.IS_PRODUCTION ? 'none' : 'lax',
     path: '/api/auth',
     expires: expiresAt,
   };
@@ -106,7 +106,7 @@ export const logout = asyncHandler(async (req, res) => {
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
     secure: env.IS_PRODUCTION,
-    sameSite: env.IS_PRODUCTION ? 'strict' : 'lax',
+    sameSite: env.IS_PRODUCTION ? 'none' : 'lax',
     path: '/api/auth',
   });
 

@@ -1,8 +1,8 @@
 import axios from 'axios';
+import { API_BASE_URL } from '../../../services/apiClients';
 
 const ACCESS_TOKEN_KEY = 'sd_access_token';
 const REMEMBER_ME_KEY = 'sd_remember_me';
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
 let sessionExpiredHandler = null;
 let refreshPromise = null;
@@ -85,7 +85,7 @@ export function extractApiErrorMessage(error, fallback = 'Something went wrong. 
     return responseData.message;
   }
   if (error.message === 'Network Error') {
-    return 'Unable to reach the backend API server. Verify the backend is running on port 5000.';
+    return 'Unable to reach the backend API. Check your connection and API URL.';
   }
   return error.message || fallback;
 }

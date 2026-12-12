@@ -99,6 +99,15 @@ export const emailAdapter = {
       }
     }
 
+    if (env.IS_PRODUCTION) {
+      return {
+        status: 'FAILED',
+        provider,
+        messageId: null,
+        error: 'Mock email delivery is disabled in production. Configure EMAIL_PROVIDER=HTTP_WEBHOOK.',
+      };
+    }
+
     // Default MOCK development/test delivery
     const messageId = `mock-email-${crypto.randomUUID()}`;
     mockEmailOutbox.push({

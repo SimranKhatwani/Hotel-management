@@ -20,7 +20,10 @@ export function websiteImageUrl(url) {
     if (url.includes(token)) return assetUrl;
   }
   if (url.startsWith('/assets/') || url.startsWith('/src/assets/')) return url;
-  if (url.startsWith('/api/')) return url;
+  if (url.startsWith('/api/')) {
+    const baseUrl = publicClient.defaults.baseURL || '/api';
+    return /^https?:\/\//i.test(baseUrl) ? new URL(url, baseUrl).toString() : url;
+  }
   const baseUrl = publicClient.defaults.baseURL || '/api';
   return `${baseUrl.replace(/\/$/, '')}/${url.replace(/^\/+/, '')}`;
 }

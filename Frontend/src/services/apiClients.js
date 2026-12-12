@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '/api';
 
 export const CUSTOMER_TOKEN_KEY = 'customer_access_token';
 export const ADMIN_TOKEN_KEY = 'admin_access_token';
@@ -51,7 +52,7 @@ export function extractErrorMessage(error, fallback = 'Request failed. Please tr
   }
   if (data?.message) return data.message;
   if (error.message === 'Network Error') {
-    return 'Unable to reach backend server at http://localhost:5000.';
+    return 'Unable to reach the backend API. Check your connection and API URL.';
   }
   return error.message || fallback;
 }

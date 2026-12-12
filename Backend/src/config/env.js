@@ -5,7 +5,15 @@ import dotenv from 'dotenv';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-const BASE_REQUIRED_VARS = ['PORT', 'NODE_ENV', 'MONGODB_URI', 'CLIENT_URL'];
+const BASE_REQUIRED_VARS = ['PORT', 'NODE_ENV'];
+const MONGODB_URI = process.env.MONGODB_URI?.trim() || process.env.MONGO_URI?.trim();
+const FRONTEND_URL = process.env.FRONTEND_URL?.trim() || process.env.CLIENT_URL?.trim();
+const FRONTEND_URLS = [
+  process.env.FRONTEND_URLS,
+  process.env.ALLOWED_ORIGINS,
+]
+  .filter(Boolean)
+  .join(',');
 const JWT_REQUIRED_VARS = [
   'JWT_ACCESS_SECRET',
   'JWT_REFRESH_SECRET',
@@ -100,6 +108,20 @@ function checkEnvVars(keys) {
 function validateBaseEnv() {
   checkEnvVars(BASE_REQUIRED_VARS);
 
+  if (!FRONTEND_URL) {
+    console.error('[ENV ERROR] Set FRONTEND_URL (or the legacy CLIENT_URL) to the frontend origin.');
+    process.exit(1);
+  }
+
+  if (!MONGODB_URI) {
+    console.error('[ENV ERROR] Set MONGODB_URI (or the alias MONGO_URI) to the MongoDB connection string.');
+    process.exit(1);
+  }
+  if (PLACEHOLDER_VALUES.has(MONGODB_URI)) {
+    console.error('[ENV ERROR] Configure MONGODB_URI (or MONGO_URI) with a real MongoDB connection string.');
+    process.exit(1);
+  }
+
   const port = Number(process.env.PORT);
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     console.error('[ENV ERROR] PORT must be a valid integer between 1 and 65535.');
@@ -113,7 +135,7 @@ function validateBaseEnv() {
   }
 
   try {
-    parseAllowedOrigins(process.env.CLIENT_URL, process.env.ALLOWED_ORIGINS);
+    parseAllowedOrigins(FRONTEND_URL, FRONTEND_URLS);
   } catch (err) {
     console.error(`[ENV ERROR] ${err.message}`);
     process.exit(1);
@@ -135,17 +157,17 @@ export const env = Object.freeze({
   PORT: Number(process.env.PORT),
   NODE_ENV: process.env.NODE_ENV,
   IS_PRODUCTION: process.env.NODE_ENV === 'production',
-  MONGODB_URI: process.env.MONGODB_URI.trim(),
+  MONGODB_URI,
   MONGODB_DB_NAME: process.env.MONGODB_DB_NAME?.trim() || 'hotel_management_saas',
   JWT_ACCESS_SECRET: process.env.JWT_ACCESS_SECRET,
   JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET,
   JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN?.trim() || '15m',
   JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN?.trim() || '7d',
-  CLIENT_URL: process.env.CLIENT_URL.trim(),
+  CLIENT_URL: FRONTEND_URL,
   ALLOWED_ORIGINS: Object.freeze(
-    parseAllowedOrigins(process.env.CLIENT_URL, process.env.ALLOWED_ORIGINS)
+    parseAllowedOrigins(FRONTEND_URL, FRONTEND_URLS)
   ),
-  APP_BASE_URL: (process.env.APP_BASE_URL?.trim() || process.env.CLIENT_URL.trim()).replace(/\/+$/, ''),
+  APP_BASE_URL: (process.env.APP_BASE_URL?.trim() || FRONTEND_URL).replace(/\/+$/, ''),
   LOG_LEVEL: process.env.LOG_LEVEL?.trim().toLowerCase() || (process.env.NODE_ENV === 'production' ? 'info' : 'debug'),
 
   // Rate Limiting

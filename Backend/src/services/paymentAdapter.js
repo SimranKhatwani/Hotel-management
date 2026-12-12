@@ -42,6 +42,10 @@ export const paymentAdapter = {
       };
     }
 
+    if (env.IS_PRODUCTION) {
+      throw new ApiError(503, 'Online payments require a production payment gateway integration.');
+    }
+
     if (simulateFailure) {
       return {
         gatewayProvider: configuredProvider,
@@ -64,6 +68,10 @@ export const paymentAdapter = {
   },
 
   async refund({ originalTransactionId, amount }) {
+    if (env.IS_PRODUCTION) {
+      throw new ApiError(503, 'Refunds require a production payment gateway integration.');
+    }
+
     const suffix = crypto.randomBytes(4).toString('hex').toUpperCase();
     return {
       success: true,
