@@ -1,7 +1,25 @@
 import axios from 'axios';
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '/api';
+export function normalizeApiBaseUrl(rawUrl) {
+  const value = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!value || value === '/') return '/api';
+
+  if (/^https?:\/\//i.test(value)) {
+    const url = new URL(value);
+    const pathname = url.pathname.replace(/\/+$/, '');
+    url.pathname = pathname && !/\/api$/i.test(pathname) ? `${pathname}/api` : pathname || '/api';
+    url.search = '';
+    url.hash = '';
+    return `${url.origin}${url.pathname}`;
+  }
+
+  return /\/api$/i.test(value) ? value : `${value}/api`;
+}
+
+const viteEnv = import.meta.env || {};
+export const API_BASE_URL = normalizeApiBaseUrl(
+  viteEnv.VITE_API_URL || viteEnv.VITE_API_BASE_URL
+);
 
 export const CUSTOMER_TOKEN_KEY = 'customer_access_token';
 export const ADMIN_TOKEN_KEY = 'admin_access_token';

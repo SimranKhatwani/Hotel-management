@@ -26,7 +26,9 @@ npm run build    # Builds production dist bundle
 
 ## Production API
 
-The production build uses `VITE_API_URL` as the backend base URL, including `/api`.
+The production build uses `VITE_API_URL` as the backend base URL. If only the Render
+origin is supplied, the client appends `/api` automatically.
 `Frontend/.env.production` targets the deployed Render API; configure the same variable
 in Vercel's project environment for Production and rebuild after changing it. The
-legacy `VITE_API_BASE_URL` variable remains supported.
+legacy `VITE_API_BASE_URL` variable remains supported. `vercel.json` rewrites direct
+hotel-slug URLs to the SPA entry point so refreshes do not return Vercel's 404 page.

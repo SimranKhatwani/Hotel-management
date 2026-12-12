@@ -11,6 +11,9 @@ const FRONTEND_URL = process.env.FRONTEND_URL?.trim() || process.env.CLIENT_URL?
 const FRONTEND_URLS = [
   process.env.FRONTEND_URLS,
   process.env.ALLOWED_ORIGINS,
+  ...(process.env.NODE_ENV === 'production'
+    ? ['https://hotel-management-one-indol.vercel.app']
+    : []),
 ]
   .filter(Boolean)
   .join(',');
