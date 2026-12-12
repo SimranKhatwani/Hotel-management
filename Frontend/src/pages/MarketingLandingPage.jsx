@@ -657,9 +657,20 @@ export default function MarketingLandingPage() {
             </div>
           </div>
         </div>
-        <div className="mx-auto mt-10 flex max-w-7xl flex-col gap-2 border-t border-white/10 px-4 pt-5 text-[10px] text-[#9D958A] sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+        <div className="mx-auto mt-10 grid max-w-7xl gap-3 border-t border-white/10 px-4 pt-5 text-[10px] text-[#9D958A] sm:grid-cols-2 sm:px-6 lg:grid-cols-[1fr_auto_1fr] lg:px-8">
           <span>© {new Date().getFullYear()} WESTAYS Hospitality Cloud. All rights reserved.</span>
-          <span>Made for the people behind exceptional stays.</span>
+          <span className="sm:col-span-2 sm:text-center lg:col-span-1">Made for the people behind exceptional stays.</span>
+          <span className="sm:col-span-2 sm:text-center lg:col-span-1 lg:text-right">
+            Designed &amp; Developed by ❤️{' '}
+            <a
+              href="https://www.requingroup.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#D8BD87] underline underline-offset-2 transition-colors hover:text-white"
+            >
+              Requin Solutions Pvt. Ltd
+            </a>
+          </span>
         </div>
       </footer>
     </div>
