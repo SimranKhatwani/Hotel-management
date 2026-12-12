@@ -128,6 +128,20 @@ export function getErrorMessage(error) {
     return error.response.data.errors[0].message || error.response.data.errors[0].msg;
   }
   if (error?.response?.data?.message) return error.response.data.message;
-  if (error?.message === 'Network Error') return 'Cannot reach the hotel service. Check the API URL and network.';
+  if (error?.code === 'ECONNABORTED' || error?.code === 'ETIMEDOUT') {
+    return 'The hotel service request timed out. Check your connection and try again.';
+  }
+  if (error?.message === 'Network Error' || error?.code === 'ERR_NETWORK') {
+    return 'Cannot reach the hotel service. Check the API URL and network.';
+  }
+  const statusMessages = {
+    401: 'Your session has expired. Please sign in again.',
+    403: 'You do not have permission to perform this action.',
+    404: 'The requested hotel service was not found.',
+    500: 'The hotel service encountered a server error. Please try again later.',
+  };
+  if (statusMessages[error?.response?.status]) {
+    return statusMessages[error.response.status];
+  }
   return error?.message || 'Something went wrong. Please try again.';
 }

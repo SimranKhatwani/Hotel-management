@@ -4,7 +4,7 @@ Expo React Native application (JavaScript/JSX only) for authenticated **Customer
 
 ## Architecture (`src/`)
 
-- `config/apiConfig.js`: Resolves backend API base URL from `EXPO_PUBLIC_API_BASE_URL` or local dev host (never hardcodes `localhost` for device builds).
+- `config/apiConfig.js`: Resolves the backend from `EXPO_PUBLIC_API_URL` (with the old `EXPO_PUBLIC_API_BASE_URL` as an alias), adds `/api` exactly once, and only uses device/emulator host discovery in development builds.
 - `services/`:
   - `apiClient.js`: Centralized Axios client with SecureStore (native) / `sessionStorage` (web) token storage, automatic refresh-token rotation, tenant/branch scope headers (`x-tenant-id`, `x-branch-id`), and normalized error messages.
   - `hotelApi.js`: Shared `authApi`, `hotelApi` (customer/public), and `staffApi` (admin/staff) endpoint wrappers.
@@ -30,7 +30,7 @@ npm run android    # Launch on Android emulator/device
 npx expo export --platform web
 ```
 
-Set `EXPO_PUBLIC_API_BASE_URL` in `.env` to your machine's LAN IP (`http://<LAN-IP>:5000/api`) when testing on a physical Android device.
+Set `EXPO_PUBLIC_API_URL` in `.env` to your machine's LAN IP (`http://<LAN-IP>:5000/api`) when testing on a physical Android device. The EAS `preview` and `production` profiles set the deployed Render API URL at build time; rebuilding is required for an existing APK to pick up configuration changes.
 
 ## Known External Adapter Notes
 

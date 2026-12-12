@@ -14,9 +14,14 @@
     "ios": {
       "bundleIdentifier": "com.aurelia.hotelmanagement"
     },
-    "plugins": ["expo-secure-store"],
+    "plugins": [
+      "expo-secure-store"
+    ],
     "extra": {
-      "apiBaseUrl": ""
+      "apiBaseUrl": "",
+      "eas": {
+        "projectId": "e5170090-b376-48df-bca1-8747972498c8"
+      }
     }
   }
 }

@@ -35,9 +35,16 @@ export function normalizeOriginUrl(rawOrigin) {
   if (!trimmed || trimmed === '*') {
     throw new Error(`Invalid CORS origin '${rawOrigin}'. Wildcard '*' is not allowed with credentials.`);
   }
+  const hasProtocol = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed);
+  const isLoopback = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(trimmed);
+  const isHostnameWithPort = /^[^/:]+:\d+$/.test(trimmed);
+  if (!hasProtocol && trimmed.includes(':') && !isHostnameWithPort) {
+    throw new Error(`Malformed CORS origin URL: '${rawOrigin}'.`);
+  }
+  const originValue = hasProtocol ? trimmed : `${isLoopback ? 'http' : 'https'}://${trimmed}`;
   let parsed;
   try {
-    parsed = new URL(trimmed);
+    parsed = new URL(originValue);
   } catch {
     throw new Error(`Malformed CORS origin URL: '${rawOrigin}'.`);
   }
