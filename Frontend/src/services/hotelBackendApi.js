@@ -284,6 +284,38 @@ export const adminApi = {
 
   getServices: async (params = {}) =>
     unwrap(await adminClient.get('/services', { params: { limit: 100, ...params } })),
+  getMenuCategories: async (params = {}) =>
+    unwrap(await adminClient.get('/menus/categories', { params: { limit: 100, ...params } })),
+  createMenuCategory: async (payload, branchId) =>
+    unwrap(await adminClient.post('/menus/categories', payload, {
+      headers: branchId ? { 'x-branch-id': branchId } : {},
+    })),
+  updateMenuCategory: async (id, payload) =>
+    unwrap(await adminClient.put(`/menus/categories/${id}`, payload)),
+  archiveMenuCategory: async (id) =>
+    unwrap(await adminClient.delete(`/menus/categories/${id}`)),
+  getMenuItems: async (params = {}) =>
+    unwrap(await adminClient.get('/menus/items', { params: { limit: 100, ...params } })),
+  createMenuItem: async (payload, branchId) =>
+    unwrap(await adminClient.post('/menus/items', payload, {
+      headers: branchId ? { 'x-branch-id': branchId } : {},
+    })),
+  updateMenuItem: async (id, payload) =>
+    unwrap(await adminClient.put(`/menus/items/${id}`, payload)),
+  archiveMenuItem: async (id) =>
+    unwrap(await adminClient.delete(`/menus/items/${id}`)),
+  restoreMenuItem: async (id) =>
+    unwrap(await adminClient.patch(`/menus/items/${id}/restore`)),
+  uploadMenuImages: async (files, branchId) => {
+    const formData = new FormData();
+    for (const file of files) formData.append('images', file);
+    return unwrap(await adminClient.post('/menus/uploads', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        ...(branchId ? { 'x-branch-id': branchId } : {}),
+      },
+    }));
+  },
   createService: async (payload, branchId) =>
     unwrap(
       await adminClient.post('/services', payload, {

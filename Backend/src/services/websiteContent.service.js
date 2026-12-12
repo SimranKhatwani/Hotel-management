@@ -3,7 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import mongoose from 'mongoose';
-import { Coupon, Property, RoomCategory, Tenant, WebsiteContent } from '../models/index.js';
+import { Coupon, MenuItem, Property, RoomCategory, Tenant, WebsiteContent } from '../models/index.js';
 import { WEBSITE_CONTENT_FIELDS } from '../models/websiteContent.model.js';
 import { ApiError } from '../utils/apiError.js';
 import { ENTITY_STATUS } from '../utils/constants.js';
@@ -505,6 +505,20 @@ async function verifyAssetAccess(filename, contentFilter, requirePublishedProper
       { contentBlocks: { $elemMatch: { image: publicUrl } } },
     ],
   }).select('propertyId tenantId').lean();
+
+  if (!ownerRef) {
+    const menuFilter = {
+      status: ENTITY_STATUS.ACTIVE,
+      isArchived: false,
+      ...(requirePublishedProperty ? { isPublished: true, isAvailable: true } : {}),
+      ...(contentFilter.tenantId ? { tenantId: contentFilter.tenantId } : {}),
+      ...(contentFilter.propertyId ? { propertyId: contentFilter.propertyId } : {}),
+    };
+    ownerRef = await MenuItem.findOne({
+      ...menuFilter,
+      imageUrl: publicUrl,
+    }).select('propertyId tenantId').lean();
+  }
 
   if (!ownerRef) {
     const scopeFilter = {

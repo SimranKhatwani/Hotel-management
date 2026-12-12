@@ -3,7 +3,7 @@
   "info": {
     "title": "Hotel Management SaaS API",
     "version": "1.0.0",
-    "description": "Multi-tenant Hotel Management SaaS REST API supporting RBAC, branch-level isolation, booking/frontdesk workflows, folios/invoices/GST, payment webhooks, notifications, reports CSV export, public hotel discovery, and tenant-managed website content."
+    "description": "Multi-tenant Hotel Management SaaS REST API supporting RBAC, branch-level isolation, booking/frontdesk workflows, folios/invoices/GST, payment webhooks, notifications, reports CSV export, public hotel discovery, tenant-managed website content, and multi-section dining menus."
   },
   "servers": [
     {
@@ -652,6 +652,28 @@
     "/services/{id}": {
       "put": { "tags": ["Services"], "summary": "Update hotel service (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Service updated" } } },
       "delete": { "tags": ["Services"], "summary": "Deactivate hotel service (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Service deactivated" } } }
+    },
+    "/menus/categories": {
+      "get": { "tags": ["Menus"], "summary": "List tenant menu categories by branch and dining section (permission: service.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Menu categories and pagination" } } },
+      "post": { "tags": ["Menus"], "summary": "Create a Dining, High Tea, or Poolside Dining category (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Menu category created" } } }
+    },
+    "/menus/categories/{id}": {
+      "put": { "tags": ["Menus"], "summary": "Rename, reorder, or deactivate a menu category (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Menu category updated" } } },
+      "delete": { "tags": ["Menus"], "summary": "Archive an empty menu category (active items must be moved or archived first)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Menu category archived" }, "409": { "description": "Category still contains active menu items" } } }
+    },
+    "/menus/items": {
+      "get": { "tags": ["Menus"], "summary": "List menu items with section, category, availability, and archive filters (permission: service.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Menu items and pagination" } } },
+      "post": { "tags": ["Menus"], "summary": "Create a menu item with serving prices and customization groups (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "responses": { "201": { "description": "Menu item created" } } }
+    },
+    "/menus/items/{id}": {
+      "put": { "tags": ["Menus"], "summary": "Update menu item details, prices, availability, and publishing (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Menu item updated" } } },
+      "delete": { "tags": ["Menus"], "summary": "Archive a menu item (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Menu item archived" } } }
+    },
+    "/menus/items/{id}/restore": {
+      "patch": { "tags": ["Menus"], "summary": "Restore an archived menu item to an active category (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "Menu item restored" } } }
+    },
+    "/menus/uploads": {
+      "post": { "tags": ["Menus"], "summary": "Upload dish images to the existing GridFS-backed asset store (permission: service.manage)", "security": [{ "bearerAuth": [] }], "parameters": [{ "$ref": "#/components/parameters/BranchHeader" }], "requestBody": { "required": true, "content": { "multipart/form-data": { "schema": { "type": "object", "required": ["images"], "properties": { "images": { "type": "array", "maxItems": 10, "items": { "type": "string", "format": "binary" } } } } } } }, "responses": { "201": { "description": "Dish image assets uploaded" } } }
     },
     "/service-orders": {
       "get": { "tags": ["Service Orders"], "summary": "List booking service orders (permission: service.view)", "security": [{ "bearerAuth": [] }], "responses": { "200": { "description": "Orders list" } } },

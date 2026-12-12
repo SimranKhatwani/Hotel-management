@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import multer from 'multer';
 import { body, param, query } from 'express-validator';
 import { authenticateUser } from '../middleware/authenticate.js';
 import { authorizePermission } from '../middleware/authorize.js';
+import { parseImageUploads } from '../middleware/imageUploads.js';
 import { requireFeature } from '../middleware/requireFeature.js';
 import { resolveBranch, validateBranchAccess } from '../middleware/resolveBranch.js';
 import { resolveTenant, validateTenantOwnership } from '../middleware/resolveTenant.js';
@@ -13,32 +13,6 @@ import { ACCOUNT_TYPES } from '../utils/constants.js';
 import * as websiteContentController from '../controllers/websiteContent.controller.js';
 
 const router = Router();
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024, files: 10, fields: 2, parts: 12 },
-  fileFilter(_req, file, callback) {
-    const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-    if (!allowedTypes.has(file.mimetype)) {
-      return callback(new ApiError(400, 'Only JPEG, PNG, and WebP image files are supported.'));
-    }
-    return callback(null, true);
-  },
-});
-
-const parseImageUploads = (req, res, next) => {
-  upload.array('images', 10)(req, res, (error) => {
-    if (!error) return next();
-    if (error instanceof multer.MulterError) {
-      const message = error.code === 'LIMIT_FILE_SIZE'
-        ? 'Each image must be 5 MB or smaller.'
-        : error.code === 'LIMIT_FILE_COUNT'
-          ? 'Upload no more than 10 images at a time.'
-          : error.message;
-      return next(new ApiError(400, message));
-    }
-    return next(error);
-  });
-};
 
 const requireTenantUser = (req, _res, next) => {
   if (req.user?.accountType !== ACCOUNT_TYPES.TENANT_USER) {

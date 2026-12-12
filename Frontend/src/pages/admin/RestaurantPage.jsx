@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Trash2, Pencil, Receipt, CheckCircle2, XCircle, Utensils } from 'lucide-react';
+import { Plus, Receipt, CheckCircle2, XCircle, Utensils } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import MenuManagementPanel from './MenuManagementPanel';
 import { formatINR } from '../../utils/hotelLogic';
 
 export default function RestaurantPage() {
@@ -11,8 +12,6 @@ export default function RestaurantPage() {
   const {
     state,
     hasPlanFeature,
-    saveMenuItem,
-    deleteMenuItem,
     createRoomServiceOrder,
     updateOrderStatus,
     postOrderToGuestBill,
@@ -21,7 +20,6 @@ export default function RestaurantPage() {
 
   const allowed = hasPlanFeature(tenant.id, 'restaurantPos');
   const [tab, setTab] = useState('tables');
-  const [menuModal, setMenuModal] = useState(false);
   const [orderModal, setOrderModal] = useState(false);
 
   const menu = state.menuItems.filter((m) => m.tenantId === tenant.id);
@@ -33,15 +31,6 @@ export default function RestaurantPage() {
   const occupiedBookings = state.bookings.filter(
     (b) => b.tenantId === tenant.id && b.status === 'Checked-in'
   );
-
-  const [menuForm, setMenuForm] = useState({
-    id: null,
-    name: '',
-    category: 'Royal Mains',
-    price: 1200,
-    veg: true,
-    available: true,
-  });
 
   const [orderBookingId, setOrderBookingId] = useState(occupiedBookings[0]?.id || '');
   const [selectedMenuId, setSelectedMenuId] = useState(menu[0]?.id || '');
@@ -250,89 +239,7 @@ export default function RestaurantPage() {
             </table>
           </div>
         </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                setMenuForm({ id: null, name: '', category: 'Royal Mains', price: 1200, veg: true, available: true });
-                setMenuModal(true);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg cursor-pointer"
-            >
-              <Plus className="w-4 h-4" /> Add Menu Item
-            </button>
-          </div>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr>
-                  <th className="text-left px-5 py-3">Dish</th>
-                  <th className="text-left px-5 py-3">Category</th>
-                  <th className="text-left px-5 py-3">Diet</th>
-                  <th className="text-right px-5 py-3">Price</th>
-                  <th className="text-right px-5 py-3">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {menu.map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-5 py-3 font-medium">{m.name}</td>
-                    <td className="px-5 py-3 text-xs text-slate-600">{m.category}</td>
-                    <td className="px-5 py-3 text-xs">{m.veg ? 'Vegetarian' : 'Non-Veg'}</td>
-                    <td className="px-5 py-3 text-right font-mono text-xs font-semibold tabular-nums">{formatINR(m.price)}</td>
-                    <td className="px-5 py-3 text-right space-x-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMenuForm({ ...m });
-                          setMenuModal(true);
-                        }}
-                        className="p-1.5 text-slate-600 hover:bg-slate-100 rounded cursor-pointer"
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteMenuItem(m.id)}
-                        className="p-1.5 text-red-600 hover:bg-red-50 rounded cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <Modal open={menuModal} onClose={() => setMenuModal(false)} title={menuForm.id ? 'Edit Menu Item' : 'Add Menu Item'}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            saveMenuItem(tenant.id, { ...menuForm, price: Number(menuForm.price) });
-            setMenuModal(false);
-          }}
-          className="space-y-4"
-        >
-          <input type="text" required placeholder="Dish Name" value={menuForm.name} onChange={(e) => setMenuForm({ ...menuForm, name: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
-          <div className="grid grid-cols-2 gap-4">
-            <input type="text" required placeholder="Category" value={menuForm.category} onChange={(e) => setMenuForm({ ...menuForm, category: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
-            <input type="number" required min={50} value={menuForm.price} onChange={(e) => setMenuForm({ ...menuForm, price: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-lg" />
-          </div>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={menuForm.veg} onChange={(e) => setMenuForm({ ...menuForm, veg: e.target.checked })} />
-            <span>Vegetarian Dish</span>
-          </label>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setMenuModal(false)} className="px-4 py-2 text-sm border rounded-lg">Cancel</button>
-            <button type="submit" className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer">Save</button>
-          </div>
-        </form>
-      </Modal>
+      ) : <MenuManagementPanel propertyId={tenant.id} />}
 
       <Modal open={orderModal} onClose={() => setOrderModal(false)} title="Create Room Service Order">
         <form
