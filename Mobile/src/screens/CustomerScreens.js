@@ -8,6 +8,7 @@ import { isValidMobileNumber, sanitizeMobileNumber } from '../utils/inputValidat
 import { colors, radius, space, typography } from '../theme';
 import { Button, Card, DateField, Field, HotelImage, LinkButton, Notice, Title } from '../components/ui';
 import CustomerShell from '../components/CustomerShell';
+import CustomerDiningMenusCard from '../components/CustomerDiningMenusCard';
 import { getPropertyImage, getRoomImage, hotelImages } from '../assets/hotelImages';
 
 const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
@@ -674,6 +675,7 @@ export function HotelDetailScreen({ navigation, route }) {
   const [confirmed, setConfirmed] = useState(null);
   const [tableVenue, setTableVenue] = useState(null);
   const [tableForm, setTableForm] = useState({
+    section: 'DINING',
     reservationDate: nextDate(1),
     timeSlot: '07:00 PM (Early Dinner)',
     partySize: '2',
@@ -697,6 +699,7 @@ export function HotelDetailScreen({ navigation, route }) {
     setTableResult(null);
     setTableError('');
     setTableForm({
+      section: item?.section || 'DINING',
       reservationDate: dates.checkIn || nextDate(1),
       timeSlot: '07:00 PM (Early Dinner)',
       partySize: '2',
@@ -717,6 +720,7 @@ export function HotelDetailScreen({ navigation, route }) {
       const res = await hotelApi.createTableReservation({
         propertyId,
         diningContentId: tableVenue?._id,
+        section: tableForm.section || 'DINING',
         venueTitle: tableVenue?.title || `${recordName(hotel)} Dining`,
         venueLocation: tableVenue?.location || '',
         guestName: tableForm.guestName.trim(),
@@ -926,6 +930,17 @@ export function HotelDetailScreen({ navigation, route }) {
         ))}
       </View>
     </>}
+    <CustomerDiningMenusCard
+      propertyId={propertyId}
+      onReserveSection={(sec) =>
+        openTableModal({
+          title: `${sec.replaceAll('_', ' ')} Table`,
+          section: sec,
+          location: recordName(hotel),
+        })
+      }
+      onOpenRoomService={() => navigation.navigate('RoomService')}
+    />
     <View
       onLayout={(e) => {
         roomsSectionY.current = e.nativeEvent.layout.y;
@@ -1165,6 +1180,23 @@ export function HotelDetailScreen({ navigation, route }) {
               </>
             ) : (
               <>
+                <Text style={styles.sectionLabel}>DINING SECTION</Text>
+                <View style={styles.amenityRow}>
+                  {[
+                    { key: 'DINING', label: 'Dining' },
+                    { key: 'HIGH_TEA', label: 'High Tea' },
+                    { key: 'POOLSIDE_DINING', label: 'Poolside Dining' },
+                  ].map((sec) => (
+                    <Pressable
+                      key={sec.key}
+                      onPress={() => setTableForm({ ...tableForm, section: sec.key })}
+                      style={[styles.filterChip, tableForm.section === sec.key && styles.filterChipActive]}
+                    >
+                      <Text style={[styles.filterLabel, tableForm.section === sec.key && styles.filterLabelActive]}>{sec.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <View style={{ height: 10 }} />
                 <DateField
                   label="Date"
                   value={tableForm.reservationDate}
@@ -1588,20 +1620,26 @@ export function ProfileScreen({ navigation, route }) {
 
       {activeSection === 'tables' && (
         <>
-          <Title eyebrow="Culinary" subtitle="Table reservation requests & approvals.">Dining Tables</Title>
+          <View style={styles.rowBetween}>
+            <Title eyebrow="Culinary" subtitle="Table reservation requests & approvals.">Dining Tables</Title>
+            <Button title="Room Service" compact secondary onPress={() => navigation.navigate('RoomService')} />
+          </View>
           {!tableReservations.length && <Notice>No table reservations yet. Reserve from any hotel Dining section.</Notice>}
           {tableReservations.map((r) => {
             const st = String(r.status || 'PENDING').toUpperCase();
             return (
               <Card key={r._id}>
                 <View style={styles.rowBetween}>
-                  <Text style={styles.sectionLabel}>{r.reservationNumber}</Text>
+                  <Text style={styles.sectionLabel}>
+                    {r.reservationNumber} · {(r.section || 'DINING').replaceAll('_', ' ')}
+                    {r.tableNumber ? ` · Table ${r.tableNumber}` : ''}
+                  </Text>
                   <Text style={styles.statusPill}>{st}</Text>
                 </View>
                 <Text style={styles.hotelName}>{r.venueTitle}</Text>
                 <Text style={styles.bodyText}>{r.reservationDate} · {r.timeSlot} · {r.partySize} Guest(s)</Text>
                 {!!r.adminNote && <Text style={styles.muted}>Note: {r.adminNote}</Text>}
-                {st !== 'CANCELLED' && <Button title="Cancel table" compact secondary onPress={() => cancelTable(r._id)} />}
+                {!['CANCELLED', 'COMPLETED'].includes(st) && <Button title="Cancel table" compact secondary onPress={() => cancelTable(r._id)} />}
               </Card>
             );
           })}

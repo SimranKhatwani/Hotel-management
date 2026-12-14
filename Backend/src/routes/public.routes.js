@@ -134,4 +134,11 @@ router.post(
   publicController.createTableReservation
 );
 
+router.get(
+  '/hotels/:propertyId/menus',
+  propertyIdValidation,
+  validateRequest,
+  publicController.getHotelMenus
+);
+
 export default router;

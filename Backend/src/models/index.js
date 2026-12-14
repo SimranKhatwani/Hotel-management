@@ -27,6 +27,14 @@ export { HotelService } from './hotelService.model.js';
 export { ServiceOrder } from './serviceOrder.model.js';
 export { MenuCategory, MENU_SECTIONS } from './menuCategory.model.js';
 export { MenuItem, MENU_FOOD_TYPES, MENU_SPICE_LEVELS } from './menuItem.model.js';
+export { DiningTable } from './diningTable.model.js';
+export {
+  DiningOrder,
+  DINING_ORDER_TYPES,
+  DINING_ORDER_STATUS,
+  DINING_PAYMENT_STATUS,
+} from './diningOrder.model.js';
+export { RestaurantBill, RESTAURANT_BILL_METHODS } from './restaurantBill.model.js';
 export { HousekeepingTask } from './housekeepingTask.model.js';
 export { MaintenanceRequest } from './maintenanceRequest.model.js';
 export { WebsiteContent } from './websiteContent.model.js';

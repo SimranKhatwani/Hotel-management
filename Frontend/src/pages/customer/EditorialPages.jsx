@@ -5,6 +5,7 @@ import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import SafeImage from '../../components/common/SafeImage';
 import { Modal } from '../../components/common/Modal';
 import TableReservationModal from '../../components/common/TableReservationModal';
+import PublicMenusShowcase from '../../components/common/PublicMenusShowcase';
 import WebsiteContentLink from '../../components/common/WebsiteContentLink';
 import { usePublicWebsiteContent } from '../../services/usePublicWebsiteContent';
 import { websiteImageUrl } from '../../services/hotelBackendApi';
@@ -487,6 +488,10 @@ export function DiningPage() {
           hotel={hotel}
           venue={reserveVenue}
         />
+
+        <div className="pt-6 border-t border-[#E6DEC8]">
+          <PublicMenusShowcase hotel={hotel} />
+        </div>
       </div>
     </div>
   );

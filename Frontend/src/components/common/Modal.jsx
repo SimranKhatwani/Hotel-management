@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X, AlertTriangle } from 'lucide-react';
 
 export function Modal({ open, onClose, title, subtitle, size = 'md', children, footer }) {
@@ -22,7 +23,7 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children, f
       ? 'max-w-5xl'
       : 'max-w-xl';
 
-  return (
+  const content = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#14110F]/65 backdrop-blur-[3px]"
       onClick={onClose}
@@ -30,7 +31,7 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children, f
       aria-modal="true"
     >
       <div
-        className={`w-full ${sizeClass} bg-white rounded-xl border border-[#E6E0D4] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden`}
+        className={`w-full ${sizeClass} mx-auto bg-white rounded-xl border border-[#E6E0D4] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 px-6 py-4 bg-[#FAF8F4] border-b border-[#E6E0D4]">
@@ -56,6 +57,8 @@ export function Modal({ open, onClose, title, subtitle, size = 'md', children, f
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 export function ConfirmDialog({

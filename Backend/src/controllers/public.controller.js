@@ -2,6 +2,7 @@ import { sendSuccess } from '../utils/apiResponse.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as publicService from '../services/public.service.js';
 import * as bookingService from '../services/booking.service.js';
+import * as menuService from '../services/menu.service.js';
 import * as tableReservationService from '../services/tableReservation.service.js';
 import { BOOKING_SOURCES } from '../utils/constants.js';
 
@@ -74,6 +75,19 @@ export const createTableReservation = asyncHandler(async (req, res) => {
   return sendSuccess(res, {
     statusCode: 201,
     message: 'Table reservation request submitted successfully',
+    data: result,
+  });
+});
+
+export const getHotelMenus = asyncHandler(async (req, res) => {
+  const result = await menuService.listPublicMenus({
+    propertyId: req.params.propertyId,
+    section: req.query.section || null,
+    roomServiceOnly: req.query.roomServiceOnly === 'true',
+  });
+  return sendSuccess(res, {
+    statusCode: 200,
+    message: 'Published hotel menus fetched successfully',
     data: result,
   });
 });

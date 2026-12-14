@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Archive, ChevronDown, ChevronUp, ImagePlus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Archive, ChevronDown, ChevronUp, Eye, Globe, ImagePlus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Modal } from '../../components/common/Modal';
 import { adminApi } from '../../services/hotelBackendApi';
 import { formatINR } from '../../utils/hotelLogic';
@@ -51,24 +51,6 @@ function formFromItem(item) {
   };
 }
 
-async function moveCategory(category, direction) {
-  const activeIndex = activeCategories.findIndex((entry) => entry._id === category._id);
-  const targetIndex = activeIndex + direction;
-  if (activeIndex < 0 || targetIndex < 0 || targetIndex >= activeCategories.length) return;
-  const reordered = [...activeCategories];
-  reordered.splice(activeIndex, 1);
-  reordered.splice(targetIndex, 0, category);
-  setError('');
-  try {
-    await Promise.all(reordered.map((entry, index) =>
-      adminApi.updateMenuCategory(entry._id, { displayOrder: index })
-    ));
-    await loadMenu();
-  } catch (moveError) {
-    setError(moveError.response?.data?.message || moveError.message || 'Could not reorder categories.');
-  }
-}
-
 function splitList(value) {
   return String(value || '').split(/[,\\n]/).map((entry) => entry.trim()).filter(Boolean);
 }
@@ -101,6 +83,7 @@ export default function MenuManagementPanel({ propertyId }) {
   const [categoryDisplayOrder, setCategoryDisplayOrder] = useState(0);
   const [editingCategoryId, setEditingCategoryId] = useState('');
   const [categoryBusy, setCategoryBusy] = useState(false);
+  const [detailItem, setDetailItem] = useState(null);
 
   async function loadMenu() {
     setLoading(true);
@@ -121,6 +104,16 @@ export default function MenuManagementPanel({ propertyId }) {
 
   useEffect(() => {
     loadMenu();
+  }, [propertyId, section, includeArchived]);
+
+  useEffect(() => {
+    const onSync = (event) => {
+      if (!event?.detail?.type || event.detail.type === 'menu') {
+        loadMenu();
+      }
+    };
+    window.addEventListener('dining-sync', onSync);
+    return () => window.removeEventListener('dining-sync', onSync);
   }, [propertyId, section, includeArchived]);
 
   useEffect(() => {
@@ -181,6 +174,24 @@ export default function MenuManagementPanel({ propertyId }) {
       await loadMenu();
     } catch (archiveError) {
       setError(archiveError.response?.data?.message || archiveError.message || 'Could not archive menu category.');
+    }
+  }
+
+  async function moveCategory(category, direction) {
+    const activeIndex = activeCategories.findIndex((entry) => entry._id === category._id);
+    const targetIndex = activeIndex + direction;
+    if (activeIndex < 0 || targetIndex < 0 || targetIndex >= activeCategories.length) return;
+    const reordered = [...activeCategories];
+    reordered.splice(activeIndex, 1);
+    reordered.splice(targetIndex, 0, category);
+    setError('');
+    try {
+      await Promise.all(reordered.map((entry, index) =>
+        adminApi.updateMenuCategory(entry._id, { displayOrder: index })
+      ));
+      await loadMenu();
+    } catch (moveError) {
+      setError(moveError.response?.data?.message || moveError.message || 'Could not reorder categories.');
     }
   }
 
@@ -269,6 +280,19 @@ export default function MenuManagementPanel({ propertyId }) {
       await loadMenu();
     } catch (restoreError) {
       setError(restoreError.response?.data?.message || restoreError.message || 'Could not restore menu item.');
+    }
+  }
+
+  async function toggleQuickFlag(item, patch) {
+    setError('');
+    try {
+      await adminApi.updateMenuItem(item._id, {
+        ...patch,
+        section: item.section || section,
+      });
+      await loadMenu();
+    } catch (toggleError) {
+      setError(toggleError.response?.data?.message || toggleError.message || 'Could not update menu item.');
     }
   }
 
@@ -463,12 +487,19 @@ export default function MenuManagementPanel({ propertyId }) {
                 {visibleItems.map((item) => (
                   <tr key={item._id} className={item.isArchived ? 'text-slate-400' : ''}>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{item.name}</div>
-                      <div className="text-xs text-slate-500">
-                        {item.foodType.replaceAll('_', ' ')}
-                        {item.isChefSpecial ? ' · Chef’s Special' : ''}
-                        {item.isRecommended ? ' · Recommended' : ''}
-                        {item.isNewItem ? ' · New' : ''}
+                      <div className="flex items-center gap-3">
+                        {item.imageUrl ? (
+                          <img src={item.imageUrl} alt={item.name} className="h-10 w-12 shrink-0 rounded-lg border border-[#E6E0D4] object-cover" />
+                        ) : null}
+                        <div>
+                          <div className="font-medium text-slate-900">{item.name}</div>
+                          <div className="text-xs text-slate-500">
+                            {item.foodType.replaceAll('_', ' ')}
+                            {item.isChefSpecial ? ' · Chef’s Special' : ''}
+                            {item.isRecommended ? ' · Recommended' : ''}
+                            {item.isNewItem ? ' · New' : ''}
+                          </div>
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3">{item.categoryId?.name || '—'}</td>
@@ -477,11 +508,36 @@ export default function MenuManagementPanel({ propertyId }) {
                         <div key={option._id || option.name} className="text-xs">{option.name}: {formatINR(option.price)}</div>
                       ))}
                     </td>
-                    <td className="px-4 py-3 text-xs">
-                      {item.isArchived ? 'Archived' : item.status !== 'ACTIVE' || !item.isAvailable ? 'Unavailable' : item.isPublished ? 'Published' : 'Unpublished'}
-                      {item.roomServiceAvailable ? ' · Room Service' : ''}
+                    <td className="px-4 py-3 text-xs space-y-1">
+                      {item.isArchived ? (
+                        <span className="inline-block rounded-full bg-slate-100 px-2 py-0.5 text-slate-500">Archived</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleQuickFlag(item, { isAvailable: !item.isAvailable, status: !item.isAvailable ? 'ACTIVE' : 'INACTIVE' })}
+                            className={`rounded-full px-2 py-0.5 font-medium ${item.status === 'ACTIVE' && item.isAvailable ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}
+                          >
+                            {item.status === 'ACTIVE' && item.isAvailable ? 'Available' : 'Unavailable'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleQuickFlag(item, { isPublished: !item.isPublished })}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${item.isPublished ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}
+                          >
+                            <Globe className="h-3 w-3" />
+                            {item.isPublished ? 'Published' : 'Draft'}
+                          </button>
+                          {item.roomServiceAvailable && (
+                            <span className="rounded-full bg-[#542B32]/10 px-2 py-0.5 text-[#542B32]">Room Service</span>
+                          )}
+                        </div>
+                      )}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button type="button" onClick={() => setDetailItem(item)} title="View details" className="rounded p-2 text-slate-600 hover:bg-slate-100">
+                        <Eye className="h-4 w-4" />
+                      </button>
                       {item.isArchived ? (
                         <button type="button" onClick={() => restoreItem(item._id)} title="Restore" className="rounded p-2 text-slate-600 hover:bg-slate-100">
                           <RotateCcw className="h-4 w-4" />
@@ -509,8 +565,8 @@ export default function MenuManagementPanel({ propertyId }) {
         </div>
       </div>
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={form.id ? 'Edit menu item' : 'Add menu item'}>
-        <form onSubmit={saveItem} className="max-h-[80vh] space-y-5 overflow-y-auto pr-1">
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={form.id ? 'Edit menu item' : 'Add menu item'} size="lg">
+        <form onSubmit={saveItem} className="space-y-5">
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-[#542B32]">Dish information</h3>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -548,7 +604,7 @@ export default function MenuManagementPanel({ propertyId }) {
               <button type="button" onClick={() => setForm((current) => ({ ...current, servingOptions: [...current.servingOptions, { name: '', price: '', isDefault: false, isAvailable: true }] }))} className="text-xs font-semibold text-[#542B32]">+ Add size</button>
             </div>
             {form.servingOptions.map((option, index) => (
-              <div key={option._id || index} className="grid grid-cols-[1fr_110px_auto_auto] items-center gap-2">
+              <div key={option._id || index} className="grid grid-cols-1 sm:grid-cols-[1fr_110px_auto_auto_auto] items-center gap-2">
                 <input required value={option.name} onChange={(event) => updateServingOption(index, 'name', event.target.value)} placeholder="Serving name" className="rounded-lg border px-3 py-2 text-sm" />
                 <input required type="number" min="0" step="0.01" value={option.price} onChange={(event) => updateServingOption(index, 'price', event.target.value)} placeholder="Price" className="rounded-lg border px-3 py-2 text-sm" />
                 <label className="flex items-center gap-1 text-xs"><input type="radio" checked={option.isDefault} onChange={() => updateServingOption(index, 'isDefault', true)} name="default-serving" /> Default</label>
@@ -628,6 +684,63 @@ export default function MenuManagementPanel({ propertyId }) {
             </button>
           </div>
         </form>
+      </Modal>
+
+      <Modal open={Boolean(detailItem)} onClose={() => setDetailItem(null)} title={detailItem?.name || 'Menu item details'}>
+        {detailItem && (
+          <div className="space-y-4 text-sm">
+            {detailItem.imageUrl && (
+              <img src={detailItem.imageUrl} alt={detailItem.name} className="h-44 w-full rounded-xl border border-[#E6E0D4] object-cover" />
+            )}
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="rounded-full bg-[#FAF8F4] border border-[#E6E0D4] px-2.5 py-1 font-medium">{detailItem.section.replaceAll('_', ' ')}</span>
+              <span className="rounded-full bg-[#FAF8F4] border border-[#E6E0D4] px-2.5 py-1 font-medium">{detailItem.foodType.replaceAll('_', ' ')}</span>
+              {detailItem.cuisineType && <span className="rounded-full bg-[#FAF8F4] border border-[#E6E0D4] px-2.5 py-1">{detailItem.cuisineType}</span>}
+              {detailItem.preparationTimeMinutes ? <span className="rounded-full bg-[#FAF8F4] border border-[#E6E0D4] px-2.5 py-1">{detailItem.preparationTimeMinutes} min</span> : null}
+              <span className="rounded-full bg-[#FAF8F4] border border-[#E6E0D4] px-2.5 py-1">Spice: {detailItem.spicyLevel}</span>
+            </div>
+            {(detailItem.shortDescription || detailItem.description) && (
+              <p className="text-slate-600 leading-relaxed">{detailItem.description || detailItem.shortDescription}</p>
+            )}
+            <div>
+              <h4 className="font-semibold text-[#542B32] mb-1.5">Serving sizes &amp; prices</h4>
+              <div className="space-y-1">
+                {(detailItem.servingOptions || []).map((option) => (
+                  <div key={option._id || option.name} className="flex items-center justify-between rounded-lg bg-[#FAF8F4] px-3 py-1.5 text-xs">
+                    <span>{option.name}{option.isDefault ? ' (Default)' : ''}{option.isAvailable === false ? ' · Unavailable' : ''}</span>
+                    <span className="font-mono font-semibold">{formatINR(option.price)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            {Boolean(detailItem.customizationGroups?.length) && (
+              <div>
+                <h4 className="font-semibold text-[#542B32] mb-1.5">Add-ons &amp; customizations</h4>
+                <div className="space-y-2">
+                  {detailItem.customizationGroups.map((group) => (
+                    <div key={group._id || group.title} className="rounded-lg border border-[#E6E0D4] p-2.5 text-xs">
+                      <div className="font-semibold text-slate-800">{group.title} ({group.required ? 'Required' : 'Optional'}, max {group.maxSelections})</div>
+                      <div className="mt-1 space-y-0.5 text-slate-600">
+                        {(group.options || []).map((option) => (
+                          <div key={option._id || option.name} className="flex justify-between">
+                            <span>{option.name}</span>
+                            <span className="font-mono">+{formatINR(option.additionalPrice || 0)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {(detailItem.ingredients?.length || detailItem.allergens?.length) ? (
+              <div className="text-xs text-slate-600 space-y-1">
+                {detailItem.ingredients?.length ? <div><strong>Ingredients:</strong> {detailItem.ingredients.join(', ')}</div> : null}
+                {detailItem.allergens?.length ? <div><strong>Allergens:</strong> {detailItem.allergens.join(', ')}</div> : null}
+              </div>
+            ) : null}
+          </div>
+        )}
       </Modal>
     </section>
   );

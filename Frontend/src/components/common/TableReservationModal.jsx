@@ -21,12 +21,25 @@ const SEATING_OPTIONS = [
   'Poolside Sunset Deck',
 ];
 
-export default function TableReservationModal({ open, onClose, hotel, venue }) {
+const DINING_SECTIONS = [
+  { value: 'DINING', label: 'Dining' },
+  { value: 'HIGH_TEA', label: 'High Tea' },
+  { value: 'POOLSIDE_DINING', label: 'Poolside Dining' },
+];
+
+export default function TableReservationModal({
+  open,
+  onClose,
+  hotel,
+  venue,
+  defaultSection = 'DINING',
+}) {
   const { auth, createTableReservation } = useHotelSaaS();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmed, setConfirmed] = useState(null);
   const [form, setForm] = useState({
+    section: defaultSection || 'DINING',
     guestName: '',
     guestEmail: '',
     guestPhone: '',
@@ -43,6 +56,7 @@ export default function TableReservationModal({ open, onClose, hotel, venue }) {
     setConfirmed(null);
     setForm((prev) => ({
       ...prev,
+      section: venue?.section || defaultSection || 'DINING',
       guestName: auth.customerUser?.name || '',
       guestEmail: auth.customerUser?.email || '',
       guestPhone: sanitizeMobileNumber(auth.customerUser?.phone || ''),
@@ -50,7 +64,7 @@ export default function TableReservationModal({ open, onClose, hotel, venue }) {
       seatingPreference:
         venue?.facilities?.[0] || SEATING_OPTIONS[0],
     }));
-  }, [open, venue?._id, auth.customerUser]);
+  }, [open, venue?._id, defaultSection, auth.customerUser]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -68,7 +82,12 @@ export default function TableReservationModal({ open, onClose, hotel, venue }) {
     try {
       const res = await createTableReservation(hotel.id, {
         diningContentId: venue?._id || undefined,
-        venueTitle: venue?.title || `${hotel?.name || 'Hotel'} Dining`,
+        section: form.section,
+        venueTitle:
+          venue?.title ||
+          `${hotel?.name || 'Hotel'} · ${
+            DINING_SECTIONS.find((s) => s.value === form.section)?.label || 'Dining'
+          }`,
         venueLocation: venue?.location || '',
         guestName: form.guestName.trim(),
         guestEmail: form.guestEmail.trim(),
@@ -117,8 +136,13 @@ export default function TableReservationModal({ open, onClose, hotel, venue }) {
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs bg-[#FBF9F5] border border-[#E6DEC8] rounded-xl p-4">
             <div>
-              <div className="text-[#78716C]">Venue</div>
-              <div className="font-semibold text-[#1C1917]">{confirmed.venueTitle}</div>
+              <div className="text-[#78716C]">Section &amp; Venue</div>
+              <div className="font-semibold text-[#1C1917]">
+                {(confirmed.section || form.section).replaceAll('_', ' ')} · {confirmed.venueTitle}
+              </div>
+              {confirmed.tableNumber && (
+                <div className="text-[11px] text-[#8A6A33]">Table {confirmed.tableNumber}</div>
+              )}
             </div>
             <div>
               <div className="text-[#78716C]">Guests</div>
@@ -150,6 +174,28 @@ export default function TableReservationModal({ open, onClose, hotel, venue }) {
               {error}
             </div>
           )}
+
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1917] mb-1">
+              <Utensils className="w-3.5 h-3.5 text-[#8A6A33]" /> Dining Section *
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {DINING_SECTIONS.map((sec) => (
+                <button
+                  key={sec.value}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, section: sec.value }))}
+                  className={`py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition ${
+                    form.section === sec.value
+                      ? 'bg-[#542B32] text-white border-[#542B32]'
+                      : 'bg-[#FBF9F5] text-[#57534E] border-[#E6DEC8]'
+                  }`}
+                >
+                  {sec.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>

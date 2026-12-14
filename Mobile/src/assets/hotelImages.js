@@ -18,6 +18,18 @@ const localImageByFile = {
   'suite_presidential_interior_1796214926045.jpg': hotelImages.suite,
   'dining_fine_restaurant_1796214925937.jpg': hotelImages.dining,
   'spa_ayurvedic_sanctuary_1796214925973.jpg': hotelImages.spa,
+  'paneer-tikka.jpg': require('../../assets/images/food/paneer-tikka.jpg'),
+  'murgh-malai-kebab.jpg': require('../../assets/images/food/murgh-malai-kebab.jpg'),
+  'dal-bukhara.jpg': require('../../assets/images/food/dal-bukhara.jpg'),
+  'truffle-fettuccine.jpg': require('../../assets/images/food/truffle-fettuccine.jpg'),
+  'laal-maas.jpg': require('../../assets/images/food/laal-maas.jpg'),
+  'gulab-jamun-tart.jpg': require('../../assets/images/food/gulab-jamun-tart.jpg'),
+  'saffron-chai.jpg': require('../../assets/images/food/saffron-chai.jpg'),
+  'high-tea-stand.jpg': require('../../assets/images/food/high-tea-stand.jpg'),
+  'gruyere-tartlet.jpg': require('../../assets/images/food/gruyere-tartlet.jpg'),
+  'burrata-pizza.jpg': require('../../assets/images/food/burrata-pizza.jpg'),
+  'lotus-stem.jpg': require('../../assets/images/food/lotus-stem.jpg'),
+  'watermelon-fizz.jpg': require('../../assets/images/food/watermelon-fizz.jpg'),
 };
 
 export function normalizeHotelImage(value) {

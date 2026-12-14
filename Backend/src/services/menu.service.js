@@ -1,6 +1,7 @@
-import { MenuCategory, MenuItem, MENU_FOOD_TYPES } from '../models/index.js';
+import { MenuCategory, MenuItem, MENU_FOOD_TYPES, MENU_SECTIONS, Property, Tenant } from '../models/index.js';
 import { ApiError } from '../utils/apiError.js';
 import { ENTITY_STATUS } from '../utils/constants.js';
+import { emitToProperty } from '../realtime/socket.js';
 import {
   assertPropertyAccess,
   getAccessibleBranchFilter,
@@ -166,6 +167,7 @@ export async function createMenuCategory({ tenantId, propertyId, payload }) {
     description: String(payload.description || '').trim(),
     displayOrder: Number(payload.displayOrder || 0),
   });
+  emitToProperty({ tenantId, propertyId }, 'menu:updated', { categoryId: category._id, section });
   return { category: category.toJSON() };
 }
 
@@ -200,6 +202,11 @@ export async function updateMenuCategory({
   if (payload.displayOrder !== undefined) category.displayOrder = Number(payload.displayOrder);
   if (payload.status !== undefined) category.status = String(payload.status).toUpperCase();
   await category.save();
+  emitToProperty(
+    { tenantId: category.tenantId, propertyId: category.propertyId },
+    'menu:updated',
+    { categoryId: category._id, section: category.section }
+  );
   return { category: category.toJSON() };
 }
 
@@ -227,6 +234,11 @@ export async function archiveMenuCategory({
   category.status = ENTITY_STATUS.INACTIVE;
   category.isArchived = true;
   await category.save();
+  emitToProperty(
+    { tenantId: category.tenantId, propertyId: category.propertyId },
+    'menu:updated',
+    { categoryId: category._id, section: category.section }
+  );
   return { category: category.toJSON() };
 }
 
@@ -311,6 +323,7 @@ export async function createMenuItem({ tenantId, propertyId, payload }) {
     displayOrder: Number(payload.displayOrder || 0),
     status: payload.status ? String(payload.status).toUpperCase() : ENTITY_STATUS.ACTIVE,
   });
+  emitToProperty({ tenantId, propertyId }, 'menu:updated', { itemId: item._id, section });
   return { item: item.toJSON() };
 }
 
@@ -384,6 +397,11 @@ export async function updateMenuItem({
   if (payload.status !== undefined) item.status = String(payload.status).toUpperCase();
   await item.save();
   await item.populate({ path: 'categoryId', select: 'name section displayOrder' });
+  emitToProperty(
+    { tenantId: item.tenantId, propertyId: item.propertyId },
+    'menu:updated',
+    { itemId: item._id, section: item.section }
+  );
   return { item: item.toJSON() };
 }
 
@@ -417,5 +435,95 @@ export async function archiveMenuItem({
     item.isPublished = false;
   }
   await item.save();
+  emitToProperty(
+    { tenantId: item.tenantId, propertyId: item.propertyId },
+    'menu:updated',
+    { itemId: item._id, section: item.section }
+  );
   return { item: item.toJSON() };
+}
+
+/**
+ * Public published menu reader for Customer Website and Customer Mobile App.
+ * Filters strictly to active, published, available categories and items, plus
+ * optional roomServiceOnly gating. Never leaks archived or unpublished menu entries.
+ */
+export async function listPublicMenus({ propertyId, section = null, roomServiceOnly = false }) {
+  if (!isValidObjectId(propertyId)) {
+    throw new ApiError(400, 'Invalid propertyId format.');
+  }
+
+  const property = await Property.findOne({
+    _id: propertyId,
+    status: ENTITY_STATUS.ACTIVE,
+    isPublished: true,
+  })
+    .select('_id tenantId name hotelName')
+    .lean();
+  if (!property) {
+    throw new ApiError(404, 'Published hotel property not found.');
+  }
+
+  const tenant = await Tenant.findOne({
+    _id: property.tenantId,
+    status: ENTITY_STATUS.ACTIVE,
+  })
+    .select('_id')
+    .lean();
+  if (!tenant) {
+    throw new ApiError(404, 'Published hotel property not found.');
+  }
+
+  const normalizedSection = section ? normalizeSection(section) : null;
+  const catFilter = {
+    tenantId: property.tenantId,
+    propertyId: property._id,
+    status: ENTITY_STATUS.ACTIVE,
+    isArchived: false,
+    ...(normalizedSection ? { section: normalizedSection } : {}),
+  };
+
+  const categories = await MenuCategory.find(catFilter)
+    .sort({ section: 1, displayOrder: 1, name: 1 })
+    .lean();
+
+  const activeCategoryIds = categories.map((c) => c._id);
+  const itemFilter = {
+    tenantId: property.tenantId,
+    propertyId: property._id,
+    categoryId: { $in: activeCategoryIds },
+    status: ENTITY_STATUS.ACTIVE,
+    isArchived: false,
+    isPublished: true,
+    isAvailable: true,
+    ...(normalizedSection ? { section: normalizedSection } : {}),
+    ...(roomServiceOnly ? { roomServiceAvailable: true } : {}),
+  };
+
+  const rawItems = activeCategoryIds.length
+    ? await MenuItem.find(itemFilter)
+        .populate({ path: 'categoryId', select: 'name section displayOrder' })
+        .sort({ section: 1, displayOrder: 1, name: 1 })
+        .lean()
+    : [];
+
+  const items = rawItems
+    .map((item) => ({
+      ...item,
+      servingOptions: (item.servingOptions || []).filter((opt) => opt.isAvailable !== false),
+      customizationGroups: (item.customizationGroups || [])
+        .map((grp) => ({
+          ...grp,
+          options: (grp.options || []).filter((opt) => opt.isAvailable !== false),
+        }))
+        .filter((grp) => grp.options.length > 0),
+    }))
+    .filter((item) => item.servingOptions.length > 0);
+
+  return {
+    property,
+    sections: MENU_SECTIONS,
+    categories,
+    items,
+  };
 }

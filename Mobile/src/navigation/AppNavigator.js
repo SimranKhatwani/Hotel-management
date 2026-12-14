@@ -19,6 +19,7 @@ import {
 } from '../screens/CustomerScreens';
 import { AdminHomeScreen, AdminModuleScreen, AdminProfileScreen, LoadingScreen } from '../screens/AdminScreens';
 import AdminWebsiteCmsScreen from '../screens/AdminWebsiteCmsScreen';
+import RoomServiceScreen from '../screens/RoomServiceScreen';
 
 const Root = createNativeStackNavigator();
 const Auth = createNativeStackNavigator();
@@ -47,6 +48,7 @@ function CustomerNavigator() {
     <Customer.Screen name="SuiteResults" component={SuiteSearchResultsScreen} />
     <Customer.Screen name="HotelDetail" component={HotelDetailScreen} />
     <Customer.Screen name="BookingDetail" component={BookingDetailScreen} />
+    <Customer.Screen name="RoomService" component={RoomServiceScreen} />
     <Customer.Screen name="Account" component={ProfileScreen} />
     <Customer.Screen name="PasswordTools" component={PasswordToolsScreen} options={{ headerShown: true, title: 'Account security' }} />
   </Customer.Navigator>;

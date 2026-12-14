@@ -182,11 +182,20 @@ export const env = Object.freeze({
 
   // Rate Limiting
   RATE_LIMIT_GLOBAL_WINDOW_MS: parsePositiveInt(process.env.RATE_LIMIT_GLOBAL_WINDOW_MS, 15 * 60 * 1000),
-  RATE_LIMIT_GLOBAL_MAX: parsePositiveInt(process.env.RATE_LIMIT_GLOBAL_MAX, 300),
+  RATE_LIMIT_GLOBAL_MAX: parsePositiveInt(
+    process.env.RATE_LIMIT_GLOBAL_MAX,
+    process.env.NODE_ENV === 'production' ? 1200 : 5000
+  ),
   RATE_LIMIT_PUBLIC_WINDOW_MS: parsePositiveInt(process.env.RATE_LIMIT_PUBLIC_WINDOW_MS, 15 * 60 * 1000),
-  RATE_LIMIT_PUBLIC_MAX: parsePositiveInt(process.env.RATE_LIMIT_PUBLIC_MAX, 120),
+  RATE_LIMIT_PUBLIC_MAX: parsePositiveInt(
+    process.env.RATE_LIMIT_PUBLIC_MAX,
+    process.env.NODE_ENV === 'production' ? 500 : 2500
+  ),
   RATE_LIMIT_AUTH_WINDOW_MS: parsePositiveInt(process.env.RATE_LIMIT_AUTH_WINDOW_MS, 15 * 60 * 1000),
-  RATE_LIMIT_AUTH_MAX: parsePositiveInt(process.env.RATE_LIMIT_AUTH_MAX, 30),
+  RATE_LIMIT_AUTH_MAX: parsePositiveInt(
+    process.env.RATE_LIMIT_AUTH_MAX,
+    process.env.NODE_ENV === 'production' ? 30 : 120
+  ),
   RATE_LIMIT_STRICT_AUTH_MAX: parsePositiveInt(process.env.RATE_LIMIT_STRICT_AUTH_MAX, 10),
 
   // Payment Gateway & Webhook Configuration

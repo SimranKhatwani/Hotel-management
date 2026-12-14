@@ -348,14 +348,26 @@ export default function CustomerAccountPage() {
                         <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
                           <span className="font-mono font-semibold text-[#542B32]">{r.reservationNumber}</span>
                           <span>·</span>
+                          <span>{(r.section || 'DINING').replaceAll('_', ' ')}</span>
+                          {r.tableNumber && (
+                            <>
+                              <span>·</span>
+                              <span className="font-semibold text-[#8A6A33]">Table {r.tableNumber}</span>
+                            </>
+                          )}
+                          <span>·</span>
                           <span>{r.propertyId?.hotelName || r.propertyId?.name || hotel?.name}</span>
                           <StatusBadge
                             status={
                               r.status === 'APPROVED'
                                 ? 'Confirmed'
-                                : r.status === 'CANCELLED'
-                                  ? 'Cancelled'
-                                  : 'Pending'
+                                : r.status === 'SEATED'
+                                  ? 'Checked-in'
+                                  : r.status === 'COMPLETED'
+                                    ? 'Checked-out'
+                                    : r.status === 'CANCELLED'
+                                      ? 'Cancelled'
+                                      : 'Pending'
                             }
                           />
                         </div>
@@ -367,7 +379,7 @@ export default function CustomerAccountPage() {
                           <div className="text-xs text-[#8A6A33]">Hotel Note: {r.adminNote}</div>
                         )}
                       </div>
-                      {r.status !== 'CANCELLED' && (
+                      {!['CANCELLED', 'COMPLETED'].includes(r.status) && (
                         <button
                           type="button"
                           onClick={() => cancelCustomerTableReservation(r._id, 'Cancelled by customer')}

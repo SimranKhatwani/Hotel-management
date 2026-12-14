@@ -3,6 +3,7 @@ import { seedPermissions } from './seedPermissions.js';
 import { seedPlans } from './seedPlans.js';
 import { seedRoles } from './seedRoles.js';
 import { seedSuperAdmin } from './seedSuperAdmin.js';
+import { seedMenus } from './seedMenus.js';
 
 async function runAllSeeds() {
   try {
@@ -11,6 +12,7 @@ async function runAllSeeds() {
     await seedRoles();
     await seedPlans();
     await seedSuperAdmin();
+    await seedMenus();
     console.log('[SEED] All initial seed operations completed.');
   } finally {
     await disconnectDatabase();

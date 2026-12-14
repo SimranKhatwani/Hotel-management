@@ -15,6 +15,7 @@ import {
   StatusChip,
   toIsoDate,
 } from './adminShared';
+import AdminRestaurantPanel from './AdminRestaurantPanel';
 
 function statusTone(status) {
   const s = String(status || '').toUpperCase();
@@ -948,12 +949,22 @@ export function AdminPropertyView({
     );
   }
 
-  if (moduleId === 'restaurant' || moduleId === 'services') {
+  if (moduleId === 'restaurant') {
+    return (
+      <AdminRestaurantPanel
+        data={data}
+        runAction={runAction}
+        mutating={mutating}
+        canEdit={canEdit}
+      />
+    );
+  }
+
+  if (moduleId === 'services') {
     const services = data.services || [];
     const orders = data.orders || [];
-    const tableReservations = data.tableReservations || [];
     const bookings = data.bookings || [];
-    const isRestaurant = moduleId === 'restaurant';
+    const isRestaurant = false;
 
     return (
       <>

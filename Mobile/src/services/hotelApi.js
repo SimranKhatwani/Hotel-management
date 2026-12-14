@@ -19,6 +19,7 @@ export const hotelApi = {
   coupons: (propertyId) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/coupons` }),
   validateCoupon: (propertyId, data) => apiRequest({ method: 'POST', url: `/public/hotels/${propertyId}/coupons/validate`, data }),
   websiteContent: (propertyId, params = {}) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/website-content`, params }),
+  hotelMenus: (propertyId, params = {}) => apiRequest({ method: 'GET', url: `/public/hotels/${propertyId}/menus`, params }),
   createBooking: (data) => apiRequest({ method: 'POST', url: '/customer/bookings', data }),
   myBookings: (params = {}) => apiRequest({ method: 'GET', url: '/customer/bookings', params }),
   booking: (id) => apiRequest({ method: 'GET', url: `/customer/bookings/${id}` }),
@@ -36,6 +37,10 @@ export const hotelApi = {
   tableReservations: (params = {}) => apiRequest({ method: 'GET', url: '/customer/table-reservations', params: { limit: 100, ...params } }),
   createTableReservation: (data) => apiRequest({ method: 'POST', url: '/customer/table-reservations', data }),
   cancelTableReservation: (id, reason = '') => apiRequest({ method: 'POST', url: `/customer/table-reservations/${id}/cancel`, data: { reason } }),
+  roomServiceEligibleBookings: () => apiRequest({ method: 'GET', url: '/customer/room-service/eligible-bookings' }),
+  roomServiceOrders: (params = {}) => apiRequest({ method: 'GET', url: '/customer/room-service/orders', params: { limit: 50, ...params } }),
+  createRoomServiceOrder: (data) => apiRequest({ method: 'POST', url: '/customer/room-service/orders', data }),
+  cancelRoomServiceOrder: (id, reason = '') => apiRequest({ method: 'POST', url: `/customer/room-service/orders/${id}/cancel`, data: { reason } }),
 };
 
 export const staffApi = {
@@ -105,6 +110,30 @@ export const staffApi = {
   updateServiceOrderStatus: (id, status) => apiRequest({ method: 'PATCH', url: `/service-orders/${id}/status`, data: { status } }),
   tableReservations: (params = {}) => apiRequest({ method: 'GET', url: '/service-orders/table-reservations', params: { limit: 100, ...params } }),
   updateTableReservationStatus: (id, status, adminNote = '') => apiRequest({ method: 'PATCH', url: `/service-orders/table-reservations/${id}/status`, data: { status, adminNote } }),
+
+  // Menus, Dining Tables, Restaurant Orders, Room Service Orders & Bills
+  menuCategories: (params = {}) => apiRequest({ method: 'GET', url: '/menus/categories', params }),
+  createMenuCategory: (data) => apiRequest({ method: 'POST', url: '/menus/categories', data }),
+  updateMenuCategory: (id, data) => apiRequest({ method: 'PUT', url: `/menus/categories/${id}`, data }),
+  menuItems: (params = {}) => apiRequest({ method: 'GET', url: '/menus/items', params }),
+  createMenuItem: (data) => apiRequest({ method: 'POST', url: '/menus/items', data }),
+  updateMenuItem: (id, data) => apiRequest({ method: 'PUT', url: `/menus/items/${id}`, data }),
+  archiveMenuItem: (id) => apiRequest({ method: 'DELETE', url: `/menus/items/${id}` }),
+  restoreMenuItem: (id) => apiRequest({ method: 'POST', url: `/menus/items/${id}/restore` }),
+
+  diningTables: (params = {}) => apiRequest({ method: 'GET', url: '/dining/tables', params }),
+  createDiningTable: (data) => apiRequest({ method: 'POST', url: '/dining/tables', data }),
+  updateDiningTable: (id, data) => apiRequest({ method: 'PUT', url: `/dining/tables/${id}`, data }),
+  deleteDiningTable: (id) => apiRequest({ method: 'DELETE', url: `/dining/tables/${id}` }),
+  updateTableReservationDetails: (id, data) => apiRequest({ method: 'PATCH', url: `/dining/reservations/${id}`, data }),
+
+  diningOrders: (params = {}) => apiRequest({ method: 'GET', url: '/dining/orders', params: { limit: 50, ...params } }),
+  createRestaurantOrder: (data) => apiRequest({ method: 'POST', url: '/dining/orders/restaurant', data }),
+  createAdminRoomServiceOrder: (data) => apiRequest({ method: 'POST', url: '/dining/orders/room-service', data }),
+  updateDiningOrderStatus: (id, status, note = '') => apiRequest({ method: 'PATCH', url: `/dining/orders/${id}/status`, data: { status, note } }),
+  restaurantBills: (params = {}) => apiRequest({ method: 'GET', url: '/dining/bills', params: { limit: 50, ...params } }),
+  restaurantBill: (id) => apiRequest({ method: 'GET', url: `/dining/bills/${id}` }),
+  payRestaurantBill: (id, data) => apiRequest({ method: 'POST', url: `/dining/bills/${id}/pay`, data }),
 
   payments: (params = {}) => apiRequest({ method: 'GET', url: '/payments', params: { limit: 100, ...params } }),
   createPayment: (data) => apiRequest({ method: 'POST', url: '/payments', data }),

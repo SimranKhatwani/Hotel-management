@@ -38,6 +38,8 @@ export const publicApi = {
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/availability`, { params })),
   getServices: async (propertyId) =>
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/services`)),
+  getHotelMenus: async (propertyId, params = {}) =>
+    unwrap(await publicClient.get(`/public/hotels/${propertyId}/menus`, { params })),
   getCoupons: async (propertyId) =>
     unwrap(await publicClient.get(`/public/hotels/${propertyId}/coupons`)),
   validateCoupon: async (propertyId, payload) =>
@@ -93,6 +95,14 @@ export const customerApi = {
     unwrap(await customerClient.post('/customer/table-reservations', payload)),
   cancelTableReservation: async (id, reason = '') =>
     unwrap(await customerClient.post(`/customer/table-reservations/${id}/cancel`, { reason })),
+  getRoomServiceEligibleBookings: async () =>
+    unwrap(await customerClient.get('/customer/room-service/eligible-bookings')),
+  getRoomServiceOrders: async (params = {}) =>
+    unwrap(await customerClient.get('/customer/room-service/orders', { params: { limit: 50, ...params } })),
+  createRoomServiceOrder: async (payload) =>
+    unwrap(await customerClient.post('/customer/room-service/orders', payload)),
+  cancelRoomServiceOrder: async (id, reason = '') =>
+    unwrap(await customerClient.post(`/customer/room-service/orders/${id}/cancel`, { reason })),
 };
 
 // ==================== HOTEL ADMIN API ====================
@@ -334,6 +344,33 @@ export const adminApi = {
     unwrap(await adminClient.get('/service-orders/table-reservations', { params: { limit: 100, ...params } })),
   updateTableReservationStatus: async (id, status, adminNote = '') =>
     unwrap(await adminClient.patch(`/service-orders/table-reservations/${id}/status`, { status, adminNote })),
+
+  // Dining tables, reservations assignment, room-service & restaurant orders, and restaurant billing
+  getDiningTables: async (params = {}) =>
+    unwrap(await adminClient.get('/dining/tables', { params })),
+  createDiningTable: async (payload) =>
+    unwrap(await adminClient.post('/dining/tables', payload)),
+  updateDiningTable: async (id, payload) =>
+    unwrap(await adminClient.put(`/dining/tables/${id}`, payload)),
+  deleteDiningTable: async (id) =>
+    unwrap(await adminClient.delete(`/dining/tables/${id}`)),
+  updateTableReservationDetails: async (id, payload) =>
+    unwrap(await adminClient.patch(`/dining/reservations/${id}`, payload)),
+
+  getDiningOrders: async (params = {}) =>
+    unwrap(await adminClient.get('/dining/orders', { params: { limit: 50, ...params } })),
+  createRestaurantOrder: async (payload) =>
+    unwrap(await adminClient.post('/dining/orders/restaurant', payload)),
+  createAdminRoomServiceOrder: async (payload) =>
+    unwrap(await adminClient.post('/dining/orders/room-service', payload)),
+  updateDiningOrderStatus: async (id, status, note = '') =>
+    unwrap(await adminClient.patch(`/dining/orders/${id}/status`, { status, note })),
+  getRestaurantBills: async (params = {}) =>
+    unwrap(await adminClient.get('/dining/bills', { params: { limit: 50, ...params } })),
+  getRestaurantBill: async (id) =>
+    unwrap(await adminClient.get(`/dining/bills/${id}`)),
+  payRestaurantBill: async (id, payload) =>
+    unwrap(await adminClient.post(`/dining/bills/${id}/pay`, payload)),
 
   getNotifications: async (params = {}) =>
     unwrap(await adminClient.get('/notifications', { params: { limit: 100, ...params } })),

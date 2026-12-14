@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import {
+  DiningTable,
   Guest,
+  MENU_SECTIONS,
   Property,
   TABLE_RESERVATION_STATUS,
   TableReservation,
@@ -76,6 +78,9 @@ export async function createTableReservation({ propertyId, payload, callerUser =
   const reservationDate = String(payload.reservationDate || '').trim();
   const timeSlot = String(payload.timeSlot || '').trim();
   const partySize = Number(payload.partySize || 2);
+  const rawSection = String(payload.section || 'DINING').trim().toUpperCase();
+  const section = MENU_SECTIONS.includes(rawSection) ? rawSection : 'DINING';
+  const todayIso = new Date().toISOString().slice(0, 10);
 
   if (!guestName) throw new ApiError(400, 'Guest name is required.');
   if (!/^\d{10}$/.test(guestPhone)) {
@@ -84,9 +89,60 @@ export async function createTableReservation({ propertyId, payload, callerUser =
   if (!reservationDate || !/^\d{4}-\d{2}-\d{2}$/.test(reservationDate)) {
     throw new ApiError(400, 'A valid reservationDate (YYYY-MM-DD) is required.');
   }
+  if (reservationDate < todayIso) {
+    throw new ApiError(400, 'Reservation date cannot be in the past.');
+  }
   if (!timeSlot) throw new ApiError(400, 'Preferred dining time slot is required.');
   if (!Number.isInteger(partySize) || partySize < 1 || partySize > 30) {
     throw new ApiError(400, 'Party size must be between 1 and 30 guests.');
+  }
+
+  // Validate availability and auto-assign an open dining table in the requested section if configured
+  const sectionTables = await DiningTable.find({
+    propertyId: property._id,
+    section,
+    status: ENTITY_STATUS.ACTIVE,
+    isAvailable: true,
+  })
+    .sort({ capacity: 1, tableNumber: 1 })
+    .lean();
+
+  let assignedTable = null;
+  if (sectionTables.length > 0) {
+    const fittingTables = sectionTables.filter((t) => Number(t.capacity || 0) >= partySize);
+    if (!fittingTables.length) {
+      throw new ApiError(
+        400,
+        `No single table in ${section.replaceAll('_', ' ')} accommodates ${partySize} guests.`
+      );
+    }
+
+    const activeSlotReservations = await TableReservation.find({
+      propertyId: property._id,
+      section,
+      reservationDate,
+      timeSlot,
+      status: {
+        $in: [
+          TABLE_RESERVATION_STATUS.PENDING,
+          TABLE_RESERVATION_STATUS.APPROVED,
+          TABLE_RESERVATION_STATUS.SEATED,
+        ],
+      },
+    })
+      .select('tableId')
+      .lean();
+
+    const busyTableIds = new Set(
+      activeSlotReservations.map((r) => String(r.tableId || '')).filter(Boolean)
+    );
+    assignedTable = fittingTables.find((t) => !busyTableIds.has(String(t._id))) || null;
+    if (!assignedTable && activeSlotReservations.length >= fittingTables.length) {
+      throw new ApiError(
+        409,
+        `All tables in ${section.replaceAll('_', ' ')} are booked for ${reservationDate} (${timeSlot}). Select another time slot.`
+      );
+    }
   }
 
   const resolvedUserId =
@@ -110,6 +166,9 @@ export async function createTableReservation({ propertyId, payload, callerUser =
         propertyId: property._id,
         reservationNumber: generateReservationNumber(),
         diningContentId,
+        section,
+        tableId: assignedTable?._id || null,
+        tableNumber: assignedTable?.tableNumber || '',
         venueTitle,
         venueLocation,
         userId: resolvedUserId || null,
@@ -255,11 +314,23 @@ export async function listAdminTableReservations({
   if (query.status) {
     filter.status = String(query.status).toUpperCase();
   }
+  if (query.section) {
+    filter.section = String(query.section).toUpperCase();
+  }
+  if (query.reservationDate || query.date) {
+    filter.reservationDate = String(query.reservationDate || query.date).trim();
+  }
+  if (query.search) {
+    const q = String(query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = { $regex: q, $options: 'i' };
+    filter.$or = [{ guestName: regex }, { reservationNumber: regex }, { guestPhone: regex }];
+  }
 
   const [reservations, total] = await Promise.all([
     TableReservation.find(filter)
       .populate({ path: 'propertyId', select: 'name hotelName city' })
-      .sort({ createdAt: -1 })
+      .populate({ path: 'tableId', select: 'tableNumber tableName section capacity' })
+      .sort({ reservationDate: -1, createdAt: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
@@ -276,6 +347,8 @@ export async function updateTableReservationStatus({
   reservationId,
   tenantId,
   status,
+  tableId = undefined,
+  tableNumber = undefined,
   adminNote = '',
   callerUser,
   callerRole,
@@ -283,11 +356,6 @@ export async function updateTableReservationStatus({
 }) {
   if (!isValidObjectId(reservationId)) {
     throw new ApiError(400, 'Invalid table reservation ID format.');
-  }
-
-  const nextStatus = String(status || '').toUpperCase();
-  if (![TABLE_RESERVATION_STATUS.APPROVED, TABLE_RESERVATION_STATUS.CANCELLED].includes(nextStatus)) {
-    throw new ApiError(400, 'Status must be APPROVED or CANCELLED.');
   }
 
   const reservation = await TableReservation.findOne({ _id: reservationId, tenantId });
@@ -303,8 +371,24 @@ export async function updateTableReservationStatus({
     membership,
   });
 
-  if (reservation.status === nextStatus) {
-    return { reservation: reservation.toJSON() };
+  if (tableId !== undefined && tableId !== null && tableId !== '') {
+    if (!isValidObjectId(tableId)) throw new ApiError(400, 'Invalid tableId.');
+    const table = await DiningTable.findOne({
+      _id: tableId,
+      tenantId,
+      propertyId: reservation.propertyId,
+      status: ENTITY_STATUS.ACTIVE,
+    }).lean();
+    if (!table) throw new ApiError(404, 'Selected table not found in this branch.');
+    reservation.tableId = table._id;
+    reservation.tableNumber = table.tableNumber;
+  } else if (tableNumber !== undefined) {
+    reservation.tableNumber = String(tableNumber || '').trim();
+  }
+
+  const nextStatus = status ? String(status).toUpperCase() : reservation.status;
+  if (!Object.values(TABLE_RESERVATION_STATUS).includes(nextStatus)) {
+    throw new ApiError(400, 'Unsupported table reservation status.');
   }
 
   reservation.status = nextStatus;
@@ -318,40 +402,55 @@ export async function updateTableReservationStatus({
   const serialized = reservation.toJSON();
   const isApproved = nextStatus === TABLE_RESERVATION_STATUS.APPROVED;
   const noteSuffix = reservation.adminNote ? ` Note: ${reservation.adminNote}` : '';
+  const tableSuffix = reservation.tableNumber ? ` (Table ${reservation.tableNumber})` : '';
 
   await recordAuditLog({
     tenantId,
     propertyId: reservation.propertyId,
     userId: callerUser._id,
-    action: isApproved ? 'TABLE_RESERVATION_APPROVED' : 'TABLE_RESERVATION_CANCELLED',
+    action: `TABLE_RESERVATION_${nextStatus}`,
     entityType: 'TableReservation',
     entityId: reservation._id,
     metadata: {
       reservationNumber: reservation.reservationNumber,
+      section: reservation.section,
+      tableNumber: reservation.tableNumber,
       venueTitle: reservation.venueTitle,
       status: nextStatus,
     },
   });
 
-  await notifyCustomerAndBroadcast({
-    tenantId,
-    propertyId: reservation.propertyId,
-    userId: reservation.userId,
-    guestId: reservation.guestId,
-    email: reservation.guestEmail,
-    eventType: isApproved ? 'TABLE_RESERVATION_APPROVED' : 'TABLE_RESERVATION_CANCELLED',
-    title: isApproved
-      ? `Table Confirmed — ${reservation.venueTitle}`
-      : `Table Cancelled — ${reservation.venueTitle}`,
-    message: isApproved
-      ? `Your table reservation (${reservation.reservationNumber}) for ${reservation.partySize} guest(s) on ${reservation.reservationDate} at ${reservation.timeSlot} has been approved.${noteSuffix}`
-      : `Your table reservation (${reservation.reservationNumber}) for ${reservation.venueTitle} on ${reservation.reservationDate} at ${reservation.timeSlot} has been cancelled.${noteSuffix}`,
-    entityType: 'TableReservation',
-    entityId: reservation._id,
-    idempotencyKey: `customer:table:${reservation._id}:${nextStatus.toLowerCase()}:${reservation.updatedAt.getTime()}`,
-    socketEvent: 'table-reservation:updated',
-    socketPayload: { reservation: serialized },
-  });
+  if ([TABLE_RESERVATION_STATUS.APPROVED, TABLE_RESERVATION_STATUS.CANCELLED, TABLE_RESERVATION_STATUS.SEATED].includes(nextStatus)) {
+    await notifyCustomerAndBroadcast({
+      tenantId,
+      propertyId: reservation.propertyId,
+      userId: reservation.userId,
+      guestId: reservation.guestId,
+      email: reservation.guestEmail,
+      eventType: `TABLE_RESERVATION_${nextStatus}`,
+      title: isApproved
+        ? `Table Confirmed — ${reservation.venueTitle}`
+        : nextStatus === TABLE_RESERVATION_STATUS.SEATED
+        ? `Seated at ${reservation.venueTitle}`
+        : `Table Cancelled — ${reservation.venueTitle}`,
+      message: isApproved
+        ? `Your table reservation (${reservation.reservationNumber})${tableSuffix} for ${reservation.partySize} guest(s) on ${reservation.reservationDate} at ${reservation.timeSlot} has been confirmed.${noteSuffix}`
+        : nextStatus === TABLE_RESERVATION_STATUS.SEATED
+        ? `You have been seated${tableSuffix} for reservation ${reservation.reservationNumber}.`
+        : `Your table reservation (${reservation.reservationNumber}) for ${reservation.venueTitle} on ${reservation.reservationDate} at ${reservation.timeSlot} has been cancelled.${noteSuffix}`,
+      entityType: 'TableReservation',
+      entityId: reservation._id,
+      idempotencyKey: `customer:table:${reservation._id}:${nextStatus.toLowerCase()}:${reservation.updatedAt.getTime()}`,
+      socketEvent: 'table-reservation:updated',
+      socketPayload: { reservation: serialized },
+    });
+  } else {
+    emitToProperty(
+      { tenantId, propertyId: reservation.propertyId },
+      'table-reservation:updated',
+      { reservation: serialized }
+    );
+  }
 
   return { reservation: serialized };
 }

@@ -1,8 +1,11 @@
 import mongoose from 'mongoose';
+import { MENU_SECTIONS } from './menuCategory.model.js';
 
 export const TABLE_RESERVATION_STATUS = Object.freeze({
   PENDING: 'PENDING',
   APPROVED: 'APPROVED',
+  SEATED: 'SEATED',
+  COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED',
 });
 
@@ -30,6 +33,22 @@ const tableReservationSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'WebsiteContent',
       default: null,
+    },
+    section: {
+      type: String,
+      enum: MENU_SECTIONS,
+      default: 'DINING',
+    },
+    tableId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DiningTable',
+      default: null,
+    },
+    tableNumber: {
+      type: String,
+      trim: true,
+      maxlength: 30,
+      default: '',
     },
     venueTitle: {
       type: String,

@@ -131,18 +131,44 @@ async function loadModuleDataset(moduleId) {
       const res = await staffApi.folios();
       return { folios: res.folios || [] };
     }
-    case 'restaurant':
+    case 'restaurant': {
+      const [
+        tablesRes,
+        restOrdRes,
+        rsOrdRes,
+        tableRes,
+        catRes,
+        itemRes,
+        bookingsRes,
+      ] = await Promise.all([
+        staffApi.diningTables().catch(() => ({ tables: [] })),
+        staffApi.diningOrders({ orderType: 'RESTAURANT', limit: 50 }).catch(() => ({ orders: [] })),
+        staffApi.diningOrders({ orderType: 'ROOM_SERVICE', limit: 50 }).catch(() => ({ orders: [] })),
+        staffApi.tableReservations().catch(() => ({ reservations: [] })),
+        staffApi.menuCategories({ limit: 100 }).catch(() => ({ categories: [] })),
+        staffApi.menuItems({ limit: 200 }).catch(() => ({ items: [] })),
+        staffApi.bookings().catch(() => ({ bookings: [] })),
+      ]);
+      return {
+        tables: tablesRes.tables || [],
+        restaurantOrders: restOrdRes.orders || [],
+        roomServiceOrders: rsOrdRes.orders || [],
+        tableReservations: tableRes.reservations || [],
+        menuCategories: catRes.categories || [],
+        menuItems: itemRes.items || [],
+        bookings: bookingsRes.bookings || [],
+      };
+    }
     case 'services': {
-      const [servRes, ordRes, tableRes, bookingsRes] = await Promise.all([
+      const [servRes, ordRes, bookingsRes] = await Promise.all([
         staffApi.services(),
         staffApi.serviceOrders(),
-        moduleId === 'restaurant' ? staffApi.tableReservations().catch(() => ({ reservations: [] })) : Promise.resolve({ reservations: [] }),
         staffApi.bookings(),
       ]);
       return {
         services: servRes.services || [],
         orders: ordRes.serviceOrders || ordRes.orders || [],
-        tableReservations: tableRes.reservations || [],
+        tableReservations: [],
         bookings: bookingsRes.bookings || [],
       };
     }

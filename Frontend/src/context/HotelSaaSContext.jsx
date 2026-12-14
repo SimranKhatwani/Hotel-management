@@ -627,6 +627,19 @@ export function HotelSaaSProvider({ children }) {
       loadPublicCatalog();
     });
 
+    socket.on('menu:updated', () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dining-sync', { detail: { type: 'menu' } }));
+      }
+    });
+
+    socket.on('dining-order:updated', () => {
+      loadCustomerData();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dining-sync', { detail: { type: 'order' } }));
+      }
+    });
+
     socket.on('table-reservation:updated', ({ reservation }) => {
       if (reservation?._id) {
         setState((prev) => {
@@ -696,10 +709,29 @@ export function HotelSaaSProvider({ children }) {
 
     socket.on('table-reservation:new', () => {
       loadAdminWorkspace();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dining-sync', { detail: { type: 'reservation' } }));
+      }
     });
 
     socket.on('table-reservation:updated', () => {
       loadAdminWorkspace();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dining-sync', { detail: { type: 'reservation' } }));
+      }
+    });
+
+    socket.on('menu:updated', () => {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dining-sync', { detail: { type: 'menu' } }));
+      }
+    });
+
+    socket.on('dining-order:updated', () => {
+      loadAdminWorkspace();
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dining-sync', { detail: { type: 'order' } }));
+      }
     });
 
     const syncAdminWorkspace = () => loadAdminWorkspace();

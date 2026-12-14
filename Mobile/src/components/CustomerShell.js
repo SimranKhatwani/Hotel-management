@@ -52,6 +52,7 @@ export const CUSTOMER_NAV_GROUPS = [
     items: [
       { key: 'home', label: 'Home', icon: House, screen: 'CustomerHome' },
       { key: 'explore', label: 'Explore Hotels', icon: Search, screen: 'Explore' },
+      { key: 'room-service', label: 'Room Service', icon: Utensils, screen: 'RoomService' },
     ],
   },
   {

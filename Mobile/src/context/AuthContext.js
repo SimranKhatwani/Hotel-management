@@ -121,6 +121,8 @@ export function AuthProvider({ children }) {
       socket.on('website-content:updated', bump);
       socket.on('table-reservation:new', bump);
       socket.on('table-reservation:updated', bump);
+      socket.on('menu:updated', bump);
+      socket.on('dining-order:updated', bump);
       socket.on('connect', () => {
         if (fallbackTimer) {
           clearInterval(fallbackTimer);

@@ -401,9 +401,16 @@ export default function HotelDetailsPage() {
         {/* Dining & Amenities */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-8 bg-white border border-[#EAE3D7] rounded-lg p-6 space-y-5">
-            <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: primaryColor }}>
-              <Utensils className="w-4 h-4" />
-              Dining &amp; Restaurants
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: primaryColor }}>
+                <Utensils className="w-4 h-4" />
+                Dining &amp; Restaurants
+              </div>
+              <div className="flex items-center gap-3 text-xs font-semibold">
+                <Link to={`/dining?propertyId=${hotel.id}`} className="text-[#542B32] hover:underline">
+                  View Dining, High Tea &amp; Poolside Menus →
+                </Link>
+              </div>
             </div>
             {!restaurants.length && !contentLoading && <p className="text-xs text-[#262522]/70">No published dining content is available.</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

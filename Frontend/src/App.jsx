@@ -14,6 +14,7 @@ import HotelDetailsPage from './pages/customer/HotelDetailsPage';
 import RoomDetailsPage from './pages/customer/RoomDetailsPage';
 import BookingCheckoutPage from './pages/customer/BookingCheckoutPage';
 import BookingConfirmationPage from './pages/customer/BookingConfirmationPage';
+import RoomServicePage from './pages/customer/RoomServicePage';
 import {
   CustomerLoginPage,
   CustomerSignupPage,
@@ -123,6 +124,7 @@ export default function App() {
             <Route path="/destinations" element={<DestinationsPage />} />
             <Route path="/offers" element={<OffersPage />} />
             <Route path="/dining" element={<DiningPage />} />
+            <Route path="/room-service" element={<RoomServicePage />} />
             <Route path="/gallery" element={<GalleryPage />} />
             <Route path="/faq" element={<FaqPage />} />
             <Route path="/privacy-policy" element={<PolicyPage type="privacy" />} />

@@ -45,4 +45,18 @@ router.get('/table-reservations', customerController.getCustomerTableReservation
 router.post('/table-reservations', customerController.createCustomerTableReservation);
 router.post('/table-reservations/:id/cancel', customerController.cancelCustomerTableReservation);
 
+// Customer Room Service Orders (strictly verified active stays & own bookings only)
+router.get('/room-service/eligible-bookings', customerController.getCustomerRoomServiceBookings);
+router.get('/room-service/orders', customerController.getCustomerRoomServiceOrders);
+router.post(
+  '/room-service/orders',
+  [
+    body('bookingId').isMongoId().withMessage('Valid bookingId is required'),
+    body('items').isArray({ min: 1 }).withMessage('Select at least one dish'),
+  ],
+  validateRequest,
+  customerController.createCustomerRoomServiceOrder
+);
+router.post('/room-service/orders/:id/cancel', customerController.cancelCustomerRoomServiceOrder);
+
 export default router;
