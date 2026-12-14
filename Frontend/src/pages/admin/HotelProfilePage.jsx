@@ -20,6 +20,11 @@ export default function HotelProfilePage() {
     gstRate: tenant.settings?.gstRate ?? 12,
     checkInTime: tenant.checkInTime,
     checkOutTime: tenant.checkOutTime,
+    roomServiceEnabled: tenant.settings?.roomServiceSettings?.enabled !== false,
+    roomServiceStartTime: tenant.settings?.roomServiceSettings?.startTime || '00:00',
+    roomServiceEndTime: tenant.settings?.roomServiceSettings?.endTime || '23:59',
+    roomServiceMinOrderAmount: tenant.settings?.roomServiceSettings?.minOrderAmount ?? 0,
+    roomServiceServiceChargeRate: tenant.settings?.roomServiceSettings?.serviceChargeRate ?? 0,
     description: tenant.description,
     logoUrl: tenant.logoUrl || '',
     logoText: tenant.logoText || '',
@@ -53,6 +58,13 @@ export default function HotelProfilePage() {
       gstRate: form.gstRate !== '' ? Number(form.gstRate) : 12,
       checkInTime: form.checkInTime,
       checkOutTime: form.checkOutTime,
+      roomServiceSettings: {
+        enabled: Boolean(form.roomServiceEnabled),
+        startTime: form.roomServiceStartTime || '00:00',
+        endTime: form.roomServiceEndTime || '23:59',
+        minOrderAmount: Number(form.roomServiceMinOrderAmount || 0),
+        serviceChargeRate: Number(form.roomServiceServiceChargeRate || 0),
+      },
       description: form.description,
       logoUrl: form.logoUrl,
       logoText: form.logoText,
@@ -203,6 +215,67 @@ export default function HotelProfilePage() {
                 value={form.checkOutTime}
                 onChange={(e) => setForm({ ...form, checkOutTime: e.target.value })}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#E6E0D4] bg-[#FAF8F4] p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6A33]">
+                In-Suite Dining Configuration
+              </div>
+              <div className="text-sm font-semibold text-[#1C1917]">Room Service Settings</div>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1C1917] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.roomServiceEnabled}
+                onChange={(e) => setForm({ ...form, roomServiceEnabled: e.target.checked })}
+              />
+              Enable Room Service for Checked-In Guests
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Hours Start</label>
+              <input
+                type="time"
+                value={form.roomServiceStartTime}
+                onChange={(e) => setForm({ ...form, roomServiceStartTime: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Hours End</label>
+              <input
+                type="time"
+                value={form.roomServiceEndTime}
+                onChange={(e) => setForm({ ...form, roomServiceEndTime: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Min Order (₹)</label>
+              <input
+                type="number"
+                min={0}
+                value={form.roomServiceMinOrderAmount}
+                onChange={(e) => setForm({ ...form, roomServiceMinOrderAmount: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Service Charge (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                step="0.5"
+                value={form.roomServiceServiceChargeRate}
+                onChange={(e) => setForm({ ...form, roomServiceServiceChargeRate: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
               />
             </div>
           </div>

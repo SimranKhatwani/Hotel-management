@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2, Printer, Download, Calendar, MapPin, ArrowRight } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
+import { downloadInvoiceHtml, openPrintableInvoiceWindow } from '../../components/common/TaxInvoiceModal';
 import { formatINR } from '../../utils/hotelLogic';
 import { customerApi } from '../../services/hotelBackendApi';
 import { mapBooking, mapPayment } from '../../services/mappers';
@@ -47,34 +48,52 @@ export default function BookingConfirmationPage() {
     );
   }
 
+  const buildBookingInvoice = () => ({
+    title: 'Tax Invoice & Stay Confirmation',
+    hotelName: hotel.name,
+    hotelAddress: [hotel.address, hotel.city, hotel.state].filter(Boolean).join(', '),
+    hotelPhone: hotel.phone || '',
+    hotelEmail: hotel.email || '',
+    gstin: hotel.gstin || '',
+    invoiceNumber: `INV-${booking.bookingNumber || String(booking.id).slice(-6)}`,
+    bookingRef: booking.bookingNumber || booking.id,
+    ticketNumber: payment?.ticketNumber || '',
+    roomLabel: `${booking.categoryName}${booking.roomNumbers?.length ? ` (Room ${booking.roomNumbers.join(', ')})` : ''}`,
+    checkIn: booking.checkIn,
+    checkOut: booking.checkOut,
+    nights: booking.nights,
+    guestName: booking.guestName,
+    guestEmail: booking.guestEmail,
+    guestPhone: booking.guestPhone,
+    paymentMethod: payment?.method || 'Hotel Reservation',
+    paymentStatus: booking.paymentStatus,
+    issuedDate: new Date().toISOString().slice(0, 10),
+    lineItems: [
+      {
+        title: `Accommodation Tariff (${booking.categoryName})`,
+        subtitle: `${booking.roomCount} suite(s) × ${booking.nights} night(s)`,
+        qtyLabel: `${booking.nights}n`,
+        amount: booking.pricing.roomSubtotal,
+      },
+      ...(booking.pricing.mealPlanTotal > 0
+        ? [{ title: `Meal Plan (${booking.mealPlanLabel || 'Included'})`, qtyLabel: '1', amount: booking.pricing.mealPlanTotal }]
+        : []),
+      ...(booking.pricing.extrasTotal > 0
+        ? [{ title: 'In-Room Dining & Additional Services', qtyLabel: '1', amount: booking.pricing.extrasTotal }]
+        : []),
+    ],
+    subtotal: Math.max(0, booking.pricing.roomSubtotal + booking.pricing.mealPlanTotal + booking.pricing.extrasTotal - (booking.pricing.discount || 0)),
+    discountAmount: booking.pricing.discount || 0,
+    gstRate: booking.pricing.gstRate,
+    gstAmount: booking.pricing.gstAmount,
+    totalAmount: booking.pricing.totalAmount,
+    paidAmount: booking.paidAmount || 0,
+    balanceDue: Math.max(0, booking.pricing.totalAmount - (booking.paidAmount || 0)),
+  });
+
   const handleDownloadInvoice = () => {
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Invoice ${booking.id}</title>
-      <style>body{font-family:sans-serif;padding:40px;color:#222;max-width:760px;margin:auto}h1{color:#542B32}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}.num{text-align:right}</style>
-      </head><body>
-      <h1>${hotel.name}</h1>
-      <p>${hotel.address} · GSTIN: ${hotel.gstin}</p><hr/>
-      <h2>Tax Invoice &amp; Reservation Confirmation</h2>
-      <p><strong>Booking Ref:</strong> ${booking.id} &nbsp;|&nbsp; <strong>Guest:</strong> ${booking.guestName} (${booking.guestEmail})</p>
-      <p><strong>Check-in:</strong> ${booking.checkIn} &nbsp;|&nbsp; <strong>Check-out:</strong> ${booking.checkOut} (${booking.nights} nights)</p>
-      <p><strong>Room:</strong> ${booking.categoryName} (Room ${booking.roomNumbers.join(', ')})</p>
-      <table>
-        <tr><th>Description</th><th class="num">Amount (INR)</th></tr>
-        <tr><td>Room Charges (${booking.roomCount} room × ${booking.nights} nights)</td><td class="num">${formatINR(booking.pricing.roomSubtotal)}</td></tr>
-        <tr><td>Meal Plan &amp; Additional Services</td><td class="num">${formatINR(booking.pricing.mealPlanTotal + booking.pricing.extrasTotal)}</td></tr>
-        <tr><td>Promotional Discount</td><td class="num">-${formatINR(booking.pricing.discount)}</td></tr>
-        <tr><td>GST (${booking.pricing.gstRate}%)</td><td class="num">${formatINR(booking.pricing.gstAmount)}</td></tr>
-        <tr><th>Total Amount</th><th class="num">${formatINR(booking.pricing.totalAmount)}</th></tr>
-        <tr><td>Amount Paid (${booking.paymentStatus})</td><td class="num">${formatINR(booking.paidAmount)}</td></tr>
-      </table>
-      </body></html>`;
-    const blob = new Blob([html], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Invoice-${booking.id}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(`Downloaded Invoice-${booking.id}.html`);
+    downloadInvoiceHtml(buildBookingInvoice(), `Invoice-${booking.bookingNumber || booking.id}.html`);
+    showToast(`Downloaded Invoice-${booking.bookingNumber || booking.id}.html`);
   };
 
   return (
@@ -199,7 +218,7 @@ export default function BookingConfirmationPage() {
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => openPrintableInvoiceWindow(buildBookingInvoice())}
                 className="inline-flex items-center gap-2 px-4 py-2.5 border border-[#EAE3D7] text-[#262522] text-xs font-semibold rounded-md hover:bg-[#F8F5EF] cursor-pointer"
               >
                 <Printer className="w-4 h-4" /> Print Confirmation

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, RotateCcw, FileText, XCircle, Printer, Download } from 'lucide-react';
+import { Plus, RotateCcw, FileText, XCircle } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import { Modal } from '../../components/common/Modal';
+import TaxInvoiceModal from '../../components/common/TaxInvoiceModal';
 import { formatINR } from '../../utils/hotelLogic';
 
 export default function PaymentsBillingPage() {
@@ -78,65 +79,65 @@ export default function PaymentsBillingPage() {
     }
   };
 
-  const handleDownloadInvoice = (payment, booking) => {
-    if (!payment) return;
-    const gstRate = booking?.pricing?.gstRate ?? tenant?.gstRate ?? 12;
-    const roomTariff = booking?.pricing?.baseSubtotal ?? Math.max(0, Number(payment.amount || 0) - Number(payment.gstAmount || 0));
-    const mealCost = booking?.pricing?.mealPlanCost || 0;
-    const discountAmt = booking?.pricing?.discountAmount || 0;
-    const gstAmt = booking?.pricing?.gstAmount ?? payment.gstAmount ?? 0;
-    const totalAmt = booking?.pricing?.totalAmount ?? payment.amount ?? 0;
-    const refNo = booking?.bookingNumber || payment.bookingNumber || payment.bookingId || payment.id;
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>Tax Invoice - ${refNo}</title>
-  <style>
-    body { font-family: Georgia, serif; max-width: 760px; margin: 40px auto; color: #1c1917; padding: 24px; }
-    .header { display: flex; justify-content: space-between; border-bottom: 2px solid #542B32; padding-bottom: 16px; margin-bottom: 24px; }
-    .brand { font-size: 24px; color: #542B32; font-weight: bold; }
-    .meta { text-align: right; font-family: sans-serif; font-size: 13px; color: #57534e; }
-    table { width: 100%; border-collapse: collapse; margin: 20px 0; font-family: sans-serif; font-size: 14px; }
-    th, td { padding: 10px 8px; border-bottom: 1px solid #e7e5e4; text-align: left; }
-    .right { text-align: right; }
-    .total-row td { font-weight: bold; font-size: 16px; border-top: 2px solid #542B32; border-bottom: none; color: #542B32; }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <div>
-      <div class="brand">${tenant?.name || 'Grand Heritage Hotel'}</div>
-      <div style="font-family:sans-serif;font-size:13px;color:#57534e;margin-top:4px;">${tenant?.location || ''} ${tenant?.gstin ? `• GSTIN: ${tenant.gstin}` : ''}</div>
-    </div>
-    <div class="meta">
-      <div><strong>Tax Invoice</strong></div>
-      <div>Booking Ref: ${refNo}</div>
-      <div>Payment ID: ${payment.id}</div>
-      <div>Date: ${payment.date || new Date().toISOString().slice(0, 10)}</div>
-    </div>
-  </div>
-  <p style="font-family:sans-serif;font-size:14px;"><strong>Billed To:</strong> ${payment.guestName || booking?.guestName || 'Guest'} • Status: ${payment.status}</p>
-  <table>
-    <thead><tr><th>Description</th><th class="right">Amount (INR)</th></tr></thead>
-    <tbody>
-      <tr><td>Room Tariff ${booking?.roomTypeName ? `(${booking.roomTypeName})` : ''}</td><td class="right">${formatINR(roomTariff)}</td></tr>
-      ${mealCost > 0 ? `<tr><td>Meal Plan (${booking?.mealPlanLabel || 'Included'})</td><td class="right">${formatINR(mealCost)}</td></tr>` : ''}
-      ${discountAmt > 0 ? `<tr><td>Promotional Discount</td><td class="right">-${formatINR(discountAmt)}</td></tr>` : ''}
-      <tr><td>GST (${gstRate}%)</td><td class="right">${formatINR(gstAmt)}</td></tr>
-      <tr class="total-row"><td>Total (${payment.method} — ${payment.status})</td><td class="right">${formatINR(totalAmt)}</td></tr>
-    </tbody>
-  </table>
-</body>
-</html>`;
-    const blob = new Blob([html], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Tax-Invoice-${refNo}.html`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const invoiceData = invoicePayment
+    ? (() => {
+        const booking = invoiceBooking;
+        const gstRate = booking?.pricing?.gstRate ?? tenant?.gstRate ?? 12;
+        const roomTariff =
+          booking?.pricing?.roomSubtotal ??
+          booking?.pricing?.baseSubtotal ??
+          Math.max(0, Number(invoicePayment.amount || 0) - Number(invoicePayment.gstAmount || 0));
+        const mealCost = Number(booking?.pricing?.mealPlanTotal ?? booking?.pricing?.mealPlanCost ?? 0);
+        const extrasCost = Number(booking?.pricing?.extrasTotal || 0);
+        const discountAmt = Number(booking?.pricing?.discount ?? booking?.pricing?.discountAmount ?? 0);
+        const gstAmt = Number(booking?.pricing?.gstAmount ?? invoicePayment.gstAmount ?? 0);
+        const totalAmt = Number(booking?.pricing?.totalAmount ?? invoicePayment.amount ?? 0);
+        const paidAmt = Number(booking?.paidAmount ?? (invoicePayment.status === 'Paid' ? totalAmt : 0));
+        const lineItems = [
+          {
+            title: `Accommodation Tariff${booking?.categoryName || booking?.roomTypeName ? ` — ${booking.categoryName || booking.roomTypeName}` : ''}`,
+            subtitle: booking?.nights ? `${booking.nights} night(s) × ${booking.roomCount || 1} suite(s)` : 'Hotel Room Stay',
+            qtyLabel: booking?.nights ? `${booking.nights}n` : '1',
+            amount: roomTariff,
+          },
+          ...(mealCost > 0
+            ? [{ title: `Meal Plan (${booking?.mealPlanLabel || 'Included'})`, qtyLabel: '1', amount: mealCost }]
+            : []),
+          ...(extrasCost > 0
+            ? [{ title: 'In-Room Dining & Ancillary Services', qtyLabel: '1', amount: extrasCost }]
+            : []),
+        ];
+        return {
+          title: 'Tax Invoice',
+          hotelName: tenant?.name || 'Grand Heritage Hotel',
+          hotelAddress: [tenant?.address, tenant?.city, tenant?.state].filter(Boolean).join(', ') || tenant?.location || '',
+          hotelPhone: tenant?.phone || '',
+          hotelEmail: tenant?.email || '',
+          gstin: tenant?.gstin || '',
+          invoiceNumber: `INV-${invoicePayment.ticketNumber || String(invoicePayment.id).slice(-6)}`,
+          bookingRef: invoicePayment.bookingTicketNumber || booking?.bookingNumber || invoicePayment.bookingNumber || invoicePayment.bookingId,
+          ticketNumber: invoicePayment.ticketNumber || invoicePayment.id,
+          roomLabel: booking?.roomNumbers?.length ? booking.roomNumbers.join(', ') : '',
+          checkIn: booking?.checkIn || '',
+          checkOut: booking?.checkOut || '',
+          nights: booking?.nights || '',
+          guestName: invoicePayment.guestName || booking?.guestName || 'Guest',
+          guestEmail: booking?.guestEmail || '',
+          guestPhone: booking?.guestPhone || '',
+          paymentMethod: invoicePayment.method,
+          paymentStatus: invoicePayment.status,
+          issuedDate: invoicePayment.date || new Date().toISOString().slice(0, 10),
+          lineItems,
+          subtotal: Math.max(0, roomTariff + mealCost + extrasCost - discountAmt),
+          discountAmount: discountAmt,
+          gstRate,
+          gstAmount: gstAmt,
+          totalAmount: totalAmt,
+          paidAmount: paidAmt,
+          balanceDue: Math.max(0, totalAmt - paidAmt),
+        };
+      })()
+    : null;
 
   const handleRecord = async (e) => {
     e.preventDefault();
@@ -391,75 +392,11 @@ export default function PaymentsBillingPage() {
         )}
       </Modal>
 
-      <Modal open={!!invoicePayment} onClose={() => setInvoicePayment(null)} title="Tax Invoice">
-        {invoicePayment && (
-          <div className="space-y-4">
-            <div className="flex items-start justify-between border-b border-[#E6E0D4] pb-3">
-              <div>
-                <h3 className="font-serif text-lg text-[#542B32] font-medium">{tenant?.name || 'Hotel'}</h3>
-                <p className="text-xs text-[#78716C]">{tenant?.location || ''}{tenant?.gstin ? ` • GSTIN: ${tenant.gstin}` : ''}</p>
-              </div>
-              <StatusBadge status={invoicePayment.status} />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-xs bg-[#FBF9F4] border border-[#E6E0D4] rounded-lg p-3">
-              <div>
-                <span className="text-[#78716C] block">Booking Reference</span>
-                <span className="font-mono font-semibold text-[#542B32]">{invoicePayment.bookingTicketNumber || invoicePayment.bookingNumber || invoicePayment.bookingId}</span>
-              </div>
-              <div>
-                <span className="text-[#78716C] block">Guest Name</span>
-                <span className="font-medium text-[#1C1917]">{invoicePayment.guestName || invoiceBooking?.guestName || 'Guest'}</span>
-              </div>
-              <div>
-                <span className="text-[#78716C] block">Payment Ticket</span>
-                <span className="font-mono text-[#1C1917]">{invoicePayment.ticketNumber || invoicePayment.id}</span>
-              </div>
-              <div>
-                <span className="text-[#78716C] block">Method & Date</span>
-                <span className="text-[#1C1917]">{invoicePayment.method} • {invoicePayment.date}</span>
-              </div>
-            </div>
-
-            <div className="border border-[#E6E0D4] rounded-lg divide-y divide-[#F0ECE3] text-sm">
-              <div className="flex justify-between px-3.5 py-2.5">
-                <span className="text-[#57534E]">Room Tariff {invoiceBooking?.roomTypeName ? `(${invoiceBooking.roomTypeName})` : ''}</span>
-                <span className="font-mono">{formatINR(invoiceBooking?.pricing?.baseSubtotal ?? Math.max(0, invoicePayment.amount - invoicePayment.gstAmount))}</span>
-              </div>
-              {Number(invoiceBooking?.pricing?.mealPlanCost || 0) > 0 && (
-                <div className="flex justify-between px-3.5 py-2.5">
-                  <span className="text-[#57534E]">Meal Plan ({invoiceBooking.mealPlanLabel || 'Included'})</span>
-                  <span className="font-mono">{formatINR(invoiceBooking.pricing.mealPlanCost)}</span>
-                </div>
-              )}
-              {Number(invoiceBooking?.pricing?.discountAmount || 0) > 0 && (
-                <div className="flex justify-between px-3.5 py-2.5 text-emerald-700">
-                  <span>Discount</span>
-                  <span className="font-mono">-{formatINR(invoiceBooking.pricing.discountAmount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between px-3.5 py-2.5">
-                <span className="text-[#57534E]">GST ({invoiceBooking?.pricing?.gstRate ?? tenant?.gstRate ?? 12}%)</span>
-                <span className="font-mono">{formatINR(invoiceBooking?.pricing?.gstAmount ?? invoicePayment.gstAmount)}</span>
-              </div>
-              <div className="flex justify-between px-3.5 py-3 bg-[#FBF9F4] font-semibold text-[#542B32]">
-                <span>Total Amount</span>
-                <span className="font-mono">{formatINR(invoiceBooking?.pricing?.totalAmount ?? invoicePayment.amount)}</span>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs border border-[#E6E0D4] rounded-lg hover:bg-slate-50 cursor-pointer">
-                <Printer className="w-3.5 h-3.5" /> Print
-              </button>
-              <button type="button" onClick={() => handleDownloadInvoice(invoicePayment, invoiceBooking)} className="inline-flex items-center gap-1.5 px-4 py-2 text-xs bg-[#542B32] text-white rounded-lg cursor-pointer">
-                <Download className="w-3.5 h-3.5" /> Download Invoice
-              </button>
-              <button type="button" onClick={() => setInvoicePayment(null)} className="px-4 py-2 text-xs border border-slate-300 rounded-lg cursor-pointer">Close</button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <TaxInvoiceModal
+        open={Boolean(invoicePayment)}
+        onClose={() => setInvoicePayment(null)}
+        invoice={invoiceData}
+      />
     </div>
   );
 }

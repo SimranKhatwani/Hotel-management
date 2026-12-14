@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { BedDouble, ChefHat, Minus, Plus, RefreshCw, ShoppingBag, Trash2 } from 'lucide-react-native';
+import { ChefHat, Lock, Minus, Plus, Receipt, RefreshCw, ShoppingBag, Trash2 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { hotelApi } from '../services/hotelApi';
 import { getErrorMessage } from '../services/apiClient';
@@ -13,7 +13,7 @@ const money = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 const ORDER_STEPS = ['PENDING', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY', 'DELIVERED', 'COMPLETED'];
 
 export default function RoomServiceScreen({ navigation }) {
-  const { liveEventCount } = useAuth();
+  const { session, liveEventCount } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [selectedBookingId, setSelectedBookingId] = useState('');
   const [selectedRoomId, setSelectedRoomId] = useState('');
@@ -21,6 +21,8 @@ export default function RoomServiceScreen({ navigation }) {
   const [categories, setCategories] = useState([]);
   const [menuItems, setMenuItems] = useState([]);
   const [activeCategory, setActiveCategory] = useState('ALL');
+  const [search, setSearch] = useState('');
+  const [sectionTab, setSectionTab] = useState('menu');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -34,6 +36,7 @@ export default function RoomServiceScreen({ navigation }) {
   const [pickerAddonIds, setPickerAddonIds] = useState([]);
   const [pickerQty, setPickerQty] = useState(1);
   const [pickerNotes, setPickerNotes] = useState('');
+  const [billModalOrder, setBillModalOrder] = useState(null);
 
   const loadBookingsAndOrders = useCallback(async () => {
     setLoading(true);
@@ -68,6 +71,16 @@ export default function RoomServiceScreen({ navigation }) {
     [bookings, selectedBookingId]
   );
 
+  const upcomingBookings = useMemo(
+    () => bookings.filter((b) => ['CONFIRMED', 'PENDING'].includes(b.bookingStatus)),
+    [bookings]
+  );
+
+  const checkedOutBookings = useMemo(
+    () => bookings.filter((b) => b.bookingStatus === 'CHECKED_OUT'),
+    [bookings]
+  );
+
   useEffect(() => {
     if (activeBooking?.rooms?.length) {
       setSelectedRoomId((prev) =>
@@ -97,13 +110,25 @@ export default function RoomServiceScreen({ navigation }) {
       .catch((err) => setError(getErrorMessage(err)));
   }, [targetPropertyId, liveEventCount]);
 
-  const filteredItems = useMemo(
-    () =>
-      menuItems.filter((item) => {
-        const catId = item.categoryId?._id || item.categoryId;
-        return activeCategory === 'ALL' || catId === activeCategory;
-      }),
-    [menuItems, activeCategory]
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return menuItems.filter((item) => {
+      const catId = item.categoryId?._id || item.categoryId;
+      if (activeCategory !== 'ALL' && catId !== activeCategory) return false;
+      if (!q) return true;
+      return `${item.name} ${item.shortDescription || ''} ${item.description || ''} ${item.cuisineType || ''}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [menuItems, activeCategory, search]);
+
+  const activeOrders = useMemo(
+    () => orders.filter((o) => !['COMPLETED', 'CANCELLED'].includes(o.status)),
+    [orders]
+  );
+  const previousOrders = useMemo(
+    () => orders.filter((o) => ['COMPLETED', 'CANCELLED'].includes(o.status)),
+    [orders]
   );
 
   const openPicker = (dish) => {
@@ -139,8 +164,8 @@ export default function RoomServiceScreen({ navigation }) {
     const chosenAddons = [];
     for (const group of pickerItem.customizationGroups || []) {
       const selected = (group.options || []).filter((o) => pickerAddonIds.includes(o._id));
-      if (group.required && selected.length < Number(group.minSelections || 1)) {
-        setError(`Select required option under ${group.title}.`);
+      if (group.isRequired && selected.length < Number(group.minSelections || 1)) {
+        setError(`Select required option under ${group.name}.`);
         return;
       }
       for (const opt of selected) {
@@ -151,9 +176,8 @@ export default function RoomServiceScreen({ navigation }) {
         });
       }
     }
-    const unitPlus =
-      Number(serving.price || 0) +
-      chosenAddons.reduce((s, a) => s + a.additionalPrice, 0);
+    const addonsPerUnit = chosenAddons.reduce((s, a) => s + a.additionalPrice, 0);
+    const unitPlus = Number(serving.price || 0) + addonsPerUnit;
     setCart((prev) => [
       ...prev,
       {
@@ -165,6 +189,7 @@ export default function RoomServiceScreen({ navigation }) {
         unitPrice: Number(serving.price || 0),
         addons: chosenAddons,
         addonOptionIds: chosenAddons.map((a) => a.optionId),
+        addonsPerUnit,
         quantity: Number(pickerQty || 1),
         lineEstimate: unitPlus * Number(pickerQty || 1),
         specialInstructions: pickerNotes.trim(),
@@ -180,20 +205,28 @@ export default function RoomServiceScreen({ navigation }) {
           if (line.key !== key) return line;
           const nextQty = line.quantity + delta;
           if (nextQty <= 0) return null;
-          const unitPlus = line.unitPrice + line.addons.reduce((s, a) => s + a.additionalPrice, 0);
+          const unitPlus = line.unitPrice + line.addonsPerUnit;
           return { ...line, quantity: nextQty, lineEstimate: unitPlus * nextQty };
         })
         .filter(Boolean)
     );
   };
 
+  const rsSettings = activeBooking?.roomServiceSettings || {
+    enabled: true,
+    startTime: '00:00',
+    endTime: '23:59',
+    minOrderAmount: 0,
+    serviceChargeRate: 0,
+  };
   const subtotalEstimate = cart.reduce((s, l) => s + l.lineEstimate, 0);
-  const taxEstimate = Math.round(subtotalEstimate * 0.05 * 100) / 100;
-  const totalEstimate = subtotalEstimate + taxEstimate;
+  const serviceChargeEstimate =
+    Math.round(subtotalEstimate * (Number(rsSettings.serviceChargeRate || 0) / 100) * 100) / 100;
+  const taxEstimate = Math.round((subtotalEstimate + serviceChargeEstimate) * 0.18 * 100) / 100;
+  const totalEstimate = Math.round((subtotalEstimate + serviceChargeEstimate + taxEstimate) * 100) / 100;
 
   const placeOrder = async () => {
-    if (!activeBooking) return;
-    if (!cart.length) return;
+    if (!activeBooking || !cart.length) return;
     setSubmitting(true);
     setError('');
     setMessage('');
@@ -214,7 +247,8 @@ export default function RoomServiceScreen({ navigation }) {
       });
       setCart([]);
       setOrderNotes('');
-      setMessage(`Order ${res?.order?.orderNumber || ''} submitted & posted to your room folio.`);
+      setMessage(`Order ${res?.order?.orderNumber || ''} confirmed and posted to your room folio.`);
+      setSectionTab('orders');
       await loadBookingsAndOrders();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -226,7 +260,7 @@ export default function RoomServiceScreen({ navigation }) {
   const cancelOrder = async (orderId) => {
     try {
       await hotelApi.cancelRoomServiceOrder(orderId, 'Cancelled by customer');
-      setMessage('Room Service order cancelled & folio reversed.');
+      setMessage('Room Service order cancelled and folio charge reversed.');
       await loadBookingsAndOrders();
     } catch (err) {
       setError(getErrorMessage(err));
@@ -234,81 +268,152 @@ export default function RoomServiceScreen({ navigation }) {
   };
 
   const eligibleOnly = bookings.filter((b) => b.eligibleForRoomService);
+  const currentRoomObj = activeBooking?.rooms?.find(
+    (r) => String(r._id) === String(selectedRoomId)
+  );
 
   return (
     <CustomerShell
       navigation={navigation}
       activeKey="room-service"
       title="Room Service"
-      subtitle="In-Suite Dining & Tracking"
+      subtitle="In-Suite Dining, Tracking & Billing"
       showBack
     >
-      <Title eyebrow="In-Suite Dining" subtitle="Available exclusively during an active checked-in stay.">
+      <Title
+        eyebrow="In-Suite Dining"
+        subtitle={`Welcome back, ${session?.user?.name || 'Guest'}.`}
+      >
         Room Service
       </Title>
 
       {error ? <Notice tone="error">{error}</Notice> : null}
       {message ? <Notice>{message}</Notice> : null}
 
+      {/* Dashboard Card */}
       <Card>
         {loading && !bookings.length ? (
-          <Text style={styles.muted}>Verifying active stays…</Text>
+          <Text style={styles.muted}>Verifying check-in &amp; room allocation…</Text>
         ) : !eligibleOnly.length ? (
-          <View>
-            <Text style={styles.headingSmall}>No Checked-In Suite Active</Text>
-            <Text style={styles.muted}>
-              Room Service unlocks automatically once Front Desk checks you into an assigned suite. You can still browse restaurant menus and reserve tables in any property.
-            </Text>
-            <View style={{ marginTop: 10 }}>
-              <Button title="Explore Hotels & Dining" compact onPress={() => navigation.navigate('Explore')} />
+          <View style={{ gap: 8 }}>
+            <View style={[styles.rowGap, { alignItems: 'center' }]}>
+              <Lock size={16} color={colors.wine} />
+              <Text style={styles.headingSmall}>Room Service will be available after you check in.</Text>
             </View>
+            <Text style={styles.muted}>
+              In-suite dining automatically unlocks once Front Desk checks you into an allocated room.
+            </Text>
+            {upcomingBookings.map((b) => (
+              <View key={b._id} style={styles.stayCard}>
+                <Text style={styles.eyebrow}>{b.bookingNumber} · {b.bookingStatus}</Text>
+                <Text style={styles.lineTitle}>{b.propertyId?.hotelName || b.propertyId?.name}</Text>
+                <Text style={styles.muted}>
+                  {String(b.checkIn).slice(0, 10)} → {String(b.checkOut).slice(0, 10)}
+                </Text>
+              </View>
+            ))}
+            {checkedOutBookings.length > 0 && !upcomingBookings.length && (
+              <Text style={styles.muted}>
+                Past stay checked out. New orders are disabled while previous orders &amp; bills stay below.
+              </Text>
+            )}
+            <Button title="Explore Stays" compact onPress={() => navigation.navigate('Explore')} />
           </View>
         ) : (
-          <View style={{ gap: 8 }}>
-            <Text style={styles.eyebrow}>ACTIVE STAY &amp; ROOM</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.rowGap}>
-                {eligibleOnly.map((b) => {
-                  const active = b._id === selectedBookingId;
-                  return (
-                    <Pressable
-                      key={b._id}
-                      onPress={() => setSelectedBookingId(b._id)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        {b.propertyId?.hotelName || b.propertyId?.name} ({b.bookingNumber})
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+          <View style={{ gap: 10 }}>
+            <View style={styles.dashGrid}>
+              <View style={styles.dashCell}>
+                <Text style={styles.eyebrow}>ROOM</Text>
+                <Text style={styles.dashVal}>Room {currentRoomObj?.roomNumber || activeBooking.roomNumbers?.[0]}</Text>
+                <Text style={styles.muted}>{activeBooking.propertyId?.hotelName || activeBooking.propertyId?.name}</Text>
               </View>
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              <View style={styles.rowGap}>
-                {(activeBooking?.rooms || []).map((r) => {
-                  const active = String(r._id) === String(selectedRoomId);
-                  return (
-                    <Pressable
-                      key={r._id}
-                      onPress={() => setSelectedRoomId(String(r._id))}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                        Suite / Room {r.roomNumber}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
+              <View style={styles.dashCell}>
+                <Text style={styles.eyebrow}>STAY REF</Text>
+                <Text style={styles.dashVal}>{activeBooking.bookingNumber}</Text>
+                <Text style={styles.muted}>
+                  {String(activeBooking.checkIn).slice(0, 10)} → {String(activeBooking.checkOut).slice(0, 10)}
+                </Text>
               </View>
-            </ScrollView>
+              <View style={styles.dashCell}>
+                <Text style={styles.eyebrow}>ORDERS</Text>
+                <Text style={styles.dashVal}>{activeOrders.length} Active · {previousOrders.length} Past</Text>
+                <Text style={styles.muted}>Hours: {rsSettings.startTime}–{rsSettings.endTime}</Text>
+              </View>
+              <View style={styles.dashCell}>
+                <Text style={styles.eyebrow}>RS CHARGES</Text>
+                <Text style={[styles.dashVal, { color: colors.wine }]}>
+                  {money(activeBooking.folioSummary?.roomServiceChargesTotal || 0)}
+                </Text>
+                <Text style={styles.muted}>Folio Due: {money(activeBooking.folioSummary?.balanceDue || 0)}</Text>
+              </View>
+            </View>
+
+            {eligibleOnly.length > 1 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={styles.rowGap}>
+                  {eligibleOnly.map((b) => {
+                    const active = b._id === selectedBookingId;
+                    return (
+                      <Pressable
+                        key={b._id}
+                        onPress={() => setSelectedBookingId(b._id)}
+                        style={[styles.chip, active && styles.chipActive]}
+                      >
+                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                          {b.propertyId?.hotelName || b.propertyId?.name} ({b.bookingNumber})
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            )}
           </View>
         )}
       </Card>
 
-      {activeBooking && (
+      {/* Sub-navigation */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10 }}>
+        <View style={styles.rowGap}>
+          {activeBooking && (
+            <Pressable
+              onPress={() => setSectionTab('menu')}
+              style={[styles.chip, sectionTab === 'menu' && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, sectionTab === 'menu' && styles.chipTextActive]}>
+                Menu ({menuItems.length})
+              </Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={() => setSectionTab('orders')}
+            style={[styles.chip, (sectionTab === 'orders' || !activeBooking) && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, (sectionTab === 'orders' || !activeBooking) && styles.chipTextActive]}>
+              My Orders ({orders.length})
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setSectionTab('bills')}
+            style={[styles.chip, sectionTab === 'bills' && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, sectionTab === 'bills' && styles.chipTextActive]}>
+              Billing ({orders.length})
+            </Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      {/* MENU TAB */}
+      {activeBooking && sectionTab === 'menu' && (
         <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginVertical: 10 }}>
+          <Field
+            label="Search Menu"
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search dish, cuisine..."
+          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
             <View style={styles.rowGap}>
               <Pressable
                 onPress={() => setActiveCategory('ALL')}
@@ -333,7 +438,7 @@ export default function RoomServiceScreen({ navigation }) {
           </ScrollView>
 
           {!filteredItems.length ? (
-            <Notice>No Room Service dishes available in this category yet.</Notice>
+            <Notice>No Room Service dishes available right now.</Notice>
           ) : (
             filteredItems.map((dish) => {
               const defOpt = dish.servingOptions?.find((o) => o.isDefault) || dish.servingOptions?.[0];
@@ -344,7 +449,10 @@ export default function RoomServiceScreen({ navigation }) {
                   )}
                   <View style={{ padding: 14 }}>
                     <View style={styles.rowBetween}>
-                      <Text style={styles.eyebrow}>{String(dish.foodType || 'VEG').replaceAll('_', ' ')}</Text>
+                      <Text style={styles.eyebrow}>
+                        {String(dish.foodType || 'VEG').replaceAll('_', ' ')}
+                        {dish.categoryId?.name ? ` · ${dish.categoryId.name}` : ''}
+                      </Text>
                       {dish.isChefSpecial && (
                         <View style={styles.specialBadge}>
                           <ChefHat size={11} color={colors.white} />
@@ -353,10 +461,10 @@ export default function RoomServiceScreen({ navigation }) {
                       )}
                     </View>
                     <Text style={styles.headingSmall}>{dish.name}</Text>
-                    {!!(dish.shortDescription || dish.description) && (
-                      <Text style={styles.muted}>{dish.shortDescription || dish.description}</Text>
+                    {!!(dish.description || dish.shortDescription) && (
+                      <Text style={styles.muted}>{dish.description || dish.shortDescription}</Text>
                     )}
-                    <View style={[styles.rowGap, { flexWrap: 'wrap', marginTop: 8, marginBottom: 10 }]}>
+                    <View style={[styles.rowGap, { flexWrap: 'wrap', marginTop: 8 }]}>
                       {(dish.servingOptions || []).map((o) => (
                         <View key={o._id || o.name} style={styles.priceBadge}>
                           <Text style={styles.priceBadgeText}>
@@ -365,11 +473,29 @@ export default function RoomServiceScreen({ navigation }) {
                         </View>
                       ))}
                     </View>
-                    <Button
-                      title={`Select & Add (${defOpt ? money(defOpt.price) : 'Options'})`}
-                      compact
-                      onPress={() => openPicker(dish)}
-                    />
+                    {(dish.ingredients?.length > 0 || dish.allergens?.length > 0 || dish.preparationTimeMinutes) && (
+                      <Text style={[styles.muted, { marginTop: 6 }]}>
+                        {[
+                          dish.preparationTimeMinutes ? `${dish.preparationTimeMinutes} min` : '',
+                          dish.ingredients?.length ? `Ingredients: ${dish.ingredients.join(', ')}` : '',
+                          dish.allergens?.length ? `Allergens: ${dish.allergens.join(', ')}` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    )}
+                    <View style={{ marginTop: 10 }}>
+                      <Button
+                        title={
+                          activeBooking.withinOperatingHours
+                            ? `Select Size & Add-ons (${defOpt ? money(defOpt.price) : ''})`
+                            : `Available ${rsSettings.startTime}–${rsSettings.endTime}`
+                        }
+                        compact
+                        disabled={!activeBooking.withinOperatingHours}
+                        onPress={() => openPicker(dish)}
+                      />
+                    </View>
                   </View>
                 </Card>
               );
@@ -392,7 +518,7 @@ export default function RoomServiceScreen({ navigation }) {
                       <Text style={styles.lineTitle}>{line.name} ({line.servingName})</Text>
                       {line.addons.length > 0 && (
                         <Text style={styles.addonText}>
-                          + {line.addons.map((a) => a.name).join(', ')}
+                          + {line.addons.map((a) => `${a.name} (+${money(a.additionalPrice)})`).join(', ')}
                         </Text>
                       )}
                       <View style={[styles.rowGap, { marginTop: 6, alignItems: 'center' }]}>
@@ -424,19 +550,29 @@ export default function RoomServiceScreen({ navigation }) {
                     <Text style={styles.muted}>Subtotal</Text>
                     <Text>{money(subtotalEstimate)}</Text>
                   </View>
+                  {Number(rsSettings.serviceChargeRate || 0) > 0 && (
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.muted}>Service Charge ({rsSettings.serviceChargeRate}%)</Text>
+                      <Text>{money(serviceChargeEstimate)}</Text>
+                    </View>
+                  )}
                   <View style={styles.rowBetween}>
-                    <Text style={styles.muted}>GST (5%)</Text>
+                    <Text style={styles.muted}>GST (18%)</Text>
                     <Text>{money(taxEstimate)}</Text>
                   </View>
                   <View style={[styles.rowBetween, { marginTop: 6 }]}>
-                    <Text style={styles.headingSmall}>Est. Folio Total</Text>
+                    <Text style={styles.headingSmall}>Final Total</Text>
                     <Text style={[styles.headingSmall, { color: colors.wine }]}>{money(totalEstimate)}</Text>
                   </View>
                 </View>
                 <Button
-                  title={submitting ? 'Sending Order…' : 'Place Room Service Order'}
+                  title={submitting ? 'Confirming Order…' : 'Confirm & Charge to Folio'}
                   onPress={placeOrder}
                   busy={submitting}
+                  disabled={
+                    !activeBooking.withinOperatingHours ||
+                    (Number(rsSettings.minOrderAmount || 0) > 0 && subtotalEstimate < Number(rsSettings.minOrderAmount))
+                  }
                 />
               </View>
             )}
@@ -444,66 +580,89 @@ export default function RoomServiceScreen({ navigation }) {
         </>
       )}
 
-      {/* Room Service Order History */}
-      <View style={[styles.rowBetween, { marginTop: 18, marginBottom: 10 }]}>
-        <Title eyebrow="Order History" subtitle="Real-time kitchen & delivery progress.">
-          My Room Service Orders
-        </Title>
-        <Pressable onPress={loadBookingsAndOrders} style={styles.refreshBtn}>
-          <RefreshCw size={14} color={colors.wine} />
-        </Pressable>
-      </View>
-
-      {!orders.length ? (
-        <Notice>No Room Service orders placed yet.</Notice>
-      ) : (
-        orders.map((order) => {
-          const stepIdx = ORDER_STEPS.indexOf(order.status);
-          return (
-            <Card key={order._id}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.eyebrow}>{order.orderNumber} · ROOM {order.roomNumber}</Text>
-                <Text style={styles.statusPill}>{String(order.status).replaceAll('_', ' ')}</Text>
-              </View>
-              <Text style={styles.headingSmall}>{money(order.totalAmount)}</Text>
-              <Text style={styles.muted}>
-                {new Date(order.createdAt).toLocaleString()} · Booking {order.bookingId?.bookingNumber || ''}
-              </Text>
-              <View style={{ marginTop: 8, gap: 4 }}>
-                {(order.items || []).map((item, idx) => (
-                  <Text key={`${item.menuItemId}-${idx}`} style={{ fontSize: 12, color: colors.ink }}>
-                    {item.quantity}x {item.name} ({item.servingName}) · {money(item.lineSubtotal)}
+      {/* ORDERS TAB */}
+      {(sectionTab === 'orders' || (!activeBooking && sectionTab === 'menu')) && (
+        <>
+          <View style={[styles.rowBetween, { marginBottom: 10 }]}>
+            <Title eyebrow="Order History" subtitle="Real-time kitchen & delivery progress.">
+              My Room Service Orders
+            </Title>
+            <Pressable onPress={loadBookingsAndOrders} style={styles.refreshBtn}>
+              <RefreshCw size={14} color={colors.wine} />
+            </Pressable>
+          </View>
+          {!orders.length ? (
+            <Notice>No Room Service orders placed yet.</Notice>
+          ) : (
+            orders.map((order) => {
+              const stepIdx = ORDER_STEPS.indexOf(order.status);
+              return (
+                <Card key={order._id}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.eyebrow}>{order.orderNumber} · ROOM {order.roomNumber}</Text>
+                    <Text style={styles.statusPill}>{String(order.status).replaceAll('_', ' ')}</Text>
+                  </View>
+                  <Text style={styles.headingSmall}>{money(order.totalAmount)}</Text>
+                  <Text style={styles.muted}>
+                    {new Date(order.createdAt).toLocaleString()} · Booking {order.bookingId?.bookingNumber || ''}
                   </Text>
-                ))}
-              </View>
-              {order.status !== 'CANCELLED' && (
-                <View style={[styles.rowGap, { flexWrap: 'wrap', marginTop: 10 }]}>
-                  {ORDER_STEPS.map((st, idx) => (
-                    <Text
-                      key={st}
-                      style={[
-                        styles.stepPill,
-                        idx <= stepIdx ? styles.stepPillDone : undefined,
-                      ]}
-                    >
-                      {st.replaceAll('_', ' ')}
-                    </Text>
-                  ))}
+                  <View style={{ marginTop: 8, gap: 4 }}>
+                    {(order.items || []).map((item, idx) => (
+                      <Text key={`${item.menuItemId}-${idx}`} style={{ fontSize: 12, color: colors.ink }}>
+                        {item.quantity}x {item.name} ({item.servingName}) · {money(item.lineSubtotal)}
+                      </Text>
+                    ))}
+                  </View>
+                  {order.status !== 'CANCELLED' && (
+                    <View style={[styles.rowGap, { flexWrap: 'wrap', marginTop: 10 }]}>
+                      {ORDER_STEPS.map((st, idx) => (
+                        <Text key={st} style={[styles.stepPill, idx <= stepIdx ? styles.stepPillDone : undefined]}>
+                          {st.replaceAll('_', ' ')}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                  <View style={[styles.rowGap, { marginTop: 10 }]}>
+                    <Button title="View Bill" compact secondary onPress={() => setBillModalOrder(order)} />
+                    {order.status === 'PENDING' && (
+                      <Button title="Cancel Order" compact secondary onPress={() => cancelOrder(order._id)} />
+                    )}
+                  </View>
+                </Card>
+              );
+            })
+          )}
+        </>
+      )}
+
+      {/* BILLING TAB */}
+      {sectionTab === 'bills' && (
+        <>
+          <Title eyebrow="Folio Statements" subtitle="Bills for all your Room Service orders.">
+            Room Service Billing
+          </Title>
+          {!orders.length ? (
+            <Notice>No Room Service bills recorded yet.</Notice>
+          ) : (
+            orders.map((order) => (
+              <Card key={order._id}>
+                <View style={styles.rowBetween}>
+                  <Text style={styles.eyebrow}>{order.billNumber || `RSB-${order.orderNumber}`}</Text>
+                  <Text style={styles.statusPill}>
+                    {order.status === 'CANCELLED' ? 'REVERSED' : order.paymentStatus.replaceAll('_', ' ')}
+                  </Text>
                 </View>
-              )}
-              {order.status === 'PENDING' && (
+                <Text style={styles.headingSmall}>{money(order.totalAmount)}</Text>
+                <Text style={styles.muted}>
+                  Order {order.orderNumber} · Room {order.roomNumber} · {new Date(order.createdAt).toLocaleDateString()}
+                </Text>
                 <View style={{ marginTop: 10 }}>
-                  <Button
-                    title="Cancel Pending Order"
-                    compact
-                    secondary
-                    onPress={() => cancelOrder(order._id)}
-                  />
+                  <Button title="View Bill Breakdown" compact onPress={() => setBillModalOrder(order)} />
                 </View>
-              )}
-            </Card>
-          );
-        })
+              </Card>
+            ))
+          )}
+        </>
       )}
 
       {/* Serving & Customization Picker Modal */}
@@ -532,9 +691,9 @@ export default function RoomServiceScreen({ navigation }) {
               </View>
 
               {(pickerItem?.customizationGroups || []).map((group) => (
-                <View key={group._id || group.title} style={{ marginBottom: 12 }}>
+                <View key={group._id || group.name} style={{ marginBottom: 12 }}>
                   <Text style={styles.eyebrow}>
-                    {group.title.toUpperCase()} ({group.required ? 'REQUIRED' : 'OPTIONAL'})
+                    {String(group.name || '').toUpperCase()} ({group.isRequired ? 'REQUIRED' : 'OPTIONAL'})
                   </Text>
                   <View style={{ gap: 6, marginTop: 6 }}>
                     {(group.options || [])
@@ -568,11 +727,66 @@ export default function RoomServiceScreen({ navigation }) {
                 label="Special Instructions"
                 value={pickerNotes}
                 onChangeText={setPickerNotes}
-                placeholder="e.g. Less spicy, no onion"
+                placeholder="Optional preparation notes"
               />
               <Button title="Add to Room Service Tray" onPress={addDishToTray} />
               <Button title="Cancel" secondary onPress={() => setPickerItem(null)} />
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Room Service Bill Detail Modal */}
+      <Modal visible={Boolean(billModalOrder)} transparent animationType="slide" onRequestClose={() => setBillModalOrder(null)}>
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            {billModalOrder && (
+              <ScrollView>
+                <Title eyebrow="Tax Bill & Folio Charge">
+                  {billModalOrder.billNumber || billModalOrder.orderNumber}
+                </Title>
+                <Text style={styles.muted}>
+                  {billModalOrder.propertyId?.hotelName || billModalOrder.propertyId?.name}
+                  {billModalOrder.propertyId?.GSTIN ? ` · GSTIN: ${billModalOrder.propertyId.GSTIN}` : ''}
+                </Text>
+                <Text style={styles.muted}>
+                  Order {billModalOrder.orderNumber} · Room {billModalOrder.roomNumber} · Booking {billModalOrder.bookingId?.bookingNumber || ''}
+                </Text>
+                <View style={{ marginVertical: 12, gap: 6 }}>
+                  {(billModalOrder.items || []).map((item, idx) => (
+                    <View key={`${item.menuItemId}-${idx}`} style={styles.rowBetween}>
+                      <Text style={{ flex: 1, fontSize: 12 }}>
+                        {item.quantity}x {item.name} ({item.servingName})
+                      </Text>
+                      <Text style={{ fontWeight: '700', fontSize: 12 }}>{money(item.lineSubtotal)}</Text>
+                    </View>
+                  ))}
+                </View>
+                <View style={styles.totalBox}>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.muted}>Subtotal</Text>
+                    <Text>{money(billModalOrder.subtotal)}</Text>
+                  </View>
+                  {Number(billModalOrder.serviceChargeAmount || 0) > 0 && (
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.muted}>Service Charge ({billModalOrder.serviceChargeRate}%)</Text>
+                      <Text>{money(billModalOrder.serviceChargeAmount)}</Text>
+                    </View>
+                  )}
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.muted}>GST ({Math.round((billModalOrder.taxRate || 0.18) * 100)}%)</Text>
+                    <Text>{money(billModalOrder.taxAmount)}</Text>
+                  </View>
+                  <View style={[styles.rowBetween, { marginTop: 6 }]}>
+                    <Text style={styles.headingSmall}>Total</Text>
+                    <Text style={[styles.headingSmall, { color: colors.wine }]}>{money(billModalOrder.totalAmount)}</Text>
+                  </View>
+                </View>
+                <View style={{ marginTop: 12 }}>
+                  <Button title="Close" onPress={() => setBillModalOrder(null)} />
+                </View>
+              </ScrollView>
+            )}
           </View>
         </View>
       </Modal>
@@ -586,6 +800,23 @@ const styles = StyleSheet.create({
   muted: { fontSize: 12, color: colors.muted, lineHeight: 17, marginTop: 2 },
   rowGap: { flexDirection: 'row', gap: 8 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  stayCard: {
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.sm,
+    padding: 10,
+  },
+  dashGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  dashCell: {
+    width: '48%',
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.sm,
+    padding: 10,
+  },
+  dashVal: { fontFamily: typography.display, fontSize: 16, color: colors.ink, marginTop: 2 },
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 7,

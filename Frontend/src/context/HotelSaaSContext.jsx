@@ -582,6 +582,7 @@ export function HotelSaaSProvider({ children }) {
   useEffect(() => {
     try {
       window.localStorage.removeItem(ADMIN_TOKEN_KEY);
+      window.localStorage.removeItem(CUSTOMER_TOKEN_KEY);
     } catch {
       // Ignore storage errors
     }
@@ -809,7 +810,7 @@ export function HotelSaaSProvider({ children }) {
         showToast(msg, 'error');
         return { ok: false, error: msg };
       }
-      setStorageToken(CUSTOMER_TOKEN_KEY, data.accessToken, true);
+      setStorageToken(CUSTOMER_TOKEN_KEY, data.accessToken, false);
       const userObj = await loadCustomerData();
       showToast(`Welcome back, ${data.user.name}.`);
       return { ok: true, user: userObj || data.user };
@@ -1904,6 +1905,7 @@ export function HotelSaaSProvider({ children }) {
       }
       if (updates.checkInTime !== undefined) payload.checkInTime = updates.checkInTime;
       if (updates.checkOutTime !== undefined) payload.checkOutTime = updates.checkOutTime;
+      if (updates.roomServiceSettings !== undefined) payload.roomServiceSettings = updates.roomServiceSettings;
       if (updates.isPublished !== undefined) payload.isPublished = Boolean(updates.isPublished);
       if (updates.policies) {
         payload.policies = Object.values(updates.policies).filter(Boolean);

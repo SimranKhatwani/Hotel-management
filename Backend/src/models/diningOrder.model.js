@@ -163,9 +163,12 @@ const diningOrderSchema = new mongoose.Schema(
       default: '',
     },
     subtotal: { type: Number, required: true, min: 0 },
+    serviceChargeRate: { type: Number, min: 0, default: 0 },
+    serviceChargeAmount: { type: Number, min: 0, default: 0 },
     taxRate: { type: Number, required: true, min: 0, default: 0.18 },
     taxAmount: { type: Number, required: true, min: 0 },
     totalAmount: { type: Number, required: true, min: 0 },
+    billNumber: { type: String, trim: true, uppercase: true, default: '' },
     status: {
       type: String,
       enum: Object.values(DINING_ORDER_STATUS),

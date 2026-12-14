@@ -12,6 +12,7 @@ import {
   BookingRoom,
   DiningOrder,
   DiningTable,
+  Folio,
   FolioCharge,
   Guest,
   MENU_SECTIONS,
@@ -47,6 +48,26 @@ function generateNumber(prefix) {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const rand = crypto.randomInt(1000, 9999);
   return `${prefix}-${datePart}-${rand}`;
+}
+
+function parseMinutesHHMM(hhmm) {
+  const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function isWithinTimeWindow(startTime, endTime, date = new Date()) {
+  const start = parseMinutesHHMM(startTime);
+  const end = parseMinutesHHMM(endTime);
+  if (start === null || end === null) return true;
+  const nowMin = date.getHours() * 60 + date.getMinutes();
+  if (start <= end) {
+    return nowMin >= start && nowMin <= end;
+  }
+  return nowMin >= start || nowMin <= end;
 }
 
 const ROOM_SERVICE_TRANSITIONS = Object.freeze({
@@ -116,6 +137,17 @@ async function buildAuthoritativeOrderItems({
     }
     if (requireRoomService && !doc.roomServiceAvailable) {
       throw new ApiError(400, `Dish '${doc.name}' is not enabled for Room Service.`);
+    }
+    if (
+      requireRoomService &&
+      doc.availableFrom &&
+      doc.availableTo &&
+      !isWithinTimeWindow(doc.availableFrom, doc.availableTo)
+    ) {
+      throw new ApiError(
+        400,
+        `Dish '${doc.name}' is only available between ${doc.availableFrom} and ${doc.availableTo}.`
+      );
     }
 
     const quantity = Number(entry.quantity || 1);
@@ -237,7 +269,7 @@ async function postDiningOrderToFolioIdempotent({ order, bookingId, descriptionP
       {
         folioId: folio._id,
         chargeType: FOLIO_CHARGE_TYPES.DINING,
-        baseAmount: order.subtotal,
+        baseAmount: round2(order.subtotal + (order.serviceChargeAmount || 0)),
         taxAmount: order.taxAmount,
         amount: order.totalAmount,
         description: `${descriptionPrefix} #${order.orderNumber}: ${itemsLabel}`,
@@ -261,20 +293,46 @@ async function postDiningOrderToFolioIdempotent({ order, bookingId, descriptionP
 export async function listCustomerEligibleBookings({ customerUserId }) {
   const bookings = await Booking.find({
     customerUserId,
-    bookingStatus: { $in: [BOOKING_STATUS.CHECKED_IN, BOOKING_STATUS.CONFIRMED] },
+    bookingStatus: {
+      $in: [
+        BOOKING_STATUS.CHECKED_IN,
+        BOOKING_STATUS.CONFIRMED,
+        BOOKING_STATUS.PENDING,
+        BOOKING_STATUS.CHECKED_OUT,
+      ],
+    },
   })
-    .populate({ path: 'propertyId', select: 'name hotelName city slug status isPublished' })
+    .populate({
+      path: 'propertyId',
+      select: 'name hotelName city state address phone GSTIN slug status isPublished roomServiceSettings',
+    })
     .populate({ path: 'guestId', select: 'name phone email' })
     .sort({ checkIn: -1 })
     .limit(20)
     .lean();
 
   const bookingIds = bookings.map((b) => b._id);
-  const bookingRooms = bookingIds.length
-    ? await BookingRoom.find({ bookingId: { $in: bookingIds } })
-        .populate({ path: 'roomId', select: 'roomNumber floor status' })
-        .lean()
-    : [];
+  const [bookingRooms, folios, rsOrders] = await Promise.all([
+    bookingIds.length
+      ? BookingRoom.find({ bookingId: { $in: bookingIds } })
+          .populate({ path: 'roomId', select: 'roomNumber floor status' })
+          .lean()
+      : Promise.resolve([]),
+    bookingIds.length
+      ? Folio.find({ bookingId: { $in: bookingIds } })
+          .select('bookingId totalCharges totalPaid balanceDue status')
+          .lean()
+      : Promise.resolve([]),
+    bookingIds.length
+      ? DiningOrder.find({
+          bookingId: { $in: bookingIds },
+          orderType: DINING_ORDER_TYPES.ROOM_SERVICE,
+          status: { $ne: DINING_ORDER_STATUS.CANCELLED },
+        })
+          .select('bookingId totalAmount paymentStatus')
+          .lean()
+      : Promise.resolve([]),
+  ]);
 
   const roomsByBooking = new Map();
   for (const br of bookingRooms) {
@@ -283,11 +341,37 @@ export async function listCustomerEligibleBookings({ customerUserId }) {
     if (br.roomId) list.push(br.roomId);
     roomsByBooking.set(key, list);
   }
+  const folioByBooking = new Map(folios.map((f) => [String(f.bookingId), f]));
+  const rsTotalByBooking = new Map();
+  for (const ord of rsOrders) {
+    const key = String(ord.bookingId);
+    rsTotalByBooking.set(key, round2((rsTotalByBooking.get(key) || 0) + Number(ord.totalAmount || 0)));
+  }
 
   return bookings
     .filter((b) => b.propertyId?.status === ENTITY_STATUS.ACTIVE && b.propertyId?.isPublished)
     .map((b) => {
       const assignedRooms = roomsByBooking.get(String(b._id)) || [];
+      const rsSettings = b.propertyId?.roomServiceSettings || {
+        enabled: true,
+        startTime: '00:00',
+        endTime: '23:59',
+        minOrderAmount: 0,
+        serviceChargeRate: 0,
+      };
+      const rsEnabled = rsSettings.enabled !== false;
+      const withinOperatingHours = isWithinTimeWindow(rsSettings.startTime, rsSettings.endTime);
+      const isCheckedIn = b.bookingStatus === BOOKING_STATUS.CHECKED_IN;
+      const isCheckedOut = b.bookingStatus === BOOKING_STATUS.CHECKED_OUT;
+
+      let accessStatus = 'PRE_CHECKIN';
+      if (isCheckedOut) accessStatus = 'CHECKED_OUT';
+      else if (isCheckedIn && !assignedRooms.length) accessStatus = 'NO_ROOM_ALLOCATED';
+      else if (isCheckedIn && !rsEnabled) accessStatus = 'PROPERTY_DISABLED';
+      else if (isCheckedIn && !withinOperatingHours) accessStatus = 'OUTSIDE_HOURS';
+      else if (isCheckedIn) accessStatus = 'ACTIVE';
+
+      const folio = folioByBooking.get(String(b._id));
       return {
         _id: b._id,
         bookingNumber: b.bookingNumber,
@@ -298,8 +382,17 @@ export async function listCustomerEligibleBookings({ customerUserId }) {
         guestId: b.guestId,
         rooms: assignedRooms,
         roomNumbers: assignedRooms.map((r) => r.roomNumber).filter(Boolean),
+        roomServiceSettings: rsSettings,
+        withinOperatingHours,
+        accessStatus,
         eligibleForRoomService:
-          b.bookingStatus === BOOKING_STATUS.CHECKED_IN && assignedRooms.length > 0,
+          isCheckedIn && assignedRooms.length > 0 && rsEnabled,
+        folioSummary: {
+          totalCharges: folio?.totalCharges ?? b.totalAmount ?? 0,
+          totalPaid: folio?.totalPaid ?? 0,
+          balanceDue: folio?.balanceDue ?? 0,
+          roomServiceChargesTotal: rsTotalByBooking.get(String(b._id)) || 0,
+        },
       };
     });
 }
@@ -345,10 +438,28 @@ export async function createRoomServiceOrder({
       throw new ApiError(400, 'This hotel property is not currently accepting Room Service orders.');
     }
 
-    if (booking.bookingStatus !== BOOKING_STATUS.CHECKED_IN) {
+    const rsSettings = property.roomServiceSettings || {};
+    if (rsSettings.enabled === false) {
+      throw new ApiError(403, 'Room Service is currently disabled for this property.');
+    }
+    if (
+      isCustomer &&
+      rsSettings.startTime &&
+      rsSettings.endTime &&
+      !isWithinTimeWindow(rsSettings.startTime, rsSettings.endTime)
+    ) {
       throw new ApiError(
         400,
-        'Room Service orders can only be placed for active checked-in stays.'
+        `Room Service is available only during operating hours (${rsSettings.startTime} – ${rsSettings.endTime}).`
+      );
+    }
+
+    if (booking.bookingStatus !== BOOKING_STATUS.CHECKED_IN) {
+      throw new ApiError(
+        403,
+        booking.bookingStatus === BOOKING_STATUS.CHECKED_OUT
+          ? 'Your stay has been checked out. New Room Service orders are disabled.'
+          : 'Room Service will be available after you check in.'
       );
     }
 
@@ -386,6 +497,19 @@ export async function createRoomServiceOrder({
       session,
     });
 
+    const minOrderAmount = Number(rsSettings.minOrderAmount || 0);
+    if (isCustomer && minOrderAmount > 0 && pricing.subtotal < minOrderAmount) {
+      throw new ApiError(
+        400,
+        `Minimum order subtotal for Room Service at this property is INR ${minOrderAmount}.`
+      );
+    }
+
+    const serviceChargeRate = Math.max(0, Number(rsSettings.serviceChargeRate || 0));
+    const serviceChargeAmount = round2(pricing.subtotal * (serviceChargeRate / 100));
+    const taxAmount = round2((pricing.subtotal + serviceChargeAmount) * pricing.taxRate);
+    const totalAmount = round2(pricing.subtotal + serviceChargeAmount + taxAmount);
+
     const guest = booking.guestId
       ? await Guest.findById(booking.guestId).select('name email phone').session(session).lean()
       : null;
@@ -410,9 +534,12 @@ export async function createRoomServiceOrder({
               items: pricing.items,
               specialInstructions: String(payload.specialInstructions || '').trim().slice(0, 1000),
               subtotal: pricing.subtotal,
+              serviceChargeRate,
+              serviceChargeAmount,
               taxRate: pricing.taxRate,
-              taxAmount: pricing.taxAmount,
-              totalAmount: pricing.totalAmount,
+              taxAmount,
+              totalAmount,
+              billNumber: generateNumber('RSB'),
               status: DINING_ORDER_STATUS.PENDING,
               statusHistory: [
                 {
@@ -489,6 +616,19 @@ export async function createRoomServiceOrder({
       { bookingId: booking._id }
     );
     if (booking.customerUserId) {
+      await notifyCustomerAndBroadcast({
+        tenantId: booking.tenantId,
+        propertyId: booking.propertyId,
+        userId: booking.customerUserId,
+        guestId: booking.guestId,
+        eventType: 'ROOM_SERVICE_ORDER_PLACED',
+        title: `Room Service Order #${order.orderNumber} Placed`,
+        message: `Your Room Service order for Room ${order.roomNumber} (INR ${order.totalAmount}) has been sent to the kitchen.`,
+        entityType: 'DiningOrder',
+        entityId: order._id,
+        idempotencyKey: `customer:dining-order:${order._id}:created`,
+        session,
+      });
       emitToUser(booking.customerUserId, 'dining-order:updated', { order: serialized });
       emitToUser(booking.customerUserId, 'booking:updated', { bookingId: booking._id });
     }
@@ -598,6 +738,8 @@ export async function createRestaurantOrder({ tenantId, propertyId, payload, cal
               items: pricing.items,
               specialInstructions: String(payload.specialInstructions || '').trim().slice(0, 1000),
               subtotal: pricing.subtotal,
+              serviceChargeRate: 0,
+              serviceChargeAmount: 0,
               taxRate: pricing.taxRate,
               taxAmount: pricing.taxAmount,
               totalAmount: pricing.totalAmount,
@@ -745,10 +887,11 @@ export async function listDiningOrders({ tenantId, callerUser, callerRole, membe
 
   const [orders, total] = await Promise.all([
     DiningOrder.find(filter)
-      .populate({ path: 'bookingId', select: 'bookingNumber' })
+      .populate({ path: 'bookingId', select: 'bookingNumber checkIn checkOut bookingStatus' })
       .populate({ path: 'reservationId', select: 'reservationNumber' })
       .populate({ path: 'billId', select: 'billNumber paymentStatus paymentMethod paidAt totalAmount' })
-      .populate({ path: 'propertyId', select: 'name hotelName city' })
+      .populate({ path: 'folioChargeId', select: 'amount baseAmount taxAmount description createdAt' })
+      .populate({ path: 'propertyId', select: 'name hotelName city state address phone GSTIN' })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)

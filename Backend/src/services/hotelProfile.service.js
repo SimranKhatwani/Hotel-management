@@ -20,6 +20,7 @@ const PROFILE_FIELDS = [
   'gstRate',
   'checkInTime',
   'checkOutTime',
+  'roomServiceSettings',
   'amenities',
   'policies',
   'images',
@@ -72,7 +73,16 @@ export async function upsertHotelProfile(branch, payload) {
 
   for (const field of PROFILE_FIELDS) {
     if (payload[field] !== undefined) {
-      if (typeof payload[field] === 'string') {
+      if (field === 'roomServiceSettings' && typeof payload[field] === 'object' && payload[field] !== null) {
+        const current = branch.roomServiceSettings?.toObject?.() || branch.roomServiceSettings || {};
+        branch.roomServiceSettings = {
+          enabled: payload[field].enabled !== undefined ? Boolean(payload[field].enabled) : current.enabled ?? true,
+          startTime: String(payload[field].startTime ?? current.startTime ?? '00:00').trim() || '00:00',
+          endTime: String(payload[field].endTime ?? current.endTime ?? '23:59').trim() || '23:59',
+          minOrderAmount: Math.max(0, Number(payload[field].minOrderAmount ?? current.minOrderAmount ?? 0) || 0),
+          serviceChargeRate: Math.min(30, Math.max(0, Number(payload[field].serviceChargeRate ?? current.serviceChargeRate ?? 0) || 0)),
+        };
+      } else if (typeof payload[field] === 'string') {
         branch[field] = payload[field].trim();
       } else {
         branch[field] = payload[field];

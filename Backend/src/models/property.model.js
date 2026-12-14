@@ -98,6 +98,13 @@ const propertySchema = new mongoose.Schema(
       trim: true,
       default: '11:00',
     },
+    roomServiceSettings: {
+      enabled: { type: Boolean, default: true },
+      startTime: { type: String, trim: true, default: '00:00' },
+      endTime: { type: String, trim: true, default: '23:59' },
+      minOrderAmount: { type: Number, min: 0, default: 0 },
+      serviceChargeRate: { type: Number, min: 0, max: 30, default: 0 },
+    },
     amenities: {
       type: [String],
       default: [],

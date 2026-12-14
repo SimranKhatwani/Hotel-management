@@ -274,6 +274,13 @@ export function mapPropertyToHotel(prop, subscription = null, tenantObj = null) 
       autoAssignRooms: true,
       requireAdvancePercent: 25,
       invoicePrefix: 'INV',
+      roomServiceSettings: {
+        enabled: prop.roomServiceSettings?.enabled !== false,
+        startTime: prop.roomServiceSettings?.startTime || '00:00',
+        endTime: prop.roomServiceSettings?.endTime || '23:59',
+        minOrderAmount: Number(prop.roomServiceSettings?.minOrderAmount || 0),
+        serviceChargeRate: Number(prop.roomServiceSettings?.serviceChargeRate || 0),
+      },
     },
   };
 }

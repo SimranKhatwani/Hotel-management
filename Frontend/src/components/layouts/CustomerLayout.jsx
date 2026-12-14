@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Menu, X } from 'lucide-react';
+import { ArrowLeft, Bell, Menu, X } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
 
 export default function CustomerLayout() {
@@ -68,15 +68,25 @@ export default function CustomerLayout() {
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#262522]">
       {/* Top Navigation Bar — 3-Zone Contract */}
       <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E8E0D2] no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-          <Link
-            to={hotel?.slug ? `/${hotel.slug}` : '/hotels'}
-            className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#542B32] whitespace-nowrap shrink-0"
-          >
-            {hotel?.name || 'Hotel Website'}
-          </Link>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E8E0D2] bg-white hover:border-[#C4A46A] text-[11px] font-semibold text-[#542B32] whitespace-nowrap shrink-0"
+              title="Back to Landing Page"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Back</span>
+            </Link>
+            <Link
+              to={hotel?.slug ? `/${hotel.slug}` : '/hotels'}
+              className="font-serif text-xl sm:text-2xl font-semibold tracking-tight text-[#542B32] whitespace-nowrap truncate"
+            >
+              {hotel?.name || 'Hotel Website'}
+            </Link>
+          </div>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#262522]/80">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#262522]/80">
             <NavLink
               to="/hotels"
               className={({ isActive }) =>
@@ -96,6 +106,16 @@ export default function CustomerLayout() {
               }
             >
               Dining
+            </NavLink>
+            <NavLink
+              to="/room-service"
+              className={({ isActive }) =>
+                `hover:text-[#542B32] transition-colors whitespace-nowrap shrink-0 ${
+                  isActive ? 'text-[#542B32] underline underline-offset-8 decoration-[#C4A46A]' : ''
+                }`
+              }
+            >
+              Room Service
             </NavLink>
             <NavLink
               to="/offers"
@@ -157,8 +177,10 @@ export default function CustomerLayout() {
         {mobileOpen && (
           <div className="md:hidden border-t border-[#E8E0D2] bg-[#FBF9F5] px-4 py-4 space-y-2">
             {[
+              { to: '/', label: '← Back to Landing Page' },
               { to: '/hotels', label: 'Suites & Chambers' },
               { to: '/dining', label: 'Fine Dining' },
+              { to: '/room-service', label: 'Room Service' },
               { to: '/destinations', label: 'Jaipur Heritage' },
               { to: '/offers', label: 'Special Offers' },
               { to: '/gallery', label: 'Gallery' },
@@ -265,8 +287,13 @@ export default function CustomerLayout() {
               <div className="text-xs font-semibold tracking-wider text-[#C4A46A]">Accounts</div>
               <ul className="space-y-2 text-sm text-[#EAE3D7]/80">
                 <li>
-                  <Link to="/account" className="hover:text-white">
-                    Guest Account Portal
+                  <Link to={auth.customerUser ? '/account' : '/auth/login'} className="hover:text-white">
+                    {auth.customerUser ? 'Guest Account Portal' : 'Guest Sign In'}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/room-service" className="hover:text-white">
+                    Room Service
                   </Link>
                 </li>
               </ul>

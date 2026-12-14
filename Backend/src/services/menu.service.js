@@ -319,6 +319,9 @@ export async function createMenuItem({ tenantId, propertyId, payload }) {
     customizationGroups: normalizeCustomizationGroups(payload.customizationGroups || []),
     isAvailable: payload.isAvailable !== false,
     roomServiceAvailable: Boolean(payload.roomServiceAvailable),
+    mealPeriod: payload.mealPeriod ? String(payload.mealPeriod).toUpperCase() : 'ALL_DAY',
+    availableFrom: String(payload.availableFrom || '').trim(),
+    availableTo: String(payload.availableTo || '').trim(),
     isPublished: Boolean(payload.isPublished),
     displayOrder: Number(payload.displayOrder || 0),
     status: payload.status ? String(payload.status).toUpperCase() : ENTITY_STATUS.ACTIVE,
@@ -366,8 +369,13 @@ export async function updateMenuItem({
     'description',
     'cuisineType',
     'imageUrl',
+    'availableFrom',
+    'availableTo',
   ]) {
     if (payload[field] !== undefined) item[field] = String(payload[field] || '').trim();
+  }
+  if (payload.mealPeriod !== undefined) {
+    item.mealPeriod = String(payload.mealPeriod || 'ALL_DAY').toUpperCase();
   }
   if (payload.foodType !== undefined) item.foodType = String(payload.foodType).toUpperCase();
   if (payload.ingredients !== undefined) item.ingredients = normalizeStringList(payload.ingredients, 'Ingredients');

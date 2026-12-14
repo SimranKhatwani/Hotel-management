@@ -104,6 +104,13 @@ const menuItemSchema = new mongoose.Schema(
     customizationGroups: { type: [customizationGroupSchema], default: [] },
     isAvailable: { type: Boolean, default: true, index: true },
     roomServiceAvailable: { type: Boolean, default: false, index: true },
+    mealPeriod: {
+      type: String,
+      enum: ['ALL_DAY', 'BREAKFAST', 'LUNCH', 'HIGH_TEA', 'DINNER', 'LATE_NIGHT'],
+      default: 'ALL_DAY',
+    },
+    availableFrom: { type: String, trim: true, maxlength: 10, default: '' },
+    availableTo: { type: String, trim: true, maxlength: 10, default: '' },
     isPublished: { type: Boolean, default: false, index: true },
     displayOrder: { type: Number, min: 0, default: 0 },
     status: {

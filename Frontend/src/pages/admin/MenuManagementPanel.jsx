@@ -29,6 +29,9 @@ const EMPTY_FORM = {
   allowSpecialInstructions: true,
   isAvailable: true,
   roomServiceAvailable: false,
+  mealPeriod: 'ALL_DAY',
+  availableFrom: '',
+  availableTo: '',
   isPublished: false,
   displayOrder: 0,
   servingOptions: [{ name: 'Regular', price: '', isDefault: true, isAvailable: true }],
@@ -675,6 +678,22 @@ export default function MenuManagementPanel({ propertyId }) {
             <label className="flex items-center gap-2 text-xs text-slate-600">Display order
               <input type="number" min="0" value={form.displayOrder} onChange={(event) => setField('displayOrder', event.target.value)} className="w-20 rounded border px-2 py-1" />
             </label>
+            <label className="flex items-center gap-2 text-xs text-slate-600">Meal Period
+              <select value={form.mealPeriod || 'ALL_DAY'} onChange={(event) => setField('mealPeriod', event.target.value)} className="rounded border px-2 py-1 text-xs">
+                <option value="ALL_DAY">All Day</option>
+                <option value="BREAKFAST">Breakfast</option>
+                <option value="LUNCH">Lunch</option>
+                <option value="HIGH_TEA">High Tea</option>
+                <option value="DINNER">Dinner</option>
+                <option value="LATE_NIGHT">Late Night</option>
+              </select>
+            </label>
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <span>Hours</span>
+              <input type="time" value={form.availableFrom || ''} onChange={(event) => setField('availableFrom', event.target.value)} className="rounded border px-2 py-1" />
+              <span>–</span>
+              <input type="time" value={form.availableTo || ''} onChange={(event) => setField('availableTo', event.target.value)} className="rounded border px-2 py-1" />
+            </div>
           </section>
 
           <div className="flex justify-end gap-2 border-t pt-4">

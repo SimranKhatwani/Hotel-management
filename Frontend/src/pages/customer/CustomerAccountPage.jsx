@@ -13,6 +13,7 @@ import {
   Eye,
   Bell,
   Utensils,
+  BedDouble,
   CheckCheck,
 } from 'lucide-react';
 import { useHotelSaaS } from '../../context/HotelSaaSContext';
@@ -20,11 +21,13 @@ import StatusBadge from '../../components/common/StatusBadge';
 import SafeImage from '../../components/common/SafeImage';
 import { ConfirmDialog, Modal } from '../../components/common/Modal';
 import PasswordInput from '../../components/common/PasswordInput';
+import RoomServicePage from './RoomServicePage';
 import { sanitizeMobileNumber } from '../../utils/mobileNumber';
 import { formatINR } from '../../utils/hotelLogic';
 
 const ACCOUNT_TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'room-service', label: 'Room Service', icon: BedDouble },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'tables', label: 'Dining Tables', icon: Utensils },
   { id: 'profile', label: 'My Profile', icon: User },
@@ -589,6 +592,8 @@ export default function CustomerAccountPage() {
               </div>
             </div>
           )}
+
+          {activeTab === 'room-service' && <RoomServicePage embedded />}
 
           {activeTab === 'password' && (
             <div className="bg-white border border-[#EAE3D7] rounded-lg p-6 space-y-4 max-w-lg">
