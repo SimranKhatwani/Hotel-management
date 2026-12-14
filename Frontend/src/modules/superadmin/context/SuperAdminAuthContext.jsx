@@ -37,7 +37,7 @@ export function SuperAdminAuthProvider({ children }) {
     const existingToken = getAccessToken();
     const rememberPref = getRememberPreference();
 
-    if (!existingToken && rememberPref === 'false') {
+    if (!existingToken && rememberPref !== 'true') {
       setAuthState({
         status: 'unauthenticated',
         user: null,
@@ -57,11 +57,11 @@ export function SuperAdminAuthProvider({ children }) {
       if (!isAuthorizedSuperAdmin(mePayload)) {
         clearSuperAdminSession();
         setAuthState({
-          status: 'forbidden',
-          user: mePayload?.user || null,
-          role: mePayload?.role || null,
+          status: 'unauthenticated',
+          user: null,
+          role: null,
           permissions: [],
-          error: `Access denied: ${mePayload?.user?.accountType || 'Non-Super Admin'} accounts are not permitted in the Super Admin control plane.`,
+          error: null,
         });
         return;
       }

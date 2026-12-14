@@ -66,10 +66,9 @@ export default function SuperAdminLayout() {
             to={item.to}
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-colors ${
-                isActive
-                  ? 'bg-[#C4A46A] text-[#181512] shadow-sm'
-                  : 'text-[#D6CFC2] hover:text-white hover:bg-[#26211D]'
+              `flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-colors ${isActive
+                ? 'bg-[#C4A46A] text-[#181512] shadow-sm'
+                : 'text-[#D6CFC2] hover:text-white hover:bg-[#26211D]'
               }`
             }
           >
@@ -174,7 +173,7 @@ export default function SuperAdminLayout() {
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#78716C]">
-                <span>/sd</span>
+
                 <ChevronRight className="w-3 h-3" />
                 <span className="text-[#8A6A33] font-semibold truncate">{activeMeta.title}</span>
               </div>

@@ -6,7 +6,6 @@ import {
   EyeOff,
   Loader2,
   AlertCircle,
-  LogOut,
 } from 'lucide-react';
 import { useSuperAdminAuth } from '../context/SuperAdminAuthContext';
 import { extractApiErrorMessage } from '../services/apiClient';
@@ -14,7 +13,7 @@ import { extractApiErrorMessage } from '../services/apiClient';
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SuperAdminLoginPage() {
-  const { status, user, error: contextError, login, logout } = useSuperAdminAuth();
+  const { status, error: contextError, login } = useSuperAdminAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -119,38 +118,22 @@ export default function SuperAdminLoginPage() {
           </div>
         )}
 
-        {status === 'forbidden' && user && (
-          <div className="p-3 rounded-lg bg-[#FAF8F4] border border-[#E6E0D4] text-xs text-[#44403C] flex items-center justify-between gap-3">
-            <span className="truncate">
-              Active non-admin session: <strong>{user.email}</strong> ({user.accountType})
-            </span>
-            <button
-              type="button"
-              onClick={logout}
-              className="inline-flex items-center gap-1 text-[#542B32] font-semibold hover:underline shrink-0 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Clear
-            </button>
-          </div>
-        )}
-
         <div>
           <h1 className="font-serif text-4xl font-medium text-[#1C1917] text-center">
             Sign in
           </h1>
         </div>
 
-        <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-4">
           <div>
             <label htmlFor="sd-email" className="block text-xs font-medium text-[#44403C] mb-1">
               Email Address
             </label>
             <input
               id="sd-email"
-              name="superadmin-email"
+              name="sd-email"
               type="email"
-              autoComplete="username"
+              autoComplete="off"
               placeholder="Enter Super Admin email"
               value={email}
               onChange={(e) => {
@@ -176,9 +159,9 @@ export default function SuperAdminLoginPage() {
             <div className="relative">
               <input
                 id="sd-password"
-                name="superadmin-password"
+                name="sd-password"
                 type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
+                autoComplete="new-password"
                 placeholder="Enter your password"
                 value={password}
                 onChange={(e) => {
