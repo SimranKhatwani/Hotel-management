@@ -358,7 +358,10 @@ export function mapGuest(guest, fallbackPropertyId = null) {
   };
 }
 
-export function mapBooking(booking, { rooms = [], payments = [], categoriesById = {}, fallbackPropertyId = null } = {}) {
+export function mapBooking(
+  booking,
+  { rooms = [], payments = [], folios = [], categoriesById = {}, fallbackPropertyId = null } = {}
+) {
   if (!booking) return null;
   const propertyId = booking.propertyId?._id || booking.propertyId || fallbackPropertyId;
   const checkIn = toDateStr(booking.checkIn);
@@ -394,12 +397,73 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
     ? PAYMENT_METHOD_FROM_API[latestPayment.method] || latestPayment.method
     : 'Pending';
 
-  const subtotal = Number(booking.subtotal || 0);
+  const folioSummary = booking.folioSummary || null;
+  const folioFromList =
+    folios.find((f) => String(f.bookingId?._id || f.bookingId) === String(booking._id)) || null;
+  const extraCharges = Array.isArray(booking.extraCharges) ? booking.extraCharges : [];
+
+  const roomSubtotal = Number(booking.subtotal || 0);
   const discount = Number(booking.discountAmount || 0);
-  const gstAmount = Number(booking.taxAmount || 0);
-  const totalAmount = Number(booking.totalAmount || 0);
+  const roomTaxAmount = Number(booking.taxAmount || 0);
+  const roomTotalAmount = Number(booking.totalAmount || 0);
+
+  const extrasBaseTotal = Number(
+    (
+      folioSummary?.extrasBaseTotal ??
+      extraCharges.reduce((s, c) => s + Number(c.baseAmount || 0), 0)
+    ).toFixed(2)
+  );
+  const extrasTaxTotal = Number(
+    (
+      folioSummary?.extrasTaxTotal ??
+      extraCharges.reduce((s, c) => s + Number(c.taxAmount || 0), 0)
+    ).toFixed(2)
+  );
+  const extrasTotal = Number(
+    (
+      folioSummary?.extrasTotal ??
+      extraCharges.reduce((s, c) => s + Number(c.amount || 0), 0)
+    ).toFixed(2)
+  );
+
+  const folioTotalCharges = Number(
+    folioSummary?.totalCharges ?? folioFromList?.totalCharges ?? roomTotalAmount + extrasTotal
+  );
+  const totalAmount = folioTotalCharges > 0 ? folioTotalCharges : roomTotalAmount;
+  const subtotal = Number((roomSubtotal + extrasBaseTotal).toFixed(2));
+  const gstAmount = Number((roomTaxAmount + extrasTaxTotal).toFixed(2));
   const taxable = Math.max(0, subtotal - discount);
-  const gstRate = taxable > 0 ? Math.round((gstAmount / taxable) * 100) : 12;
+  const roomTaxable = Math.max(0, roomSubtotal - discount);
+  const gstRate = roomTaxable > 0 ? Math.round((roomTaxAmount / roomTaxable) * 100) : 12;
+
+  const folioPaidRaw =
+    folioSummary?.totalPaid !== undefined && folioSummary?.totalPaid !== null
+      ? Number(folioSummary.totalPaid)
+      : folioFromList?.totalPaid !== undefined && folioFromList?.totalPaid !== null
+      ? Number(folioFromList.totalPaid)
+      : null;
+
+  const paidAmount =
+    folioPaidRaw !== null
+      ? folioPaidRaw
+      : successfulPaid > 0
+      ? successfulPaid
+      : booking.paymentStatus === 'PAID'
+      ? totalAmount
+      : 0;
+
+  const balanceDue =
+    folioSummary?.balanceDue !== undefined && folioSummary?.balanceDue !== null
+      ? Number(folioSummary.balanceDue)
+      : folioFromList?.balanceDue !== undefined && folioFromList?.balanceDue !== null
+      ? Number(folioFromList.balanceDue)
+      : Math.max(0, Number((totalAmount - paidAmount).toFixed(2)));
+
+  let resolvedPaymentStatus = BOOKING_PAYMENT_FROM_API[booking.paymentStatus] || 'Pending';
+  if (booking.paymentStatus !== 'REFUNDED') {
+    if (balanceDue <= 0.01 && paidAmount > 0) resolvedPaymentStatus = 'Paid';
+    else if (paidAmount > 0 && balanceDue > 0.01) resolvedPaymentStatus = 'Partially Paid';
+  }
 
   return {
     id: booking._id,
@@ -425,24 +489,24 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
     source: SOURCE_FROM_API[booking.source] || booking.source || 'Website',
     status: BOOKING_STATUS_FROM_API[booking.bookingStatus] || booking.bookingStatus || 'Confirmed',
     rawStatus: booking.bookingStatus,
-    paymentStatus: BOOKING_PAYMENT_FROM_API[booking.paymentStatus] || 'Pending',
+    paymentStatus: resolvedPaymentStatus,
     paymentMethod,
-    paidAmount:
-      successfulPaid > 0
-        ? successfulPaid
-        : booking.paymentStatus === 'PAID'
-        ? totalAmount
-        : 0,
+    paidAmount,
+    balanceDue,
     couponCode: booking.couponCode || '',
     notes: booking.specialRequests || '',
     specialRequests: booking.specialRequests || '',
     createdAt: toDateStr(booking.createdAt),
     pricing: {
       nights,
-      nightlyRate: nights > 0 ? Math.round(subtotal / nights) : subtotal,
-      roomSubtotal: subtotal,
+      nightlyRate: nights > 0 ? Math.round(roomSubtotal / nights) : roomSubtotal,
+      roomSubtotal,
+      roomTaxAmount,
+      roomTotalAmount,
       mealPlanTotal: 0,
-      extrasTotal: 0,
+      extrasBaseTotal,
+      extrasTaxTotal,
+      extrasTotal,
       subtotal,
       discount,
       taxableAmount: taxable,
@@ -450,7 +514,7 @@ export function mapBooking(booking, { rooms = [], payments = [], categoriesById 
       gstAmount,
       totalAmount,
     },
-    extraCharges: [],
+    extraCharges,
   };
 }
 

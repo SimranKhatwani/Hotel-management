@@ -70,6 +70,29 @@ function isWithinTimeWindow(startTime, endTime, date = new Date()) {
   return nowMin >= start || nowMin <= end;
 }
 
+function toLocalDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getStayDateWindow(checkIn, checkOut, now = new Date()) {
+  const todayKey = toLocalDateKey(now);
+  const checkInKey = checkIn ? new Date(checkIn).toISOString().slice(0, 10) : null;
+  const checkOutKey = checkOut ? new Date(checkOut).toISOString().slice(0, 10) : null;
+  const notStarted = Boolean(checkInKey && todayKey < checkInKey);
+  const hasEnded = Boolean(checkOutKey && todayKey > checkOutKey);
+  return {
+    todayKey,
+    checkInKey,
+    checkOutKey,
+    notStarted,
+    hasEnded,
+    withinStay: !notStarted && !hasEnded,
+  };
+}
+
 const ROOM_SERVICE_TRANSITIONS = Object.freeze({
   [DINING_ORDER_STATUS.PENDING]: new Set([DINING_ORDER_STATUS.ACCEPTED, DINING_ORDER_STATUS.CANCELLED]),
   [DINING_ORDER_STATUS.ACCEPTED]: new Set([DINING_ORDER_STATUS.PREPARING, DINING_ORDER_STATUS.CANCELLED]),
@@ -363,9 +386,12 @@ export async function listCustomerEligibleBookings({ customerUserId }) {
       const withinOperatingHours = isWithinTimeWindow(rsSettings.startTime, rsSettings.endTime);
       const isCheckedIn = b.bookingStatus === BOOKING_STATUS.CHECKED_IN;
       const isCheckedOut = b.bookingStatus === BOOKING_STATUS.CHECKED_OUT;
+      const stayWindow = getStayDateWindow(b.checkIn, b.checkOut);
 
       let accessStatus = 'PRE_CHECKIN';
       if (isCheckedOut) accessStatus = 'CHECKED_OUT';
+      else if (isCheckedIn && stayWindow.hasEnded) accessStatus = 'STAY_ENDED';
+      else if (isCheckedIn && stayWindow.notStarted) accessStatus = 'PRE_CHECKIN';
       else if (isCheckedIn && !assignedRooms.length) accessStatus = 'NO_ROOM_ALLOCATED';
       else if (isCheckedIn && !rsEnabled) accessStatus = 'PROPERTY_DISABLED';
       else if (isCheckedIn && !withinOperatingHours) accessStatus = 'OUTSIDE_HOURS';
@@ -384,9 +410,11 @@ export async function listCustomerEligibleBookings({ customerUserId }) {
         roomNumbers: assignedRooms.map((r) => r.roomNumber).filter(Boolean),
         roomServiceSettings: rsSettings,
         withinOperatingHours,
+        stayDateEnded: stayWindow.hasEnded,
+        stayNotStarted: stayWindow.notStarted,
         accessStatus,
         eligibleForRoomService:
-          isCheckedIn && assignedRooms.length > 0 && rsEnabled,
+          isCheckedIn && stayWindow.withinStay && assignedRooms.length > 0 && rsEnabled,
         folioSummary: {
           totalCharges: folio?.totalCharges ?? b.totalAmount ?? 0,
           totalPaid: folio?.totalPaid ?? 0,
@@ -460,6 +488,20 @@ export async function createRoomServiceOrder({
         booking.bookingStatus === BOOKING_STATUS.CHECKED_OUT
           ? 'Your stay has been checked out. New Room Service orders are disabled.'
           : 'Room Service will be available after you check in.'
+      );
+    }
+
+    const stayWindow = getStayDateWindow(booking.checkIn, booking.checkOut);
+    if (isCustomer && stayWindow.hasEnded) {
+      throw new ApiError(
+        403,
+        `Your booked stay (${stayWindow.checkInKey} to ${stayWindow.checkOutKey}) has ended. Please contact Front Desk before ordering Room Service.`
+      );
+    }
+    if (isCustomer && stayWindow.notStarted) {
+      throw new ApiError(
+        403,
+        `Room Service becomes available on your check-in date (${stayWindow.checkInKey}).`
       );
     }
 
@@ -995,6 +1037,24 @@ export async function updateDiningOrderStatus({
       await ensureAndRecalculateFolio(order.bookingId, session);
     }
 
+    if (
+      order.orderType === DINING_ORDER_TYPES.ROOM_SERVICE &&
+      order.bookingId &&
+      (normalizedNext === DINING_ORDER_STATUS.DELIVERED ||
+        normalizedNext === DINING_ORDER_STATUS.COMPLETED)
+    ) {
+      if (!order.folioPosted) {
+        await postDiningOrderToFolioIdempotent({
+          order,
+          bookingId: order.bookingId,
+          descriptionPrefix: 'Room Service',
+          session,
+        });
+      } else {
+        await ensureAndRecalculateFolio(order.bookingId, session);
+      }
+    }
+
     await order.save(sessionOpts(session));
 
     if (order.orderType === DINING_ORDER_TYPES.RESTAURANT && normalizedNext === DINING_ORDER_STATUS.CANCELLED && order.billId) {
@@ -1048,10 +1108,20 @@ export async function updateDiningOrderStatus({
       );
     }
 
-    if (order.bookingId && normalizedNext === DINING_ORDER_STATUS.CANCELLED) {
+    if (
+      order.bookingId &&
+      (normalizedNext === DINING_ORDER_STATUS.CANCELLED ||
+        normalizedNext === DINING_ORDER_STATUS.DELIVERED ||
+        normalizedNext === DINING_ORDER_STATUS.COMPLETED)
+    ) {
       emitToProperty(
         { tenantId: order.tenantId, propertyId: order.propertyId },
         'folio:updated',
+        { bookingId: order.bookingId }
+      );
+      emitToProperty(
+        { tenantId: order.tenantId, propertyId: order.propertyId },
+        'booking:updated',
         { bookingId: order.bookingId }
       );
       if (order.customerUserId) {

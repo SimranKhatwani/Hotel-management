@@ -756,12 +756,24 @@ export function AdminPropertyView({
       }
       return true;
     });
-    const tab = filter === 'INVOICES' ? 'INVOICES' : 'PAYMENTS';
+    const pendingBookings = bookings.filter((b) => {
+      const st = String(b.bookingStatus || '').toUpperCase();
+      if (st === 'CANCELLED') return false;
+      const due = Number(
+        b.folioSummary?.balanceDue ??
+          Math.max(0, Number(b.totalAmount || 0) - Number(b.folioSummary?.totalPaid || 0))
+      );
+      return due > 0.01;
+    });
+    const tab = filter === 'INVOICES' ? 'INVOICES' : filter === 'PENDING' ? 'PENDING' : 'PAYMENTS';
     return (
       <>
         <View style={adminStyles.segmentRow}>
           <Pressable onPress={() => setFilter('PAYMENTS')} style={[adminStyles.segmentPill, tab === 'PAYMENTS' && adminStyles.segmentPillActive]}>
             <Text style={[adminStyles.segmentText, tab === 'PAYMENTS' && adminStyles.segmentTextActive]}>Payments ({visiblePayments.length})</Text>
+          </Pressable>
+          <Pressable onPress={() => setFilter('PENDING')} style={[adminStyles.segmentPill, tab === 'PENDING' && adminStyles.segmentPillActive]}>
+            <Text style={[adminStyles.segmentText, tab === 'PENDING' && adminStyles.segmentTextActive]}>Pending ({pendingBookings.length})</Text>
           </Pressable>
           <Pressable onPress={() => setFilter('INVOICES')} style={[adminStyles.segmentPill, tab === 'INVOICES' && adminStyles.segmentPillActive]}>
             <Text style={[adminStyles.segmentText, tab === 'INVOICES' && adminStyles.segmentTextActive]}>Invoices ({invoices.length})</Text>
@@ -820,6 +832,45 @@ export function AdminPropertyView({
             </Card>
           );
         }))}
+        {tab === 'PENDING' && (
+          <>
+            {!pendingBookings.length && <Notice>No pending reservation or Room Service dues.</Notice>}
+            {pendingBookings.map((b) => {
+              const due = Number(
+                b.folioSummary?.balanceDue ??
+                  Math.max(0, Number(b.totalAmount || 0) - Number(b.folioSummary?.totalPaid || 0))
+              );
+              const extras = Number(b.folioSummary?.extrasTotal || 0);
+              const finalBill = Number(b.folioSummary?.totalCharges ?? b.totalAmount ?? 0);
+              const paid = Number(b.folioSummary?.totalPaid || 0);
+              return (
+                <Card key={b._id}>
+                  <View style={adminStyles.rowBetween}>
+                    <Text style={adminStyles.cardTitle}>{shortTicket(b.bookingNumber, b._id)} · Due {money(due)}</Text>
+                    <StatusChip label={b.paymentStatus || 'UNPAID'} tone={statusTone(b.paymentStatus || 'UNPAID')} />
+                  </View>
+                  <Text style={adminStyles.cardSub}>
+                    {b.guestId?.name || 'Guest'} · Room Stay {money(b.totalAmount)}
+                    {extras > 0 ? ` + Service ${money(extras)}` : ''}
+                  </Text>
+                  <Text style={adminStyles.cardSub}>
+                    Final Bill {money(finalBill)} · Paid {money(paid)}
+                  </Text>
+                  {canEdit && (
+                    <View style={adminStyles.wrapRow}>
+                      <Pressable
+                        onPress={() => openForm('payment', { bookingId: b._id, amount: String(Math.round(due)), method: 'CASH', notes: 'Room Service & Final Folio Settlement' })}
+                        style={adminStyles.actionBtn}
+                      >
+                        <Text style={adminStyles.actionBtnText}>+ Collect Due</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </Card>
+              );
+            })}
+          </>
+        )}
         {tab === 'INVOICES' && (
           <>
             {!invoices.length && <Notice>No GST invoices generated yet.</Notice>}

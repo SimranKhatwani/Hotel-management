@@ -81,6 +81,11 @@ export default function RoomServiceScreen({ navigation }) {
     [bookings]
   );
 
+  const stayEndedBookings = useMemo(
+    () => bookings.filter((b) => b.accessStatus === 'STAY_ENDED' || b.stayDateEnded),
+    [bookings]
+  );
+
   useEffect(() => {
     if (activeBooking?.rooms?.length) {
       setSelectedRoomId((prev) =>
@@ -298,11 +303,31 @@ export default function RoomServiceScreen({ navigation }) {
           <View style={{ gap: 8 }}>
             <View style={[styles.rowGap, { alignItems: 'center' }]}>
               <Lock size={16} color={colors.wine} />
-              <Text style={styles.headingSmall}>Room Service will be available after you check in.</Text>
+              <Text style={styles.headingSmall}>
+                {stayEndedBookings.length && !upcomingBookings.length
+                  ? 'Your stay dates have ended.'
+                  : 'Room Service will be available after you check in.'}
+              </Text>
             </View>
             <Text style={styles.muted}>
-              In-suite dining automatically unlocks once Front Desk checks you into an allocated room.
+              {stayEndedBookings.length && !upcomingBookings.length
+                ? 'New Room Service orders are disabled after your booked check-out date passes. Please contact Front Desk to extend your stay.'
+                : 'In-suite dining automatically unlocks once Front Desk checks you into an allocated room.'}
             </Text>
+            {stayEndedBookings.map((b) => (
+              <View key={b._id} style={styles.stayCard}>
+                <Text style={styles.eyebrow}>
+                  {b.bookingNumber} · Stay Ended
+                </Text>
+                <Text style={styles.lineTitle}>
+                  {b.propertyId?.hotelName || b.propertyId?.name}
+                  {b.roomNumbers?.length ? ` · Room ${b.roomNumbers.join(', ')}` : ''}
+                </Text>
+                <Text style={styles.muted}>
+                  Booked Dates: {String(b.checkIn).slice(0, 10)} → {String(b.checkOut).slice(0, 10)}
+                </Text>
+              </View>
+            ))}
             {upcomingBookings.map((b) => (
               <View key={b._id} style={styles.stayCard}>
                 <Text style={styles.eyebrow}>{b.bookingNumber} · {b.bookingStatus}</Text>

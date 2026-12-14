@@ -14,6 +14,7 @@ export default function PaymentsBillingPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [manualModal, setManualModal] = useState(false);
   const [invoicePayment, setInvoicePayment] = useState(null);
+  const [invoiceBookingTarget, setInvoiceBookingTarget] = useState(null);
   const [refundTarget, setRefundTarget] = useState(null);
   const [refundReason, setRefundReason] = useState('Refunded by Hotel Admin');
   const [cancelRefundTarget, setCancelRefundTarget] = useState(null);
@@ -50,8 +51,17 @@ export default function PaymentsBillingPage() {
   const totalGst = consolidatedPayments
     .filter((p) => p.status === 'Paid' || p.status === 'Partially Paid')
     .reduce((s, p) => s + Number(p.gstAmount || 0), 0);
+  const pendingDueBookings = tenantBookings.filter(
+    (b) => Number(b.balanceDue ?? Math.max(0, b.pricing.totalAmount - b.paidAmount)) > 0.01
+  );
+  const pendingDuesTotal = pendingDueBookings.reduce(
+    (s, b) => s + Number(b.balanceDue ?? Math.max(0, b.pricing.totalAmount - b.paidAmount)),
+    0
+  );
 
-  const invoiceBooking = invoicePayment
+  const invoiceBooking = invoiceBookingTarget
+    ? invoiceBookingTarget
+    : invoicePayment
     ? state.bookings.find((b) => String(b.id) === String(invoicePayment.bookingId)) || null
     : null;
 
@@ -79,65 +89,119 @@ export default function PaymentsBillingPage() {
     }
   };
 
-  const invoiceData = invoicePayment
-    ? (() => {
-        const booking = invoiceBooking;
-        const gstRate = booking?.pricing?.gstRate ?? tenant?.gstRate ?? 12;
-        const roomTariff =
-          booking?.pricing?.roomSubtotal ??
-          booking?.pricing?.baseSubtotal ??
-          Math.max(0, Number(invoicePayment.amount || 0) - Number(invoicePayment.gstAmount || 0));
-        const mealCost = Number(booking?.pricing?.mealPlanTotal ?? booking?.pricing?.mealPlanCost ?? 0);
-        const extrasCost = Number(booking?.pricing?.extrasTotal || 0);
-        const discountAmt = Number(booking?.pricing?.discount ?? booking?.pricing?.discountAmount ?? 0);
-        const gstAmt = Number(booking?.pricing?.gstAmount ?? invoicePayment.gstAmount ?? 0);
-        const totalAmt = Number(booking?.pricing?.totalAmount ?? invoicePayment.amount ?? 0);
-        const paidAmt = Number(booking?.paidAmount ?? (invoicePayment.status === 'Paid' ? totalAmt : 0));
-        const lineItems = [
-          {
-            title: `Accommodation Tariff${booking?.categoryName || booking?.roomTypeName ? ` — ${booking.categoryName || booking.roomTypeName}` : ''}`,
-            subtitle: booking?.nights ? `${booking.nights} night(s) × ${booking.roomCount || 1} suite(s)` : 'Hotel Room Stay',
-            qtyLabel: booking?.nights ? `${booking.nights}n` : '1',
-            amount: roomTariff,
-          },
-          ...(mealCost > 0
-            ? [{ title: `Meal Plan (${booking?.mealPlanLabel || 'Included'})`, qtyLabel: '1', amount: mealCost }]
-            : []),
-          ...(extrasCost > 0
-            ? [{ title: 'In-Room Dining & Ancillary Services', qtyLabel: '1', amount: extrasCost }]
-            : []),
-        ];
-        return {
-          title: 'Tax Invoice',
-          hotelName: tenant?.name || 'Grand Heritage Hotel',
-          hotelAddress: [tenant?.address, tenant?.city, tenant?.state].filter(Boolean).join(', ') || tenant?.location || '',
-          hotelPhone: tenant?.phone || '',
-          hotelEmail: tenant?.email || '',
-          gstin: tenant?.gstin || '',
-          invoiceNumber: `INV-${invoicePayment.ticketNumber || String(invoicePayment.id).slice(-6)}`,
-          bookingRef: invoicePayment.bookingTicketNumber || booking?.bookingNumber || invoicePayment.bookingNumber || invoicePayment.bookingId,
-          ticketNumber: invoicePayment.ticketNumber || invoicePayment.id,
-          roomLabel: booking?.roomNumbers?.length ? booking.roomNumbers.join(', ') : '',
-          checkIn: booking?.checkIn || '',
-          checkOut: booking?.checkOut || '',
-          nights: booking?.nights || '',
-          guestName: invoicePayment.guestName || booking?.guestName || 'Guest',
-          guestEmail: booking?.guestEmail || '',
-          guestPhone: booking?.guestPhone || '',
-          paymentMethod: invoicePayment.method,
-          paymentStatus: invoicePayment.status,
-          issuedDate: invoicePayment.date || new Date().toISOString().slice(0, 10),
-          lineItems,
-          subtotal: Math.max(0, roomTariff + mealCost + extrasCost - discountAmt),
-          discountAmount: discountAmt,
-          gstRate,
-          gstAmount: gstAmt,
-          totalAmount: totalAmt,
-          paidAmount: paidAmt,
-          balanceDue: Math.max(0, totalAmt - paidAmt),
-        };
-      })()
-    : null;
+  const invoiceData =
+    invoicePayment || invoiceBookingTarget
+      ? (() => {
+          const booking = invoiceBooking;
+          const gstRate = booking?.pricing?.gstRate ?? tenant?.gstRate ?? 12;
+          const roomTariff =
+            booking?.pricing?.roomSubtotal ??
+            Math.max(
+              0,
+              Number(invoicePayment?.amount || 0) - Number(invoicePayment?.gstAmount || 0)
+            );
+          const mealCost = Number(
+            booking?.pricing?.mealPlanTotal ?? booking?.pricing?.mealPlanCost ?? 0
+          );
+          const extraCharges = Array.isArray(booking?.extraCharges) ? booking.extraCharges : [];
+          const extrasBaseCost = Number(
+            booking?.pricing?.extrasBaseTotal ?? booking?.pricing?.extrasTotal ?? 0
+          );
+          const extrasGrandCost = Number(booking?.pricing?.extrasTotal || 0);
+          const discountAmt = Number(
+            booking?.pricing?.discount ?? booking?.pricing?.discountAmount ?? 0
+          );
+          const gstAmt = Number(
+            booking?.pricing?.gstAmount ?? invoicePayment?.gstAmount ?? 0
+          );
+          const totalAmt = Number(
+            booking?.pricing?.totalAmount ?? invoicePayment?.amount ?? 0
+          );
+          const paidAmt = Number(
+            booking?.paidAmount ?? (invoicePayment?.status === 'Paid' ? totalAmt : 0)
+          );
+          const balanceDueAmt = Number(
+            booking?.balanceDue ?? Math.max(0, totalAmt - paidAmt)
+          );
+          const extraLines =
+            extraCharges.length > 0
+              ? extraCharges.map((ch) => ({
+                  title: ch.description || 'Room Service / Folio Charge',
+                  subtitle: `Incl. Tax: ${formatINR(ch.amount)}`,
+                  qtyLabel: '1',
+                  amount: Number(ch.baseAmount || ch.amount || 0),
+                }))
+              : extrasGrandCost > 0
+              ? [
+                  {
+                    title: 'In-Room Dining & Ancillary Services',
+                    qtyLabel: '1',
+                    amount: extrasBaseCost,
+                  },
+                ]
+              : [];
+          const lineItems = [
+            {
+              title: `Accommodation Tariff${booking?.categoryName || booking?.roomTypeName ? ` — ${booking.categoryName || booking.roomTypeName}` : ''}`,
+              subtitle: booking?.nights
+                ? `${booking.nights} night(s) × ${booking.roomCount || 1} suite(s)`
+                : 'Hotel Room Stay',
+              qtyLabel: booking?.nights ? `${booking.nights}n` : '1',
+              amount: roomTariff,
+            },
+            ...(mealCost > 0
+              ? [
+                  {
+                    title: `Meal Plan (${booking?.mealPlanLabel || 'Included'})`,
+                    qtyLabel: '1',
+                    amount: mealCost,
+                  },
+                ]
+              : []),
+            ...extraLines,
+          ];
+          const refKey =
+            invoicePayment?.ticketNumber ||
+            booking?.ticketNumber ||
+            String(invoicePayment?.id || booking?.id || '').slice(-6);
+          return {
+            title: 'Total Final Bill & Tax Invoice',
+            hotelName: tenant?.name || 'Grand Heritage Hotel',
+            hotelAddress:
+              [tenant?.address, tenant?.city, tenant?.state].filter(Boolean).join(', ') ||
+              tenant?.location ||
+              '',
+            hotelPhone: tenant?.phone || '',
+            hotelEmail: tenant?.email || '',
+            gstin: tenant?.gstin || '',
+            invoiceNumber: `INV-${refKey}`,
+            bookingRef:
+              invoicePayment?.bookingTicketNumber ||
+              booking?.bookingNumber ||
+              booking?.ticketNumber ||
+              invoicePayment?.bookingId,
+            ticketNumber: invoicePayment?.ticketNumber || booking?.ticketNumber || booking?.id,
+            roomLabel: booking?.roomNumbers?.length ? booking.roomNumbers.join(', ') : '',
+            checkIn: booking?.checkIn || '',
+            checkOut: booking?.checkOut || '',
+            nights: booking?.nights || '',
+            guestName: invoicePayment?.guestName || booking?.guestName || 'Guest',
+            guestEmail: booking?.guestEmail || '',
+            guestPhone: booking?.guestPhone || '',
+            paymentMethod: invoicePayment?.method || booking?.paymentMethod || 'Pending',
+            paymentStatus: invoicePayment?.status || booking?.paymentStatus || 'Pending',
+            issuedDate: invoicePayment?.date || new Date().toISOString().slice(0, 10),
+            lineItems,
+            subtotal: Math.max(0, roomTariff + mealCost + extrasBaseCost - discountAmt),
+            discountAmount: discountAmt,
+            gstRate,
+            gstAmount: gstAmt,
+            totalAmount: totalAmt,
+            paidAmount: paidAmt,
+            balanceDue: balanceDueAmt,
+          };
+        })()
+      : null;
 
   const handleRecord = async (e) => {
     e.preventDefault();
@@ -168,11 +232,17 @@ export default function PaymentsBillingPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-[#E6E0D4] rounded-xl p-5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
           <div className="text-xs font-medium text-[#78716C]">Total Collected</div>
           <div className="font-serif text-3xl font-medium text-[#542B32] mt-1.5 tabular-nums">
             {formatINR(totalCollected)}
+          </div>
+        </div>
+        <div className="bg-white border border-[#E6E0D4] rounded-xl p-5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+          <div className="text-xs font-medium text-[#78716C]">Pending Dues ({pendingDueBookings.length})</div>
+          <div className={`font-serif text-3xl font-medium mt-1.5 tabular-nums ${pendingDuesTotal > 0 ? 'text-amber-700' : 'text-[#173F35]'}`}>
+            {formatINR(pendingDuesTotal)}
           </div>
         </div>
         <div className="bg-white border border-[#E6E0D4] rounded-xl p-5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
@@ -188,6 +258,95 @@ export default function PaymentsBillingPage() {
           </div>
         </div>
       </div>
+
+      {pendingDueBookings.length > 0 && (
+        <div className="bg-white border border-amber-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+          <div className="bg-amber-50/70 px-5 py-3.5 border-b border-amber-200 flex items-center justify-between gap-4">
+            <div>
+              <h2 className="font-serif text-lg text-[#1C1917]">
+                Pending Reservation &amp; Room Service Folio Balances ({pendingDueBookings.length})
+              </h2>
+              <p className="text-xs text-[#6B655C]">
+                Includes unpaid room balances and Room Service / Dining charges posted to guest folios.
+              </p>
+            </div>
+            <div className="text-right font-mono text-sm font-bold text-amber-800 tabular-nums">
+              Due: {formatINR(pendingDuesTotal)}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-[#FAF8F4] text-[11px] uppercase tracking-[0.08em] text-[#78716C] border-b border-[#E6E0D4]">
+                <tr>
+                  <th className="text-left px-5 py-3 font-semibold">Booking</th>
+                  <th className="text-left px-5 py-3 font-semibold">Guest &amp; Room</th>
+                  <th className="text-right px-5 py-3 font-semibold">Room Stay</th>
+                  <th className="text-right px-5 py-3 font-semibold">Room Service / Extras</th>
+                  <th className="text-right px-5 py-3 font-semibold">Final Bill</th>
+                  <th className="text-right px-5 py-3 font-semibold">Paid</th>
+                  <th className="text-right px-5 py-3 font-semibold">Pending Due</th>
+                  <th className="text-right px-5 py-3 font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F0ECE1]">
+                {pendingDueBookings.map((b) => {
+                  const due = Number(b.balanceDue ?? Math.max(0, b.pricing.totalAmount - b.paidAmount));
+                  return (
+                    <tr key={b.id}>
+                      <td className="px-5 py-3 font-mono text-xs font-semibold text-[#542B32]">
+                        {b.ticketNumber || b.bookingNumber}
+                      </td>
+                      <td className="px-5 py-3 text-xs">
+                        <div className="font-semibold text-[#1C1917]">{b.guestName}</div>
+                        <div className="text-[#6B655C]">Room {b.roomNumbers.join(', ')} · {b.status}</div>
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-xs tabular-nums">
+                        {formatINR(b.pricing.roomTotalAmount ?? Math.max(0, b.pricing.totalAmount - Number(b.pricing.extrasTotal || 0)))}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-xs tabular-nums text-[#8A6A33]">
+                        {formatINR(b.pricing.extrasTotal || 0)}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-xs font-semibold tabular-nums">
+                        {formatINR(b.pricing.totalAmount)}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-xs tabular-nums text-[#173F35]">
+                        {formatINR(b.paidAmount)}
+                      </td>
+                      <td className="px-5 py-3 text-right font-mono text-xs font-bold tabular-nums text-amber-800">
+                        {formatINR(due)}
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceBookingTarget(b)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs border border-[#E6E0D4] rounded hover:bg-[#FAF8F4] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5" /> Final Bill
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setForm({
+                              bookingId: b.id,
+                              amount: Math.round(due),
+                              method: 'Cash',
+                              notes: 'Room Service & Final Folio Settlement',
+                            });
+                            setManualModal(true);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-[#542B32] text-white rounded hover:bg-[#3F1F25] cursor-pointer"
+                        >
+                          Collect
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {['ALL', 'Paid', 'Partially Paid', 'Pending', 'Refunded'].map((s) => (
@@ -393,8 +552,11 @@ export default function PaymentsBillingPage() {
       </Modal>
 
       <TaxInvoiceModal
-        open={Boolean(invoicePayment)}
-        onClose={() => setInvoicePayment(null)}
+        open={Boolean(invoicePayment || invoiceBookingTarget)}
+        onClose={() => {
+          setInvoicePayment(null);
+          setInvoiceBookingTarget(null);
+        }}
         invoice={invoiceData}
       />
     </div>

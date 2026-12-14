@@ -128,6 +128,11 @@ export default function RoomServicePage({ embedded = false }) {
     [bookings]
   );
 
+  const stayEndedBookings = useMemo(
+    () => bookings.filter((b) => b.accessStatus === 'STAY_ENDED' || b.stayDateEnded),
+    [bookings]
+  );
+
   useEffect(() => {
     if (activeBooking?.rooms?.length) {
       setSelectedRoomId((prev) =>
@@ -449,14 +454,38 @@ export default function RoomServicePage({ embedded = false }) {
                 <Lock className="w-5 h-5 text-amber-800 shrink-0 mt-0.5" />
                 <div>
                   <h2 className="font-serif text-xl text-[#1C1917]">
-                    Room Service will be available after you check in.
+                    {stayEndedBookings.length && !upcomingBookings.length
+                      ? 'Your stay dates have ended.'
+                      : 'Room Service will be available after you check in.'}
                   </h2>
                   <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
-                    To protect guest privacy and ensure accurate folio billing, in-suite food ordering
-                    opens automatically once your stay status is Checked In with an allocated room.
+                    {stayEndedBookings.length && !upcomingBookings.length
+                      ? 'New Room Service orders are disabled after your booked check-out date passes. Please contact Front Desk to extend your stay or complete checkout.'
+                      : 'To protect guest privacy and ensure accurate folio billing, in-suite food ordering opens automatically once your stay status is Checked In with an allocated room.'}
                   </p>
                 </div>
               </div>
+              {stayEndedBookings.length > 0 && (
+                <div className="grid gap-3 sm:grid-cols-2 pt-2">
+                  {stayEndedBookings.map((b) => (
+                    <div
+                      key={b._id}
+                      className="rounded-lg border border-amber-200 bg-white p-3.5 text-xs space-y-1"
+                    >
+                      <div className="font-mono font-semibold text-[#542B32]">
+                        {b.bookingNumber} · Stay Ended
+                      </div>
+                      <div className="font-semibold text-[#1C1917]">
+                        {b.propertyId?.hotelName || b.propertyId?.name}
+                        {b.roomNumbers?.length ? ` · Room ${b.roomNumbers.join(', ')}` : ''}
+                      </div>
+                      <div className="text-[#57534E]">
+                        Booked Dates: {String(b.checkIn).slice(0, 10)} → {String(b.checkOut).slice(0, 10)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {upcomingBookings.length > 0 && (
                 <div className="grid gap-3 sm:grid-cols-2 pt-2">
                   {upcomingBookings.map((b) => (

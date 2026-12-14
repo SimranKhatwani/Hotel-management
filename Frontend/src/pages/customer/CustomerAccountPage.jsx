@@ -649,8 +649,21 @@ export default function CustomerAccountPage() {
               <span className="text-slate-500">Guests</span>
               <span>{selectedBooking.adults} Adults, {selectedBooking.children} Children</span>
             </div>
+            {Array.isArray(selectedBooking.extraCharges) && selectedBooking.extraCharges.length > 0 && (
+              <div className="space-y-1.5 border-t border-dashed pt-3">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[#8A6A33]">
+                  Room Service &amp; Folio Charges
+                </div>
+                {selectedBooking.extraCharges.map((ch) => (
+                  <div key={ch.id || ch.referenceId || ch.description} className="flex justify-between text-xs gap-2">
+                    <span className="text-slate-600 truncate">{ch.description}</span>
+                    <span className="font-mono tabular-nums shrink-0">{formatINR(ch.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex justify-between border-t pt-3">
-              <span className="font-semibold">Total Amount (incl. GST)</span>
+              <span className="font-semibold">Total Final Bill (incl. GST)</span>
               <span className="font-semibold text-[#542B32] tabular-nums">
                 {formatINR(selectedBooking.pricing.totalAmount)}
               </span>
@@ -659,6 +672,14 @@ export default function CustomerAccountPage() {
               <span className="text-slate-500">Paid Amount</span>
               <span className="tabular-nums">{formatINR(selectedBooking.paidAmount)}</span>
             </div>
+            {Number(selectedBooking.balanceDue ?? Math.max(0, selectedBooking.pricing.totalAmount - selectedBooking.paidAmount)) > 0.01 && (
+              <div className="flex justify-between font-semibold text-amber-800">
+                <span>Balance Due at Hotel</span>
+                <span className="tabular-nums">
+                  {formatINR(selectedBooking.balanceDue ?? Math.max(0, selectedBooking.pricing.totalAmount - selectedBooking.paidAmount))}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </Modal>

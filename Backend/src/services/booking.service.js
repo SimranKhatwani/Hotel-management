@@ -10,6 +10,8 @@ import {
   Booking,
   BookingRoom,
   Coupon,
+  Folio,
+  FolioCharge,
   Property,
   RateRule,
   Room,
@@ -22,6 +24,7 @@ import {
   BOOKING_SOURCES,
   BOOKING_STATUS,
   ENTITY_STATUS,
+  FOLIO_CHARGE_TYPES,
   INVOICE_STATUS,
   MEAL_PLAN_SURCHARGES,
   ROOM_STATUS,
@@ -609,6 +612,78 @@ export async function createBooking({
   return result;
 }
 
+async function attachFolioSummariesToBookings(rawBookings = []) {
+  if (!rawBookings.length) return [];
+  const bookingIds = rawBookings.map((b) => b._id).filter(Boolean);
+  const folios = await Folio.find({ bookingId: { $in: bookingIds } }).lean();
+  const folioIds = folios.map((f) => f._id);
+  const nonRoomCharges = folioIds.length
+    ? await FolioCharge.find({
+        folioId: { $in: folioIds },
+        chargeType: { $ne: FOLIO_CHARGE_TYPES.ROOM },
+        amount: { $gt: 0 },
+      })
+        .sort({ createdAt: 1 })
+        .lean()
+    : [];
+
+  const folioByBookingId = new Map(folios.map((f) => [String(f.bookingId), f]));
+  const chargesByFolioId = new Map();
+  for (const ch of nonRoomCharges) {
+    const key = String(ch.folioId);
+    const list = chargesByFolioId.get(key) || [];
+    list.push({
+      id: ch._id,
+      chargeType: ch.chargeType,
+      description: ch.description,
+      baseAmount: Number(ch.baseAmount || 0),
+      taxAmount: Number(ch.taxAmount || 0),
+      amount: Number(ch.amount || 0),
+      referenceId: ch.referenceId || null,
+      createdAt: ch.createdAt,
+    });
+    chargesByFolioId.set(key, list);
+  }
+
+  return rawBookings.map((b) => {
+    const folio = folioByBookingId.get(String(b._id));
+    const extraCharges = folio ? chargesByFolioId.get(String(folio._id)) || [] : [];
+    const extrasBaseTotal = Number(
+      extraCharges.reduce((s, c) => s + Number(c.baseAmount || 0), 0).toFixed(2)
+    );
+    const extrasTaxTotal = Number(
+      extraCharges.reduce((s, c) => s + Number(c.taxAmount || 0), 0).toFixed(2)
+    );
+    const extrasTotal = Number(
+      extraCharges.reduce((s, c) => s + Number(c.amount || 0), 0).toFixed(2)
+    );
+    const roomTotal = Number(b.totalAmount || 0);
+    const totalCharges = folio
+      ? Number(folio.totalCharges || 0)
+      : Number((roomTotal + extrasTotal).toFixed(2));
+    const totalPaid = folio ? Number(folio.totalPaid || 0) : 0;
+    const balanceDue = folio
+      ? Number(folio.balanceDue || 0)
+      : Math.max(0, Number((totalCharges - totalPaid).toFixed(2)));
+
+    return {
+      ...b,
+      extraCharges,
+      folioSummary: {
+        folioId: folio?._id || null,
+        status: folio?.status || 'OPEN',
+        roomTotal,
+        extrasBaseTotal,
+        extrasTaxTotal,
+        extrasTotal,
+        totalCharges,
+        totalPaid,
+        balanceDue,
+      },
+    };
+  });
+}
+
 export async function listBookings({ tenantId, callerUser, callerRole, membership, query }) {
   const { page, limit, skip } = parsePagination(query);
   const filter = { tenantId };
@@ -663,7 +738,7 @@ export async function listBookings({ tenantId, callerUser, callerRole, membershi
     }
   }
 
-  const bookings = rawBookings.map((b) => {
+  const bookingsWithRooms = rawBookings.map((b) => {
     const assignedRooms = roomsByBookingId.get(b._id.toString()) || [];
     return {
       ...b,
@@ -672,6 +747,8 @@ export async function listBookings({ tenantId, callerUser, callerRole, membershi
       roomNumbers: assignedRooms.map((br) => br.roomId?.roomNumber).filter(Boolean),
     };
   });
+
+  const bookings = await attachFolioSummariesToBookings(bookingsWithRooms);
 
   return {
     bookings,
@@ -713,7 +790,8 @@ export async function getBookingById({
     .populate({ path: 'categoryId', select: 'name basePrice' })
     .lean();
 
-  return { booking, rooms };
+  const [enrichedBooking] = await attachFolioSummariesToBookings([booking]);
+  return { booking: enrichedBooking, rooms };
 }
 
 export async function updateBooking({
@@ -1241,7 +1319,7 @@ export async function listCustomerBookings({ customerUserId, query }) {
   const filter = { customerUserId };
   if (query.bookingStatus) filter.bookingStatus = query.bookingStatus.toUpperCase();
 
-  const [bookings, total] = await Promise.all([
+  const [rawCustomerBookings, total] = await Promise.all([
     Booking.find(filter)
       .populate({ path: 'propertyId', select: 'name hotelName slug city address' })
       .sort({ createdAt: -1 })
@@ -1250,6 +1328,8 @@ export async function listCustomerBookings({ customerUserId, query }) {
       .lean(),
     Booking.countDocuments(filter),
   ]);
+
+  const bookings = await attachFolioSummariesToBookings(rawCustomerBookings);
 
   return {
     bookings,
@@ -1272,5 +1352,6 @@ export async function getCustomerBookingById({ bookingId, customerUserId }) {
     .populate({ path: 'categoryId', select: 'name' })
     .lean();
 
-  return { booking, rooms };
+  const [enrichedBooking] = await attachFolioSummariesToBookings([booking]);
+  return { booking: enrichedBooking, rooms };
 }

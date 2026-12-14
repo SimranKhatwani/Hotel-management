@@ -475,6 +475,7 @@ export function HotelSaaSProvider({ children }) {
         mapBooking(booking, {
           rooms,
           payments: rawPayments,
+          folios: foliosRes?.folios || [],
           categoriesById,
           fallbackPropertyId: activeBranchId,
         })

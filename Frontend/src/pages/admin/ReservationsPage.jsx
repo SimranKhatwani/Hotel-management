@@ -167,21 +167,41 @@ export default function ReservationsPage() {
             checkIn: editForm.checkIn,
           })
         : editForm.originalPricing.nightlyRate;
-    return calculatePricingBreakdown({
+    const roomBreakdown = calculatePricingBreakdown({
       nightlyRate: rate,
       nights,
       roomCount: Math.max(1, (editForm.assignedRoomIds || []).length),
-      extraServicesTotal: editForm.extrasTotal || 0,
+      extraServicesTotal: 0,
       mealPlanExtraPerNight: 0,
       discount: editForm.originalPricing.discount || 0,
       gstRateOverride: tenant.settings?.gstRate ?? editForm.originalPricing.gstRate,
     });
+    const extrasBase = Number(editForm.extrasBaseTotal || 0);
+    const extrasTax = Number(editForm.extrasTaxTotal || 0);
+    const extrasGrand = Number(editForm.extrasTotal || extrasBase + extrasTax);
+    return {
+      ...roomBreakdown,
+      extrasBaseTotal: extrasBase,
+      extrasTaxTotal: extrasTax,
+      extrasTotal: extrasGrand,
+      gstAmount: Number((roomBreakdown.gstAmount + extrasTax).toFixed(2)),
+      totalAmount: Number((roomBreakdown.totalAmount + extrasGrand).toFixed(2)),
+    };
   }, [editForm, categories, state.rateRules, tenant.id, tenant.settings]);
 
   const openEditModal = (booking) => {
-    const extrasTotal =
+    const fallbackExtras =
       (booking.extraCharges || []).reduce((s, c) => s + Number(c.amount || 0), 0) +
       (booking.selectedServices || []).reduce((s, x) => s + Number(x.price || 0), 0);
+    const extrasTotal = Number(booking.pricing?.extrasTotal ?? fallbackExtras);
+    const extrasBaseTotal = Number(
+      booking.pricing?.extrasBaseTotal ??
+        (booking.extraCharges || []).reduce((s, c) => s + Number(c.baseAmount || 0), 0)
+    );
+    const extrasTaxTotal = Number(
+      booking.pricing?.extrasTaxTotal ??
+        (booking.extraCharges || []).reduce((s, c) => s + Number(c.taxAmount || 0), 0)
+    );
     const resolvedCategoryId =
       booking.categoryId ||
       categories.find((c) => c.name === booking.categoryName)?.id ||
@@ -211,6 +231,8 @@ export default function ReservationsPage() {
       paidAmount: booking.paidAmount || 0,
       notes: booking.notes || '',
       originalPricing: booking.pricing,
+      extrasBaseTotal,
+      extrasTaxTotal,
       extrasTotal,
     });
   };
@@ -436,8 +458,18 @@ export default function ReservationsPage() {
                         <div className="text-[11px] text-[#6B655C] mt-0.5">{b.paymentMethod}</div>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-[#1C1917]">
-                      {formatINR(b.pricing.totalAmount)}
+                    <td className="px-4 py-3.5 text-right font-mono text-xs tabular-nums text-[#1C1917]">
+                      <div className="font-semibold">{formatINR(b.pricing.totalAmount)}</div>
+                      {Number(b.pricing.extrasTotal || 0) > 0 && (
+                        <div className="text-[10px] text-[#8A6A33]">
+                          +Service {formatINR(b.pricing.extrasTotal)}
+                        </div>
+                      )}
+                      {Number(b.balanceDue ?? Math.max(0, b.pricing.totalAmount - b.paidAmount)) > 0.01 && (
+                        <div className="text-[10px] font-semibold text-amber-800">
+                          Due {formatINR(b.balanceDue ?? Math.max(0, b.pricing.totalAmount - b.paidAmount))}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -1008,8 +1040,30 @@ export default function ReservationsPage() {
             )}
 
             <div className="space-y-1.5 border-t border-[#E6E0D4] pt-3">
+              <div className="flex justify-between text-xs">
+                <span className="text-[#6B655C]">Room Stay ({viewBooking.nights}n incl. GST)</span>
+                <span className="font-mono tabular-nums">
+                  {formatINR(
+                    viewBooking.pricing.roomTotalAmount ??
+                      Math.max(0, viewBooking.pricing.totalAmount - Number(viewBooking.pricing.extrasTotal || 0))
+                  )}
+                </span>
+              </div>
+              {Array.isArray(viewBooking.extraCharges) && viewBooking.extraCharges.length > 0 && (
+                <div className="space-y-1 py-1.5 border-y border-dashed border-[#E6E0D4]">
+                  <div className="text-[11px] uppercase tracking-wider text-[#8A6A33] font-semibold">
+                    Room Service &amp; Folio Charges
+                  </div>
+                  {viewBooking.extraCharges.map((ch) => (
+                    <div key={ch.id || ch.referenceId || ch.description} className="flex justify-between text-xs gap-3">
+                      <span className="text-[#44403C] truncate">{ch.description}</span>
+                      <span className="font-mono tabular-nums shrink-0">{formatINR(ch.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="flex justify-between">
-                <span className="text-[#6B655C]">Total Folio (incl. GST)</span>
+                <span className="text-[#6B655C]">Total Final Bill (incl. GST)</span>
                 <strong className="font-mono tabular-nums">
                   {formatINR(viewBooking.pricing.totalAmount)}
                 </strong>
@@ -1021,9 +1075,9 @@ export default function ReservationsPage() {
                 </span>
               </div>
               <div className="flex justify-between font-semibold">
-                <span>Balance Due</span>
+                <span>Pending Balance Due</span>
                 <span className="font-mono tabular-nums text-[#542B32]">
-                  {formatINR(Math.max(0, viewBooking.pricing.totalAmount - viewBooking.paidAmount))}
+                  {formatINR(viewBooking.balanceDue ?? Math.max(0, viewBooking.pricing.totalAmount - viewBooking.paidAmount))}
                 </span>
               </div>
             </div>

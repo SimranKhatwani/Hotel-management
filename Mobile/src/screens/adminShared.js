@@ -131,12 +131,21 @@ export function buildAdminDashboardState({
       .filter((p) => p.paymentType !== 'REFUND' && ['SUCCESS', 'PARTIALLY_REFUNDED'].includes(String(p.status || '').toUpperCase()))
       .reduce((sum, p) => sum + Number(p.amount || 0) - Number(p.refundedAmount || 0), 0);
 
-    const totalAmount = Number(b.totalAmount || 0);
-    const paidAmount = successfulPaid > 0
-      ? successfulPaid
-      : String(b.paymentStatus || '').toUpperCase() === 'PAID'
-      ? totalAmount
-      : 0;
+    const folioSummary = b.folioSummary || null;
+    const totalAmount = Number(folioSummary?.totalCharges ?? b.totalAmount ?? 0);
+    const extrasTotal = Number(folioSummary?.extrasTotal || 0);
+    const paidAmount =
+      folioSummary?.totalPaid !== undefined && folioSummary?.totalPaid !== null
+        ? Number(folioSummary.totalPaid)
+        : successfulPaid > 0
+        ? successfulPaid
+        : String(b.paymentStatus || '').toUpperCase() === 'PAID'
+        ? totalAmount
+        : 0;
+    const balanceDue =
+      folioSummary?.balanceDue !== undefined && folioSummary?.balanceDue !== null
+        ? Number(folioSummary.balanceDue)
+        : Math.max(0, totalAmount - paidAmount);
 
     const assignedRooms = Array.isArray(b.assignedRooms) ? b.assignedRooms : [];
     const roomNumbers = Array.isArray(b.roomNumbers) && b.roomNumbers.length
@@ -144,7 +153,11 @@ export function buildAdminDashboardState({
       : assignedRooms.map((ar) => ar.roomId?.roomNumber).filter(Boolean);
     const categoryName = assignedRooms[0]?.categoryId?.name || b.categoryId?.name || 'Suite';
     const rawStatus = String(b.bookingStatus || '').toUpperCase();
-    const rawPaymentStatus = String(b.paymentStatus || '').toUpperCase();
+    let rawPaymentStatus = String(b.paymentStatus || '').toUpperCase();
+    if (rawPaymentStatus !== 'REFUNDED') {
+      if (balanceDue <= 0.01 && paidAmount > 0) rawPaymentStatus = 'PAID';
+      else if (paidAmount > 0 && balanceDue > 0.01) rawPaymentStatus = 'PARTIALLY_PAID';
+    }
 
     return {
       id: b._id,
@@ -161,8 +174,9 @@ export function buildAdminDashboardState({
       rawPaymentStatus,
       paymentStatusLabel: PAYMENT_STATUS_LABEL[rawPaymentStatus] || 'Pending',
       totalAmount,
+      extrasTotal,
       paidAmount,
-      balanceDue: Math.max(0, totalAmount - paidAmount),
+      balanceDue,
       createdAt: b.createdAt || b.checkIn,
     };
   });

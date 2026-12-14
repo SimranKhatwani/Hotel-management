@@ -78,11 +78,18 @@ export default function BookingConfirmationPage() {
       ...(booking.pricing.mealPlanTotal > 0
         ? [{ title: `Meal Plan (${booking.mealPlanLabel || 'Included'})`, qtyLabel: '1', amount: booking.pricing.mealPlanTotal }]
         : []),
-      ...(booking.pricing.extrasTotal > 0
-        ? [{ title: 'In-Room Dining & Additional Services', qtyLabel: '1', amount: booking.pricing.extrasTotal }]
+      ...(Array.isArray(booking.extraCharges) && booking.extraCharges.length > 0
+        ? booking.extraCharges.map((ch) => ({
+            title: ch.description || 'Room Service / Folio Charge',
+            subtitle: `Incl. Tax: ${formatINR(ch.amount)}`,
+            qtyLabel: '1',
+            amount: Number(ch.baseAmount || ch.amount || 0),
+          }))
+        : booking.pricing.extrasTotal > 0
+        ? [{ title: 'In-Room Dining & Additional Services', qtyLabel: '1', amount: booking.pricing.extrasBaseTotal ?? booking.pricing.extrasTotal }]
         : []),
     ],
-    subtotal: Math.max(0, booking.pricing.roomSubtotal + booking.pricing.mealPlanTotal + booking.pricing.extrasTotal - (booking.pricing.discount || 0)),
+    subtotal: Math.max(0, booking.pricing.roomSubtotal + booking.pricing.mealPlanTotal + (booking.pricing.extrasBaseTotal ?? booking.pricing.extrasTotal) - (booking.pricing.discount || 0)),
     discountAmount: booking.pricing.discount || 0,
     gstRate: booking.pricing.gstRate,
     gstAmount: booking.pricing.gstAmount,

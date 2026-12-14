@@ -223,7 +223,21 @@ export function AdminOperationsView({
                 {roomNums ? ` · Room ${roomNums}` : ''}
               </Text>
               <View style={adminStyles.rowBetween}>
-                <Text style={adminStyles.cardPrice}>{money(b.totalAmount)}</Text>
+                <View>
+                  <Text style={adminStyles.cardPrice}>
+                    {money(b.folioSummary?.totalCharges ?? b.totalAmount)}
+                  </Text>
+                  {Number(b.folioSummary?.extrasTotal || 0) > 0 && (
+                    <Text style={adminStyles.metaText}>
+                      Incl. Service {money(b.folioSummary.extrasTotal)}
+                    </Text>
+                  )}
+                  {Number(b.folioSummary?.balanceDue || 0) > 0.01 && (
+                    <Text style={[adminStyles.metaText, { color: '#9A3412', fontWeight: '700' }]}>
+                      Pending Due {money(b.folioSummary.balanceDue)}
+                    </Text>
+                  )}
+                </View>
                 <StatusChip label={b.paymentStatus || 'UNPAID'} tone={statusTone(b.paymentStatus)} />
               </View>
               {canEdit && (
