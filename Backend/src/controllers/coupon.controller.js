@@ -55,6 +55,9 @@ export const validateCoupon = asyncHandler(async (req, res) => {
     code: req.body.code,
     bookingAmount: Number(req.body.bookingAmount),
     categoryIds: req.body.categoryIds || [],
+    customerUserId: req.user?.accountType === ACCOUNT_TYPES.CUSTOMER ? req.user._id : null,
+    guestEmail: req.body.guestEmail || (req.user?.accountType === ACCOUNT_TYPES.CUSTOMER ? req.user.email : null),
+    guestPhone: req.body.guestPhone || (req.user?.accountType === ACCOUNT_TYPES.CUSTOMER ? req.user.phone : null),
   });
 
   return sendSuccess(res, {
@@ -63,8 +66,11 @@ export const validateCoupon = asyncHandler(async (req, res) => {
     data: {
       valid: true,
       code: coupon.code,
+      title: coupon.title || `${coupon.code} Offer`,
       discountType: coupon.discountType,
       discountValue: coupon.discountValue,
+      conditionType: coupon.conditionType || 'NONE',
+      perUserLimit: coupon.perUserLimit ?? null,
       discountAmount,
     },
   });

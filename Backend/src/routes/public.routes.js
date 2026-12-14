@@ -104,6 +104,7 @@ router.get(
 );
 router.post(
   '/hotels/:propertyId/coupons/validate',
+  optionalAuthenticateUser,
   propertyIdValidation,
   validateRequest,
   publicController.validateHotelCoupon

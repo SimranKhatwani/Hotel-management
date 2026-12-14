@@ -384,7 +384,7 @@ export default function HotelDetailsPage() {
                           className="px-4 py-2 text-xs font-semibold text-white rounded-md disabled:opacity-45 cursor-pointer"
                           style={{ backgroundColor: primaryColor }}
                         >
-                          {canBook ? 'Book Now' : 'Sold Out'}
+                          {canBook ? 'Book Now' : availCount === 0 ? 'Rooms Full' : 'Insufficient Rooms'}
                         </button>
                       </div>
                     </div>

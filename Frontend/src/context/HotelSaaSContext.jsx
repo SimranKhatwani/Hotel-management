@@ -1049,6 +1049,9 @@ export function HotelSaaSProvider({ children }) {
           adults: Number(payload.adults || 1),
           children: Number(payload.children || 0),
           source: SOURCE_TO_API[payload.source] || 'WALK_IN',
+          ...(payload.statusOverride
+            ? { bookingStatus: BOOKING_STATUS_TO_API[payload.statusOverride] || 'CONFIRMED' }
+            : {}),
           couponCode: payload.couponCode || undefined,
           specialRequests: payload.guestDetails?.specialRequests || payload.notes || '',
           guest: {
@@ -1195,22 +1198,7 @@ export function HotelSaaSProvider({ children }) {
           await adminApi.updateBooking(bookingId, payload);
         }
 
-        if (updates.status && updates.status !== existingBooking?.status) {
-          if (updates.status === 'Checked-in') {
-            await adminApi.checkIn(bookingId);
-          } else if (updates.status === 'Checked-out') {
-            await adminApi.checkOut(bookingId);
-          } else if (updates.status === 'Cancelled') {
-            await adminApi.cancelBooking(bookingId, 'Cancelled by Hotel Admin');
-          } else {
-            await adminApi.updateBookingStatus(
-              bookingId,
-              BOOKING_STATUS_TO_API[updates.status] || updates.status
-            );
-          }
-        }
-
-        // Sync payment status & paid amount changes directly with backend Payments & Folio
+        // Sync payment status & paid amount changes BEFORE check-out so final folio balance settles first
         const paymentChanged =
           (updates.paymentStatus && updates.paymentStatus !== existingBooking?.paymentStatus) ||
           (updates.paidAmount !== undefined &&
@@ -1247,6 +1235,24 @@ export function HotelSaaSProvider({ children }) {
                 notes: 'Recorded from Reservation Edit',
               });
             }
+          }
+        }
+
+        if (updates.status && updates.status !== existingBooking?.status) {
+          if (updates.status === 'Checked-in') {
+            if (existingBooking?.status === 'Pending') {
+              await adminApi.updateBookingStatus(bookingId, 'CONFIRMED');
+            }
+            await adminApi.checkIn(bookingId);
+          } else if (updates.status === 'Checked-out') {
+            await adminApi.checkOut(bookingId);
+          } else if (updates.status === 'Cancelled') {
+            await adminApi.cancelBooking(bookingId, 'Cancelled by Hotel Admin');
+          } else {
+            await adminApi.updateBookingStatus(
+              bookingId,
+              BOOKING_STATUS_TO_API[updates.status] || updates.status
+            );
           }
         }
       }
@@ -1602,8 +1608,10 @@ export function HotelSaaSProvider({ children }) {
   // ==================== COUPONS & RATES ====================
   const saveCoupon = async (_branchId, payload) => {
     try {
+      const conditionType = String(payload.conditionType || 'NONE').toUpperCase();
       const body = {
         code: String(payload.code || '').trim().toUpperCase(),
+        title: String(payload.title || '').trim() || `${String(payload.code || '').trim().toUpperCase()} Offer`,
         discountType: String(payload.discountType).toUpperCase() === 'FIXED' ? 'FIXED' : 'PERCENTAGE',
         discountValue: Number(payload.discountValue),
         minimumBookingAmount: Number(payload.minBookingAmount || 0),
@@ -1611,6 +1619,13 @@ export function HotelSaaSProvider({ children }) {
         validFrom: payload.startDate,
         validUntil: payload.expiryDate,
         usageLimit: payload.usageLimit ? Number(payload.usageLimit) : null,
+        conditionType,
+        perUserLimit:
+          conditionType === 'FIRST_BOOKING'
+            ? Math.max(1, Number(payload.perUserLimit || 1))
+            : payload.perUserLimit
+            ? Math.max(1, Number(payload.perUserLimit))
+            : null,
         status: payload.active === false ? 'INACTIVE' : 'ACTIVE',
       };
       if (payload.id) {

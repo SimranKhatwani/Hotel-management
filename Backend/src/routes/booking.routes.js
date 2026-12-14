@@ -26,6 +26,7 @@ const createBookingValidation = [
   body('adults').optional().isInt({ min: 1 }),
   body('children').optional().isInt({ min: 0 }),
   body('source').optional().isIn(Object.values(BOOKING_SOURCES)),
+  body('bookingStatus').optional().isIn([BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED]),
   body('couponCode').optional({ nullable: true, checkFalsy: true }).trim(),
 ];
 

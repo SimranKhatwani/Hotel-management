@@ -183,6 +183,8 @@ export default function RoomDetailsPage() {
                 >
                   {availLoading
                     ? 'Checking availability…'
+                    : availableCount === 0
+                    ? 'Rooms Full'
                     : `${availableCount} ${availableCount === 1 ? 'room' : 'rooms'} available`}
                 </span>
               </div>
@@ -289,6 +291,8 @@ export default function RoomDetailsPage() {
                   ? 'Checking Room Availability…'
                   : canProceed
                   ? 'Continue to Reservation'
+                  : availableCount === 0
+                  ? 'Rooms Full for Selected Dates'
                   : 'Insufficient Inventory for Selected Dates'}
               </button>
             </div>

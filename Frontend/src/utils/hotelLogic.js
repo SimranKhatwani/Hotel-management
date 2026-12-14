@@ -82,12 +82,19 @@ export function getAvailableRoomsForCategory(
   checkOut,
   excludeBookingId = null
 ) {
-  return (rooms || []).filter(
-    (r) =>
-      r.tenantId === tenantId &&
-      r.categoryId === categoryId &&
-      isRoomAvailableForDates(r, bookings, blockedDates, checkIn, checkOut, excludeBookingId)
-  );
+  return (rooms || [])
+    .filter(
+      (r) =>
+        r.tenantId === tenantId &&
+        r.categoryId === categoryId &&
+        isRoomAvailableForDates(r, bookings, blockedDates, checkIn, checkOut, excludeBookingId)
+    )
+    .sort((a, b) =>
+      String(a.roomNumber || '').localeCompare(String(b.roomNumber || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
 }
 
 export function getEffectiveNightlyRate({

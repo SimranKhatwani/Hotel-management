@@ -278,25 +278,38 @@ async function resolveRoomsToAllocate({
       throw new ApiError(404, `Active room category ${item.categoryId} not found in this branch.`);
     }
 
-    const candidateRooms = await Room.find({
+    const rawCandidateRooms = await Room.find({
       tenantId,
       propertyId,
       categoryId: activeCategory._id,
       isDeleted: false,
       status: { $nin: [ROOM_STATUS.MAINTENANCE, ROOM_STATUS.BLOCKED] },
     })
-      .sort({ roomNumber: 1 })
       .session(session)
       .lean();
+
+    const candidateRooms = [...rawCandidateRooms].sort((a, b) =>
+      String(a.roomNumber || '').localeCompare(String(b.roomNumber || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
 
     const freeRooms = candidateRooms.filter(
       (r) => !unavailableIds.has(r._id.toString()) && !usedInThisTx.has(r._id.toString())
     );
 
+    if (freeRooms.length === 0) {
+      throw new ApiError(
+        409,
+        `Rooms Full: All rooms in ${activeCategory.name} are already booked for the selected dates.`
+      );
+    }
+
     if (freeRooms.length < quantity) {
       throw new ApiError(
         409,
-        `Insufficient room availability for category ${activeCategory.name}: requested ${quantity}, available ${freeRooms.length}.`
+        `Rooms Full: Only ${freeRooms.length} room(s) available in ${activeCategory.name} for the selected dates (requested ${quantity}).`
       );
     }
 
@@ -428,12 +441,21 @@ export async function createBooking({
     let discountAmount = 0;
     let appliedCoupon = null;
     if (payload.couponCode) {
+      const guestInputForCoupon = payload.guest || {
+        email: payload.guestEmail || callerUser?.email,
+        phone: payload.guestPhone || callerUser?.phone,
+      };
       const couponResult = await validateAndCalculateCoupon(
         {
           tenantId: effectiveTenantId,
           code: payload.couponCode,
           bookingAmount: subtotal,
           categoryIds,
+          customerUserId:
+            callerUser?.accountType === ACCOUNT_TYPES.CUSTOMER ? callerUser._id : null,
+          guestId: payload.guestId || null,
+          guestEmail: guestInputForCoupon?.email || null,
+          guestPhone: guestInputForCoupon?.phone || null,
         },
         session
       );
@@ -1095,7 +1117,7 @@ export async function updateBookingStatus({
 
   const ALLOWED_STATUS_TRANSITIONS = {
     [BOOKING_STATUS.PENDING]: new Set([BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.NO_SHOW]),
-    [BOOKING_STATUS.CONFIRMED]: new Set([BOOKING_STATUS.NO_SHOW]),
+    [BOOKING_STATUS.CONFIRMED]: new Set([BOOKING_STATUS.PENDING, BOOKING_STATUS.NO_SHOW]),
   };
 
   const allowedNext = ALLOWED_STATUS_TRANSITIONS[booking.bookingStatus];

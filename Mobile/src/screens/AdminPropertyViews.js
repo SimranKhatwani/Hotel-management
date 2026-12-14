@@ -584,13 +584,31 @@ export function AdminPropertyView({
 
   if (moduleId === 'coupons') {
     const coupons = data.coupons || [];
+    const formatCond = (c) => {
+      if (c?.conditionType === 'FIRST_BOOKING') return 'First Booking Only (1×)';
+      if (c?.perUserLimit) return `Max ${c.perUserLimit}× per guest`;
+      return 'Any Booking · Unlimited';
+    };
     return (
       <>
         {canEdit && (
           <View style={adminStyles.headerActions}>
             <Text style={adminStyles.cardSub}>{coupons.length} promo coupon(s)</Text>
             <Pressable
-              onPress={() => openForm('coupon', { code: '', discountType: 'PERCENTAGE', discountValue: '15', minimumBookingAmount: '0', validFrom: toIsoDate(new Date()), validUntil: addDays(toIsoDate(new Date()), 60) })}
+              onPress={() => openForm('coupon', {
+                _id: null,
+                code: '',
+                title: '',
+                discountType: 'PERCENTAGE',
+                discountValue: '15',
+                minimumBookingAmount: '0',
+                maximumDiscount: '',
+                conditionType: 'NONE',
+                perUserLimit: '',
+                usageLimit: '',
+                validFrom: toIsoDate(new Date()),
+                validUntil: addDays(toIsoDate(new Date()), 60),
+              })}
               style={adminStyles.actionBtn}
             >
               <Text style={adminStyles.actionBtnText}>+ Create Coupon</Text>
@@ -610,10 +628,31 @@ export function AdminPropertyView({
                 {c.discountType === 'PERCENTAGE' ? `${c.discountValue}% off` : `${money(c.discountValue)} off`}
               </Text>
               <Text style={adminStyles.cardSub}>
-                Min booking {money(c.minimumBookingAmount)} · Valid until {formatShortDate(c.validUntil)}
+                Condition: {formatCond(c)} · Min {money(c.minimumBookingAmount)} · Till {formatShortDate(c.validUntil)}
               </Text>
               {canEdit && (
                 <View style={adminStyles.wrapRow}>
+                  <Pressable
+                    onPress={() => openForm('coupon', {
+                      _id: c._id,
+                      code: c.code || '',
+                      title: c.title || '',
+                      discountType: c.discountType || 'PERCENTAGE',
+                      discountValue: String(c.discountValue || 10),
+                      minimumBookingAmount: String(c.minimumBookingAmount || 0),
+                      maximumDiscount: c.maximumDiscount ? String(c.maximumDiscount) : '',
+                      conditionType: c.conditionType || 'NONE',
+                      perUserLimit: c.perUserLimit ? String(c.perUserLimit) : '',
+                      usageLimit: c.usageLimit ? String(c.usageLimit) : '',
+                      validFrom: toIsoDate(c.validFrom),
+                      validUntil: toIsoDate(c.validUntil),
+                      status: st,
+                    })}
+                    style={adminStyles.secondaryBtn}
+                    disabled={mutating}
+                  >
+                    <Text style={adminStyles.secondaryBtnText}>Edit</Text>
+                  </Pressable>
                   <Pressable onPress={() => runAction(() => helpers.updateCoupon(c._id, { status: st === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }))} style={adminStyles.secondaryBtn} disabled={mutating}>
                     <Text style={adminStyles.secondaryBtnText}>{st === 'ACTIVE' ? 'Pause' : 'Activate'}</Text>
                   </Pressable>
@@ -628,31 +667,61 @@ export function AdminPropertyView({
 
         <FormModal
           visible={modalState.activeModal === 'coupon'}
-          title="Create Promotional Coupon"
+          title={form._id ? 'Edit Promotional Coupon' : 'Create Promotional Coupon'}
           onClose={closeForm}
           busy={mutating}
           onSubmit={() => {
             if (!form.code?.trim()) return;
+            const cond = String(form.conditionType || 'NONE').toUpperCase();
+            const payload = {
+              code: form.code.trim().toUpperCase(),
+              title: form.title?.trim() || `${form.code.trim().toUpperCase()} Offer`,
+              discountType: form.discountType,
+              discountValue: Number(form.discountValue || 10),
+              minimumBookingAmount: Number(form.minimumBookingAmount || 0),
+              maximumDiscount: form.maximumDiscount ? Number(form.maximumDiscount) : null,
+              conditionType: cond,
+              perUserLimit: cond === 'FIRST_BOOKING' ? 1 : form.perUserLimit ? Number(form.perUserLimit) : null,
+              usageLimit: form.usageLimit ? Number(form.usageLimit) : null,
+              validFrom: form.validFrom,
+              validUntil: form.validUntil,
+              status: form.status || 'ACTIVE',
+            };
             return runAction(async () => {
-              await helpers.createCoupon({
-                code: form.code.trim().toUpperCase(),
-                discountType: form.discountType,
-                discountValue: Number(form.discountValue || 10),
-                minimumBookingAmount: Number(form.minimumBookingAmount || 0),
-                validFrom: form.validFrom,
-                validUntil: form.validUntil,
-                status: 'ACTIVE',
-              });
+              if (form._id) {
+                await helpers.updateCoupon(form._id, payload);
+              } else {
+                await helpers.createCoupon(payload);
+              }
               closeForm();
             });
           }}
         >
-          <Field label="Coupon Code *" value={form.code} onChangeText={(v) => setForm({ ...form, code: v })} autoCapitalize="characters" placeholder="HERITAGE15" />
+          <Field label="Coupon Code *" value={form.code} onChangeText={(v) => setForm({ ...form, code: v })} autoCapitalize="characters" placeholder="HERITAGE15" editable={!form._id} />
+          <Field label="Offer Title" value={form.title} onChangeText={(v) => setForm({ ...form, title: v })} placeholder="Welcome First Stay Offer" />
           <SelectChips label="Discount Type" options={['PERCENTAGE', 'FIXED']} value={form.discountType} onChange={(v) => setForm({ ...form, discountType: v })} />
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}><Field label="Value" value={form.discountValue} onChangeText={(v) => setForm({ ...form, discountValue: v })} keyboardType="number-pad" /></View>
             <View style={adminStyles.halfCol}><Field label="Min Spend (₹)" value={form.minimumBookingAmount} onChangeText={(v) => setForm({ ...form, minimumBookingAmount: v })} keyboardType="number-pad" /></View>
           </View>
+          <SelectChips
+            label="Condition Category"
+            options={[
+              { value: 'NONE', label: 'Any Booking' },
+              { value: 'FIRST_BOOKING', label: 'First Booking Only' },
+              { value: 'LIMITED_USES', label: 'Limit Per Guest' },
+            ]}
+            value={form.conditionType || 'NONE'}
+            onChange={(v) => setForm({ ...form, conditionType: v, perUserLimit: v === 'FIRST_BOOKING' ? '1' : form.perUserLimit })}
+          />
+          <Field
+            label="Max Applications Per Guest (Optional)"
+            value={form.conditionType === 'FIRST_BOOKING' ? '1' : form.perUserLimit}
+            onChangeText={(v) => setForm({ ...form, perUserLimit: v })}
+            keyboardType="number-pad"
+            placeholder="Blank = unlimited"
+            editable={form.conditionType !== 'FIRST_BOOKING'}
+          />
           <View style={adminStyles.halfRow}>
             <View style={adminStyles.halfCol}><Field label="Valid From" value={form.validFrom} onChangeText={(v) => setForm({ ...form, validFrom: v })} /></View>
             <View style={adminStyles.halfCol}><Field label="Valid Until" value={form.validUntil} onChangeText={(v) => setForm({ ...form, validUntil: v })} /></View>

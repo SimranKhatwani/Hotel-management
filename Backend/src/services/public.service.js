@@ -162,14 +162,14 @@ export async function getPublicCoupons(propertyId) {
       { $expr: { $lt: ['$usedCount', '$usageLimit'] } },
     ],
   })
-    .select('code discountType discountValue minimumBookingAmount maximumDiscount validFrom validUntil applicableCategories')
+    .select('code title discountType discountValue minimumBookingAmount maximumDiscount validFrom validUntil conditionType perUserLimit usageLimit usedCount applicableCategories')
     .sort({ validUntil: 1, discountValue: -1 })
     .lean();
 
   return { coupons };
 }
 
-export async function validatePublicCoupon({ propertyId, payload }) {
+export async function validatePublicCoupon({ propertyId, payload, callerUser = null }) {
   const { tenantId } = await getPublishedPropertyTenantOrThrow(propertyId);
   if (!payload?.code || !String(payload.code).trim()) {
     throw new ApiError(400, 'Coupon code is required.');
@@ -179,5 +179,8 @@ export async function validatePublicCoupon({ propertyId, payload }) {
     code: String(payload.code).trim().toUpperCase(),
     bookingAmount: Number(payload.bookingAmount || 0),
     categoryIds: Array.isArray(payload.categoryIds) ? payload.categoryIds : [],
+    customerUserId: callerUser?.accountType === 'CUSTOMER' ? callerUser._id : null,
+    guestEmail: payload.guestEmail || (callerUser?.accountType === 'CUSTOMER' ? callerUser.email : null),
+    guestPhone: payload.guestPhone || (callerUser?.accountType === 'CUSTOMER' ? callerUser.phone : null),
   });
 }

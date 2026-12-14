@@ -43,6 +43,7 @@ export const validateHotelCoupon = asyncHandler(async (req, res) => {
   const result = await publicService.validatePublicCoupon({
     propertyId: req.params.propertyId,
     payload: req.body,
+    callerUser: req.user || null,
   });
   return sendSuccess(res, { statusCode: 200, message: 'Coupon validated successfully', data: result });
 });

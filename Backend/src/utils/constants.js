@@ -122,6 +122,12 @@ export const COUPON_DISCOUNT_TYPES = Object.freeze({
   FIXED: 'FIXED',
 });
 
+export const COUPON_CONDITION_TYPES = Object.freeze({
+  NONE: 'NONE',
+  FIRST_BOOKING: 'FIRST_BOOKING',
+  LIMITED_USES: 'LIMITED_USES',
+});
+
 export const PAYMENT_METHODS = Object.freeze({
   CREDIT_CARD: 'CREDIT_CARD',
   DEBIT_CARD: 'DEBIT_CARD',

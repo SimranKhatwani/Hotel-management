@@ -998,7 +998,13 @@ export function HotelDetailScreen({ navigation, route }) {
             <Text style={styles.sectionLabel}>THE RESIDENCES</Text>
             <Text style={styles.hotelName}>{category.name || 'Room category'}</Text>
             <Text style={styles.muted}>{category.description || `${category.maxOccupancy || 2} guests · ${category.bedConfiguration || 'Palace accommodation'}`}</Text>
-            <Text style={styles.muted}>{availability ? `${availabilityEntry.availableCount} room(s) available` : 'Check dates for availability'}</Text>
+            <Text style={[styles.muted, availability && availabilityEntry.availableCount === 0 && { color: colors.crimson || '#991B1B', fontWeight: '700' }]}>
+              {availability
+                ? availabilityEntry.availableCount === 0
+                  ? 'Rooms Full for selected dates'
+                  : `${availabilityEntry.availableCount} room(s) available`
+                : 'Check dates for availability'}
+            </Text>
             {availabilityEntry.minStayTotal !== undefined && (
               <Text style={styles.price}>
                 From {money(Number(availabilityEntry.minStayTotal) * Math.max(1, Number(dates.numberOfRooms || 1)))} · {availabilityEntry.numberOfNights} nights · {Math.max(1, Number(dates.numberOfRooms || 1))} room(s)
@@ -1006,7 +1012,17 @@ export function HotelDetailScreen({ navigation, route }) {
             )}
             {!availability && category.basePrice !== undefined && <Text style={styles.price}>From {money(category.basePrice)} / night</Text>}
           </View>
-          <Text style={styles.linkText}>{!availability ? 'Availability required' : !canBook ? 'Does not meet this stay' : isSelected ? 'Selected' : 'Select room'}</Text>
+          <Text style={styles.linkText}>
+            {!availability
+              ? 'Availability required'
+              : availabilityEntry.availableCount === 0
+              ? 'Rooms Full'
+              : !canBook
+              ? 'Does not meet this stay'
+              : isSelected
+              ? 'Selected'
+              : 'Select room'}
+          </Text>
         </Card>
       </Pressable>;
     })}
@@ -1042,7 +1058,13 @@ export function HotelDetailScreen({ navigation, route }) {
                   style={[styles.filterChip, selected && styles.filterChipActive]}
                 >
                   <Text style={[styles.filterLabel, selected && styles.filterLabelActive]}>
-                    {cp.code} · {benefit}{cp.minimumBookingAmount > 0 ? ` (Min ${money(cp.minimumBookingAmount)})` : ''}
+                    {cp.code} · {benefit}
+                    {cp.minimumBookingAmount > 0 ? ` (Min ${money(cp.minimumBookingAmount)})` : ''}
+                    {cp.conditionType === 'FIRST_BOOKING'
+                      ? ' · 1st Booking Only'
+                      : cp.perUserLimit
+                      ? ` · Max ${cp.perUserLimit}×/guest`
+                      : ''}
                   </Text>
                 </Pressable>
               );

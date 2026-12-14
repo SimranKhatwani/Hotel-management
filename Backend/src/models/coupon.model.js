@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { COUPON_DISCOUNT_TYPES, ENTITY_STATUS } from '../utils/constants.js';
+import { COUPON_CONDITION_TYPES, COUPON_DISCOUNT_TYPES, ENTITY_STATUS } from '../utils/constants.js';
 
 const couponSchema = new mongoose.Schema(
   {
@@ -15,6 +15,12 @@ const couponSchema = new mongoose.Schema(
       uppercase: true,
       trim: true,
       maxlength: [40, 'Coupon code must not exceed 40 characters'],
+    },
+    title: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: [120, 'Coupon title must not exceed 120 characters'],
     },
     discountType: {
       type: String,
@@ -45,6 +51,16 @@ const couponSchema = new mongoose.Schema(
       required: true,
     },
     usageLimit: {
+      type: Number,
+      default: null,
+      min: 1,
+    },
+    conditionType: {
+      type: String,
+      enum: Object.values(COUPON_CONDITION_TYPES),
+      default: COUPON_CONDITION_TYPES.NONE,
+    },
+    perUserLimit: {
       type: Number,
       default: null,
       min: 1,

@@ -484,6 +484,26 @@ export default function ReservationsPage() {
                             Confirm
                           </button>
                         )}
+                        {b.status === 'Confirmed' && (
+                          <button
+                            type="button"
+                            onClick={() => updateBooking(b.id, { status: 'Checked-in' })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#1E3A5F] bg-[#EDF3F8] hover:bg-[#DCE7F2] border border-[#C4D6E8] rounded-md transition-colors cursor-pointer"
+                            title="Check in guest"
+                          >
+                            Check In
+                          </button>
+                        )}
+                        {b.status === 'Checked-in' && (
+                          <button
+                            type="button"
+                            onClick={() => updateBooking(b.id, { status: 'Checked-out' })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-[#173F35] bg-[#EEF6F2] hover:bg-[#DCECE4] border border-[#C5DED2] rounded-md transition-colors cursor-pointer"
+                            title="Check out guest"
+                          >
+                            Check Out
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(b)}
@@ -662,8 +682,16 @@ export default function ReservationsPage() {
           </div>
 
           <div className="p-3 bg-[#FAF8F4] border border-[#E6E0D4] rounded-lg text-xs text-[#57534E]">
-            Available rooms in category for selected dates:{' '}
-            <strong className="text-[#173F35] tabular-nums">{availableForCreate.length}</strong>
+            {availableForCreate.length > 0 ? (
+              <>
+                Available rooms in category for selected dates:{' '}
+                <strong className="text-[#173F35] tabular-nums">{availableForCreate.length}</strong>
+              </>
+            ) : (
+              <span className="font-semibold text-red-700">
+                Rooms Full: No rooms available in this category for {newForm.checkIn} to {newForm.checkOut}.
+              </span>
+            )}
           </div>
 
           <div>
@@ -686,9 +714,12 @@ export default function ReservationsPage() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-xs font-semibold bg-[#542B32] hover:bg-[#3F1F25] text-white rounded-lg cursor-pointer"
+              disabled={availableForCreate.length < Number(newForm.roomCount || 1)}
+              className="px-5 py-2 text-xs font-semibold bg-[#542B32] hover:bg-[#3F1F25] text-white rounded-lg cursor-pointer disabled:opacity-45"
             >
-              Create Reservation
+              {availableForCreate.length < Number(newForm.roomCount || 1)
+                ? 'Rooms Full'
+                : 'Create Reservation'}
             </button>
           </div>
         </form>

@@ -191,6 +191,8 @@ export default function BookingCheckoutPage() {
         code,
         bookingAmount: preDiscountSubtotal,
         categoryIds: category ? [category.id] : [],
+        ...(guestEmail.trim() ? { guestEmail: guestEmail.trim() } : {}),
+        ...(guestPhone.trim() ? { guestPhone: guestPhone.trim() } : {}),
       };
       const res = auth.customerUser
         ? await customerApi.validateCoupon(payload)
@@ -216,6 +218,10 @@ export default function BookingCheckoutPage() {
     if (!hotel || !category) return false;
     if (availLoading) {
       showToast('Checking live suite availability, please wait a moment.');
+      return false;
+    }
+    if (availableCount === 0) {
+      showToast(`Rooms Full: No rooms available in ${category.name} for these dates.`, 'error');
       return false;
     }
     if (availableCount < roomCount) {
@@ -460,7 +466,13 @@ export default function BookingCheckoutPage() {
                         availLoading ? 'text-[#78716C]' : availableCount >= roomCount ? 'text-emerald-700' : 'text-red-700'
                       }`}
                     >
-                      {availLoading ? 'Checking…' : availableCount >= roomCount ? 'Available' : 'Unavailable'}
+                      {availLoading
+                        ? 'Checking…'
+                        : availableCount === 0
+                        ? 'Rooms Full'
+                        : availableCount >= roomCount
+                        ? 'Available'
+                        : `Only ${availableCount} Left`}
                     </span>
                   </div>
                 )}
@@ -758,6 +770,11 @@ export default function BookingCheckoutPage() {
                                 <div className="text-[11px] text-[#57534E] mt-0.5 truncate">
                                   {cp.minimumBookingAmount > 0 ? `Min ${formatINR(cp.minimumBookingAmount)}` : 'No min spend'}
                                   {cp.maximumDiscount ? ` · Max ${formatINR(cp.maximumDiscount)}` : ''}
+                                  {cp.conditionType === 'FIRST_BOOKING'
+                                    ? ' · 1st Booking Only'
+                                    : cp.perUserLimit
+                                    ? ` · Max ${cp.perUserLimit}×/guest`
+                                    : ''}
                                   {cp.validUntil ? ` · Till ${new Date(cp.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}` : ''}
                                 </div>
                               </div>
