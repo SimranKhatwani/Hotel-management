@@ -318,7 +318,7 @@ export default function RoomServicePage({ embedded = false }) {
       setOrderNotes('');
       showToast(`Room Service order ${res?.order?.orderNumber || ''} confirmed!`);
       setSectionTab('orders');
-      await Promise.all([loadBookingsAndOrders(), loadCustomerData()]);
+      Promise.all([loadBookingsAndOrders(), loadCustomerData()]).catch(() => {});
     } catch (err) {
       showToast(err.response?.data?.message || 'Unable to place Room Service order.', 'error');
     } finally {
@@ -681,7 +681,7 @@ export default function RoomServicePage({ embedded = false }) {
                     </button>
                   ))}
                 </div>
-                <div className="relative sm:w-60">
+                <div className="relative w-full sm:w-64 shrink-0">
                   <Search className="w-4 h-4 text-[#78716C] absolute left-3 top-2.5" />
                   <input
                     value={search}

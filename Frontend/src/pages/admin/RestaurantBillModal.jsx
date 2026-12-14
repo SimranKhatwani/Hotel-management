@@ -23,6 +23,7 @@ export default function RestaurantBillModal({
   const [bill, setBill] = useState(null);
   const [loading, setLoading] = useState(false);
   const [method, setMethod] = useState('UPI');
+  const [guestName, setGuestName] = useState('');
   const [bookingId, setBookingId] = useState('');
   const [notes, setNotes] = useState('');
   const [settling, setSettling] = useState(false);
@@ -30,6 +31,7 @@ export default function RestaurantBillModal({
   useEffect(() => {
     if (!open || !billId) {
       setBill(null);
+      setGuestName('');
       return;
     }
     let cancelled = false;
@@ -40,6 +42,7 @@ export default function RestaurantBillModal({
         if (!cancelled) {
           const loaded = res?.bill || res;
           setBill(loaded);
+          setGuestName(loaded?.guestName || '');
           if (occupiedBookings[0]?.id) setBookingId(occupiedBookings[0].id);
         }
       })
@@ -136,15 +139,22 @@ export default function RestaurantBillModal({
   const handleSettle = async (e) => {
     e.preventDefault();
     if (!bill?._id) return;
+    if (!guestName.trim() && method !== 'ROOM_CHARGE') {
+      showToast?.('Please enter guest name to generate and settle the bill.', 'error');
+      return;
+    }
     setSettling(true);
     try {
       await adminApi.payRestaurantBill(bill._id, {
         method,
+        ...(guestName.trim() ? { guestName: guestName.trim() } : {}),
         ...(method === 'ROOM_CHARGE' ? { bookingId } : {}),
         notes,
       });
       const refreshed = await adminApi.getRestaurantBill(bill._id);
-      setBill(refreshed?.bill || refreshed);
+      const updated = refreshed?.bill || refreshed;
+      setBill(updated);
+      setGuestName(updated?.guestName || guestName.trim());
       showToast?.('Restaurant bill settled.');
       onSettled?.();
     } catch (err) {
@@ -233,6 +243,18 @@ export default function RestaurantBillModal({
             <form onSubmit={handleSettle} className="rounded-xl border border-[#E6E0D4] p-4 space-y-3 bg-white">
               <div className="text-xs font-semibold uppercase tracking-[0.12em] text-[#8A6A33] flex items-center gap-1.5">
                 <Receipt className="w-3.5 h-3.5" /> Settle Restaurant Bill
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                  Guest / Patron Name {method !== 'ROOM_CHARGE' ? '*' : '(Optional)'}
+                </label>
+                <input
+                  required={method !== 'ROOM_CHARGE'}
+                  value={guestName}
+                  onChange={(e) => setGuestName(e.target.value)}
+                  placeholder="Enter guest name for bill & receipt"
+                  className="w-full px-3 py-2 text-sm border border-[#E6E0D4] rounded-lg"
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#57534E] mb-1">Settlement Method</label>

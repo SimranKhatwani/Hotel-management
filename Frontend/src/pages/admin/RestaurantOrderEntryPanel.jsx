@@ -35,6 +35,7 @@ export default function RestaurantOrderEntryPanel({
   const [submitting, setSubmitting] = useState(false);
 
   const [pickerItem, setPickerItem] = useState(null);
+  const [pickerTableId, setPickerTableId] = useState('');
   const [pickerServingId, setPickerServingId] = useState('');
   const [pickerAddonIds, setPickerAddonIds] = useState([]);
   const [pickerQty, setPickerQty] = useState(1);
@@ -89,9 +90,27 @@ export default function RestaurantOrderEntryPanel({
     setSelectedCategory('ALL');
     setSearch('');
     setReservationId('');
-    const firstTable = sectionTables[0]?._id || '';
-    setTableId(firstTable);
-  }, [section, sectionTables.length]);
+    setTableId('');
+    setPickerTableId('');
+  }, [section]);
+
+  const handleSectionSelect = (nextSection) => {
+    if (nextSection === section) return;
+    if (cart.length > 0) {
+      showToast?.('Clear or confirm the current ticket before changing dining section.', 'error');
+      return;
+    }
+    setSection(nextSection);
+  };
+
+  const handleClearTicket = () => {
+    setCart([]);
+    setSpecialInstructions('');
+    const linkedResv = reservationId
+      ? sectionReservations.find((r) => String(r._id) === String(reservationId))
+      : null;
+    setTableId(linkedResv?.tableId || '');
+  };
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -109,7 +128,10 @@ export default function RestaurantOrderEntryPanel({
     const availableServings = (dish.servingOptions || []).filter((s) => s.isAvailable !== false);
     const defaultServing =
       availableServings.find((s) => s.isDefault) || availableServings[0] || dish.servingOptions?.[0];
+    const validTicketTable =
+      tableId && sectionTables.some((t) => String(t._id) === String(tableId)) ? tableId : '';
     setPickerItem(dish);
+    setPickerTableId(cart.length > 0 ? validTicketTable : validTicketTable);
     setPickerServingId(defaultServing?._id || '');
     setPickerAddonIds([]);
     setPickerQty(1);
@@ -136,6 +158,15 @@ export default function RestaurantOrderEntryPanel({
 
   const addPickerToCart = () => {
     if (!pickerItem) return;
+    const chosenTableId = cart.length > 0 ? tableId : pickerTableId;
+    const matchedTable = sectionTables.find((t) => String(t._id) === String(chosenTableId));
+    if (!matchedTable) {
+      showToast?.(
+        `Please select an active ${SECTIONS.find((s) => s.value === section)?.label || ''} table before adding a dish.`,
+        'error'
+      );
+      return;
+    }
     const serving =
       (pickerItem.servingOptions || []).find((s) => String(s._id) === String(pickerServingId)) ||
       pickerItem.servingOptions?.[0];
@@ -158,6 +189,9 @@ export default function RestaurantOrderEntryPanel({
         });
       }
     }
+    if (cart.length === 0) {
+      setTableId(matchedTable._id);
+    }
     const addonsSum = chosenAddons.reduce((sum, a) => sum + a.additionalPrice, 0);
     const unitTotal = Number(serving.price || 0) + addonsSum;
     setCart((prev) => [
@@ -166,6 +200,8 @@ export default function RestaurantOrderEntryPanel({
         cartKey: `${pickerItem._id}-${serving._id || serving.name}-${Date.now()}-${Math.random()}`,
         menuItemId: pickerItem._id,
         name: pickerItem.name,
+        tableId: matchedTable._id,
+        tableNumber: matchedTable.tableNumber,
         servingOptionId: serving._id,
         servingName: serving.name,
         unitPrice: Number(serving.price || 0),
@@ -210,7 +246,7 @@ export default function RestaurantOrderEntryPanel({
     }
     setSubmitting(true);
     try {
-      const selectedTable = sectionTables.find((t) => t._id === tableId);
+      const selectedTable = sectionTables.find((t) => String(t._id) === String(tableId));
       const res = await adminApi.createRestaurantOrder({
         section,
         tableId,
@@ -230,6 +266,7 @@ export default function RestaurantOrderEntryPanel({
         idempotencyKey: `pos-${propertyId}-${tableId}-${Date.now()}`,
       });
       setCart([]);
+      setTableId('');
       setSpecialInstructions('');
       showToast?.(`Restaurant order ${res?.order?.orderNumber || ''} created!`);
       onOrderCreated?.(res);
@@ -243,7 +280,7 @@ export default function RestaurantOrderEntryPanel({
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-4">
-        {/* Step 1 & 2: Section + Table + Guest */}
+        {/* Step 1: Dining Section + Reservation & Guest */}
         <div className="rounded-xl border border-[#E6E0D4] bg-white p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -251,7 +288,7 @@ export default function RestaurantOrderEntryPanel({
                 Staff Order Entry
               </div>
               <h2 className="font-serif text-lg font-medium text-[#1C1917]">
-                1. Select Section &amp; Mandatory Table
+                1. Select Dining Section &amp; Guest Details
               </h2>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -259,7 +296,7 @@ export default function RestaurantOrderEntryPanel({
                 <button
                   key={s.value}
                   type="button"
-                  onClick={() => setSection(s.value)}
+                  onClick={() => handleSectionSelect(s.value)}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
                     section === s.value
                       ? 'bg-[#542B32] text-white'
@@ -272,30 +309,7 @@ export default function RestaurantOrderEntryPanel({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label className="block text-xs font-semibold text-[#542B32] mb-1">
-                Table Number *
-              </label>
-              <select
-                required
-                value={tableId}
-                onChange={(e) => setTableId(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-[#E6E0D4] rounded-lg bg-white"
-              >
-                <option value="">Select table...</option>
-                {sectionTables.map((t) => (
-                  <option key={t._id} value={t._id}>
-                    {t.tableNumber} — {t.tableName || 'Table'} ({t.capacity} seats)
-                    {!t.isAvailable ? ' [Occupied]' : ''}
-                  </option>
-                ))}
-              </select>
-              {!sectionTables.length && (
-                <p className="text-[11px] text-rose-600 mt-1">No tables configured for this section yet.</p>
-              )}
-            </div>
-
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label className="block text-xs font-medium text-[#57534E] mb-1">
                 Link Reservation (Optional)
@@ -308,7 +322,9 @@ export default function RestaurantOrderEntryPanel({
                   const found = sectionReservations.find((r) => r._id === id);
                   if (found) {
                     setGuestName(found.guestName || '');
-                    if (found.tableId) setTableId(found.tableId);
+                    if (found.tableId && cart.length === 0) {
+                      setTableId(found.tableId);
+                    }
                   }
                 }}
                 className="w-full px-3 py-2 text-xs border border-[#E6E0D4] rounded-lg bg-white"
@@ -357,6 +373,12 @@ export default function RestaurantOrderEntryPanel({
               />
             </div>
           </div>
+
+          {!sectionTables.length && (
+            <p className="text-[11px] text-rose-600">
+              No active tables configured for {SECTIONS.find((s) => s.value === section)?.label}. Add tables in the Tables tab first.
+            </p>
+          )}
         </div>
 
         {/* Step 3: Dish Browser */}
@@ -467,10 +489,24 @@ export default function RestaurantOrderEntryPanel({
             </div>
             <h3 className="font-serif text-lg font-medium text-[#1C1917]">
               {SECTIONS.find((s) => s.value === section)?.label}
-              {tableId ? ` · Table ${sectionTables.find((t) => t._id === tableId)?.tableNumber || ''}` : ''}
+              {tableId ? ` · Table ${sectionTables.find((t) => String(t._id) === String(tableId))?.tableNumber || ''}` : ' · Select table in dish'}
             </h3>
+            {guestName.trim() && (
+              <div className="text-[11px] text-[#57534E]">Guest: {guestName.trim()}</div>
+            )}
           </div>
-          <ShoppingBag className="w-5 h-5 text-[#542B32]" />
+          <div className="flex items-center gap-2">
+            {cart.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearTicket}
+                className="px-2.5 py-1 text-[11px] font-semibold text-rose-700 border border-rose-200 rounded-md hover:bg-rose-50 cursor-pointer"
+              >
+                Clear Ticket
+              </button>
+            )}
+            <ShoppingBag className="w-5 h-5 text-[#542B32]" />
+          </div>
         </div>
 
         {!cart.length ? (
@@ -585,6 +621,37 @@ export default function RestaurantOrderEntryPanel({
       >
         {pickerItem && (
           <div className="space-y-4 text-sm">
+            <div className="rounded-lg border border-[#E6E0D4] bg-[#FAF8F4] p-3">
+              <label className="block text-xs font-semibold uppercase tracking-[0.1em] text-[#542B32] mb-1.5">
+                Dining Table ({SECTIONS.find((s) => s.value === section)?.label}) *
+              </label>
+              <select
+                required
+                disabled={cart.length > 0}
+                value={cart.length > 0 ? tableId : pickerTableId}
+                onChange={(e) => setPickerTableId(e.target.value)}
+                className="w-full px-3 py-2 text-xs border border-[#E6E0D4] rounded-lg bg-white disabled:bg-[#F3EFE7] disabled:text-[#542B32] disabled:font-semibold"
+              >
+                <option value="">Select active table...</option>
+                {sectionTables.map((t) => (
+                  <option key={t._id} value={t._id}>
+                    Table {t.tableNumber}{t.tableName ? ` — ${t.tableName}` : ''} ({t.capacity} seats)
+                    {!t.isAvailable ? ' [Occupied]' : ''}
+                  </option>
+                ))}
+              </select>
+              {cart.length > 0 && (
+                <p className="text-[11px] text-[#8A6A33] mt-1">
+                  Locked to Table {sectionTables.find((t) => String(t._id) === String(tableId))?.tableNumber || ''} for this ticket. Clear ticket to switch tables.
+                </p>
+              )}
+              {!sectionTables.length && (
+                <p className="text-[11px] text-rose-600 mt-1">
+                  No active tables configured for {SECTIONS.find((s) => s.value === section)?.label}.
+                </p>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-semibold uppercase tracking-[0.1em] text-[#542B32] mb-2">
                 Select Serving Size
@@ -686,8 +753,9 @@ export default function RestaurantOrderEntryPanel({
               </button>
               <button
                 type="button"
+                disabled={!sectionTables.length || !(cart.length > 0 ? tableId : pickerTableId)}
                 onClick={addPickerToCart}
-                className="px-5 py-2 text-xs font-semibold bg-[#542B32] text-white rounded-lg cursor-pointer"
+                className="px-5 py-2 text-xs font-semibold bg-[#542B32] text-white rounded-lg cursor-pointer disabled:opacity-45"
               >
                 Add to Ticket
               </button>

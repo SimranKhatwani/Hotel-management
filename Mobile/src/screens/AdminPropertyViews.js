@@ -852,7 +852,18 @@ export function AdminPropertyView({
           <View style={adminStyles.headerActions}>
             <Text style={adminStyles.cardSub}>Record desk collections or generate invoices</Text>
             <Pressable
-              onPress={() => openForm('payment', { bookingId: bookings[0]?._id || '', amount: String(bookings[0]?.totalAmount || ''), method: 'CASH', notes: 'Desk payment' })}
+              onPress={() => {
+                const target = pendingBookings[0] || bookings[0];
+                const targetDue = target
+                  ? Number(
+                      Number(
+                        target.folioSummary?.balanceDue ??
+                          Math.max(0, Number(target.totalAmount || 0) - Number(target.folioSummary?.totalPaid || 0))
+                      ).toFixed(2)
+                    )
+                  : 0;
+                openForm('payment', { bookingId: target?._id || '', amount: targetDue > 0 ? String(targetDue) : '', method: 'CASH', notes: 'Desk payment' });
+              }}
               style={adminStyles.actionBtn}
             >
               <Text style={adminStyles.actionBtnText}>+ Record Payment</Text>
@@ -928,7 +939,7 @@ export function AdminPropertyView({
                   {canEdit && (
                     <View style={adminStyles.wrapRow}>
                       <Pressable
-                        onPress={() => openForm('payment', { bookingId: b._id, amount: String(Math.round(due)), method: 'CASH', notes: 'Room Service & Final Folio Settlement' })}
+                        onPress={() => openForm('payment', { bookingId: b._id, amount: String(Number(due.toFixed(2))), method: 'CASH', notes: 'Room Service & Final Folio Settlement' })}
                         style={adminStyles.actionBtn}
                       >
                         <Text style={adminStyles.actionBtnText}>+ Collect Due</Text>
@@ -976,7 +987,7 @@ export function AdminPropertyView({
           }}
         >
           <SelectChips label="Booking *" options={bookings.slice(0, 8)} value={form.bookingId} onChange={(v) => setForm({ ...form, bookingId: v })} getValue={(b) => b._id} getLabel={(b) => `${b.bookingNumber} (${money(b.totalAmount)})`} />
-          <Field label="Amount (₹) *" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="number-pad" />
+          <Field label="Amount (₹) *" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="decimal-pad" />
           <SelectChips label="Method" options={['CASH', 'CREDIT_CARD', 'DEBIT_CARD', 'UPI', 'PAY_AT_HOTEL']} value={form.method} onChange={(v) => setForm({ ...form, method: v })} />
           <Field label="Notes" value={form.notes} onChangeText={(v) => setForm({ ...form, notes: v })} />
         </FormModal>
@@ -1063,7 +1074,7 @@ export function AdminPropertyView({
           }}
         >
           <Field label="Charge Description *" value={form.description} onChangeText={(v) => setForm({ ...form, description: v })} placeholder="e.g. Late Checkout Fee / Minibar" />
-          <Field label="Amount (₹) *" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="number-pad" />
+          <Field label="Amount (₹) *" value={form.amount} onChangeText={(v) => setForm({ ...form, amount: v })} keyboardType="decimal-pad" />
         </FormModal>
       </>
     );

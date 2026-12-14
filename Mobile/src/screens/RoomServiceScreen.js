@@ -254,7 +254,7 @@ export default function RoomServiceScreen({ navigation }) {
       setOrderNotes('');
       setMessage(`Order ${res?.order?.orderNumber || ''} confirmed and posted to your room folio.`);
       setSectionTab('orders');
-      await loadBookingsAndOrders();
+      loadBookingsAndOrders().catch(() => {});
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {

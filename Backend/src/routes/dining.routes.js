@@ -102,7 +102,10 @@ router.post(
   '/bills/:id/pay',
   authorizePermission('payment.create'),
   idParam,
-  [body('method').isIn(RESTAURANT_BILL_METHODS)],
+  [
+    body('method').isIn(RESTAURANT_BILL_METHODS),
+    body('guestName').optional({ nullable: true }).isString().trim().isLength({ max: 120 }),
+  ],
   validateRequest,
   diningController.payBill
 );

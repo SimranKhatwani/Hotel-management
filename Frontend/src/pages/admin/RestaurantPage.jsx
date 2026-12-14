@@ -209,7 +209,7 @@ export default function RestaurantPage() {
     try {
       await adminApi.updateDiningOrderStatus(orderId, nextStatus);
       showToast(`Order marked ${nextStatus.replaceAll('_', ' ')}.`);
-      await Promise.all([loadDiningData(), loadAdminWorkspace()]);
+      Promise.all([loadDiningData(), loadAdminWorkspace()]).catch(() => {});
     } catch (err) {
       showToast(err.response?.data?.message || 'Status transition failed.', 'error');
     }
@@ -329,7 +329,7 @@ export default function RestaurantPage() {
       });
       setRsModalOpen(false);
       showToast('Room Service order created & posted to guest folio.');
-      await Promise.all([loadDiningData(), loadAdminWorkspace()]);
+      Promise.all([loadDiningData(), loadAdminWorkspace()]).catch(() => {});
     } catch (err) {
       showToast(err.response?.data?.message || 'Failed to create room service order.', 'error');
     } finally {

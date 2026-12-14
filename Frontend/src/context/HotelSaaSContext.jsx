@@ -990,17 +990,27 @@ export function HotelSaaSProvider({ children }) {
           },
         });
 
-        // Optionally record immediate payment
+        // Optionally record immediate payment in isolated try/catch so payment failures don't mask confirmed booking
         if (res?.booking?._id && payload.paymentMethod) {
-          const method = PAYMENT_METHOD_TO_API[payload.paymentMethod] || 'CREDIT_CARD';
-          await customerApi.recordPayment({
-            bookingId: res.booking._id,
-            amount: Number(res.booking.totalAmount),
-            method,
-            paymentType: 'FULL',
-          });
+          try {
+            const method = PAYMENT_METHOD_TO_API[payload.paymentMethod] || 'PAY_AT_HOTEL';
+            await customerApi.recordPayment({
+              bookingId: res.booking._id,
+              amount: Number(res.booking.totalAmount),
+              method,
+              paymentType: 'FULL',
+            });
+          } catch (payErr) {
+            showToast(
+              extractErrorMessage(
+                payErr,
+                'Reservation confirmed! Payment stays Pending for settlement at hotel.'
+              ),
+              'info'
+            );
+          }
         }
-        await loadCustomerData();
+        loadCustomerData().catch(() => {});
       } else if (!isAdminFlow) {
         res = await publicApi.createGuestBooking(payload.tenantId, {
           categoryId: payload.categoryId,
@@ -1072,14 +1082,21 @@ export function HotelSaaSProvider({ children }) {
         res = await adminApi.createBooking(body, payload.tenantId);
 
         if (res?.booking?._id && payload.paymentMethod && payload.paymentMethod !== 'Pay at Hotel') {
-          await adminApi.createPayment({
-            bookingId: res.booking._id,
-            amount: Number(res.booking.totalAmount),
-            method: PAYMENT_METHOD_TO_API[payload.paymentMethod] || 'CASH',
-            paymentType: 'FULL',
-          });
+          try {
+            await adminApi.createPayment({
+              bookingId: res.booking._id,
+              amount: Number(res.booking.totalAmount),
+              method: PAYMENT_METHOD_TO_API[payload.paymentMethod] || 'CASH',
+              paymentType: 'FULL',
+            });
+          } catch (payErr) {
+            showToast(
+              extractErrorMessage(payErr, 'Booking created, but payment could not be recorded yet.'),
+              'info'
+            );
+          }
         }
-        await loadAdminWorkspace();
+        loadAdminWorkspace().catch(() => {});
       }
 
       const mapped = mapBooking(res.booking, { rooms: res.bookingRooms || [] });
@@ -1720,14 +1737,19 @@ export function HotelSaaSProvider({ children }) {
   // ==================== PAYMENTS & BILLING ====================
   const recordManualPayment = async (_branchId, { bookingId, amount, method, notes }) => {
     try {
+      const targetBooking = state.bookings.find((b) => String(b.id) === String(bookingId));
+      const remainingDue = Number(
+        targetBooking?.balanceDue ??
+          Math.max(0, Number(targetBooking?.pricing?.totalAmount || 0) - Number(targetBooking?.paidAmount || 0))
+      );
       await adminApi.createPayment({
         bookingId,
         amount: Number(amount),
         method: PAYMENT_METHOD_TO_API[method] || 'CASH',
-        paymentType: 'PARTIAL',
+        paymentType: remainingDue > 0 && Number(amount) >= remainingDue ? 'FINAL' : 'PARTIAL',
         notes: notes || 'Desk collection',
       });
-      await loadAdminWorkspace();
+      loadAdminWorkspace().catch(() => {});
       showToast('Payment recorded successfully.');
       return { ok: true };
     } catch (err) {

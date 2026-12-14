@@ -1225,6 +1225,12 @@ export async function payRestaurantBill({
       throw new ApiError(400, 'Cannot settle a cancelled order bill.');
     }
 
+    const submittedGuestName = String(payload.guestName || '').trim();
+    if (submittedGuestName) {
+      bill.guestName = submittedGuestName;
+      order.guestName = submittedGuestName;
+    }
+
     if (method === 'ROOM_CHARGE') {
       if (!isValidObjectId(payload.bookingId)) {
         throw new ApiError(400, 'Select an active checked-in room booking to charge this restaurant bill.');
@@ -1237,6 +1243,13 @@ export async function payRestaurantBill({
       }).session(session);
       if (!booking) {
         throw new ApiError(404, 'Active checked-in booking not found in this property branch.');
+      }
+      if (!bill.guestName && booking.guestId) {
+        const linkedGuest = await Guest.findById(booking.guestId).select('name').session(session).lean();
+        if (linkedGuest?.name) {
+          bill.guestName = linkedGuest.name;
+          order.guestName = linkedGuest.name;
+        }
       }
 
       const folioChargeId = await postDiningOrderToFolioIdempotent({
@@ -1290,6 +1303,7 @@ export async function payRestaurantBill({
           billNumber: bill.billNumber,
           orderNumber: bill.orderNumber,
           method,
+          guestName: bill.guestName || '',
           totalAmount: bill.totalAmount,
           bookingId: bill.bookingId || null,
         },

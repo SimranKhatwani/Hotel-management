@@ -667,7 +667,7 @@ export function HotelDetailScreen({ navigation, route }) {
   const [couponCode, setCouponCode] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [mealPlanCode, setMealPlanCode] = useState('ROOM_ONLY');
-  const [paymentMethod, setPaymentMethod] = useState('UPI');
+  const [paymentMethod, setPaymentMethod] = useState('PAY_AT_HOTEL');
   const [paymentSubmitted, setPaymentSubmitted] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');

@@ -702,8 +702,8 @@ export function AdminModuleScreen({ navigation, route }) {
     setNotice('');
     try {
       await fn();
-      await load(true);
       if (successMsg) setNotice(successMsg);
+      load(true).catch(() => {});
     } catch (e) {
       setError(getErrorMessage(e));
     } finally {

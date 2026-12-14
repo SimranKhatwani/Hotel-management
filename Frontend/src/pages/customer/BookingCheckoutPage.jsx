@@ -71,9 +71,9 @@ export default function BookingCheckoutPage() {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponError, setCouponError] = useState('');
 
-  // Step & Payment
+  // Step & Payment (Default to Pay at Hotel so front desk confirms/collects pending folio dues unless paid online upfront)
   const [step, setStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState('Credit Card');
+  const [paymentMethod, setPaymentMethod] = useState('Pay at Hotel');
   const [simulateFailure, setSimulateFailure] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState('');

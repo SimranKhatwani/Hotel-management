@@ -65,6 +65,7 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
   const [posNotes, setPosNotes] = useState('');
   const [posCart, setPosCart] = useState([]);
   const [pickerItem, setPickerItem] = useState(null);
+  const [pickerTableId, setPickerTableId] = useState('');
   const [pickerServingId, setPickerServingId] = useState('');
   const [pickerAddonIds, setPickerAddonIds] = useState([]);
   const [pickerQty, setPickerQty] = useState(1);
@@ -76,6 +77,7 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
   // Modals
   const [billModalOrder, setBillModalOrder] = useState(null);
   const [billPayMethod, setBillPayMethod] = useState('UPI');
+  const [billGuestName, setBillGuestName] = useState('');
   const [billBookingId, setBillBookingId] = useState('');
 
   const [tableModal, setTableModal] = useState(false);
@@ -122,11 +124,6 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
     [tables, posSection]
   );
 
-  const effectiveTableId = useMemo(() => {
-    if (posTableId && sectionTables.some((t) => t._id === posTableId)) return posTableId;
-    return sectionTables[0]?._id || '';
-  }, [posTableId, sectionTables]);
-
   const posMenuItems = useMemo(
     () =>
       menuItems.filter(
@@ -155,7 +152,10 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
   const openDishPicker = (dish) => {
     const avail = (dish.servingOptions || []).filter((o) => o.isAvailable !== false);
     const def = avail.find((o) => o.isDefault) || avail[0] || dish.servingOptions?.[0];
+    const validTicketTable =
+      posTableId && sectionTables.some((t) => String(t._id) === String(posTableId)) ? posTableId : '';
     setPickerItem(dish);
+    setPickerTableId(posCart.length > 0 ? validTicketTable : validTicketTable);
     setPickerServingId(def?._id || '');
     setPickerAddonIds([]);
     setPickerQty(1);
@@ -163,6 +163,9 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
 
   const addDishToPos = () => {
     if (!pickerItem) return;
+    const chosenTableId = posCart.length > 0 ? posTableId : pickerTableId;
+    const matchedTable = sectionTables.find((t) => String(t._id) === String(chosenTableId));
+    if (!matchedTable) return;
     const serving =
       (pickerItem.servingOptions || []).find((o) => String(o._id) === String(pickerServingId)) ||
       pickerItem.servingOptions?.[0];
@@ -173,12 +176,17 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
     const unitTotal =
       Number(serving.price || 0) +
       chosenAddons.reduce((s, a) => s + Number(a.additionalPrice || 0), 0);
+    if (posCart.length === 0) {
+      setPosTableId(matchedTable._id);
+    }
     setPosCart((prev) => [
       ...prev,
       {
         key: `${pickerItem._id}-${serving._id || serving.name}-${Date.now()}-${Math.random()}`,
         menuItemId: pickerItem._id,
         name: pickerItem.name,
+        tableId: matchedTable._id,
+        tableNumber: matchedTable.tableNumber,
         servingOptionId: serving._id,
         servingName: serving.name,
         addonOptionIds: chosenAddons.map((a) => a._id),
@@ -191,12 +199,12 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
   };
 
   const submitPosOrder = () => {
-    if (!effectiveTableId || !posCart.length) return;
-    const selectedTable = sectionTables.find((t) => t._id === effectiveTableId);
+    if (!posTableId || !posCart.length) return;
+    const selectedTable = sectionTables.find((t) => t._id === posTableId);
     runAction(async () => {
       await staffApi.createRestaurantOrder({
         section: posSection,
-        tableId: effectiveTableId,
+        tableId: posTableId,
         tableNumber: selectedTable?.tableNumber,
         reservationId: posReservationId || undefined,
         guestName: posGuestName.trim() || undefined,
@@ -208,9 +216,10 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
           addonOptionIds: l.addonOptionIds,
           quantity: l.quantity,
         })),
-        idempotencyKey: `mob-pos-${effectiveTableId}-${Date.now()}`,
+        idempotencyKey: `mob-pos-${posTableId}-${Date.now()}`,
       });
       setPosCart([]);
+      setPosTableId('');
       setPosNotes('');
       setSubTab('restaurant-orders');
     }, 'Restaurant order created.');
@@ -356,20 +365,18 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
               options={SECTIONS}
               value={posSection}
               onChange={(v) => {
+                if (posCart.length > 0 && v !== posSection) return;
                 setPosSection(v);
                 setPosTableId('');
               }}
               getValue={(s) => s.key}
               getLabel={(s) => s.label}
             />
-            <SelectChips
-              label="2. Table Number *"
-              options={sectionTables}
-              value={effectiveTableId}
-              onChange={setPosTableId}
-              getValue={(t) => t._id}
-              getLabel={(t) => `${t.tableNumber} (${t.capacity}p)`}
-            />
+            {posCart.length > 0 && (
+              <Text style={adminStyles.cardSub}>
+                Ticket locked to Table {sectionTables.find((t) => String(t._id) === String(posTableId))?.tableNumber || ''} ({SECTIONS.find((s) => s.key === posSection)?.label}).
+              </Text>
+            )}
             {!sectionTables.length && <Notice tone="error">No tables configured for this section yet.</Notice>}
             <Field
               label="Guest Name (Optional for walk-ins)"
@@ -379,7 +386,7 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
             />
           </Card>
 
-          <Text style={styles.subHeading}>3. Tap Published Dishes ({posMenuItems.length})</Text>
+          <Text style={styles.subHeading}>2. Tap Published Dishes ({posMenuItems.length})</Text>
           {!posMenuItems.length && (
             <Notice>No published available dishes for {SECTIONS.find((s) => s.key === posSection)?.label}.</Notice>
           )}
@@ -404,7 +411,14 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
 
           {posCart.length > 0 && (
             <Card>
-              <Text style={adminStyles.cardTitle}>Ticket Summary</Text>
+              <View style={adminStyles.rowBetween}>
+                <Text style={adminStyles.cardTitle}>
+                  Ticket · Table {sectionTables.find((t) => String(t._id) === String(posTableId))?.tableNumber || ''}
+                </Text>
+                <Pressable onPress={() => { setPosCart([]); setPosTableId(''); }} style={adminStyles.secondaryBtn}>
+                  <Text style={adminStyles.secondaryBtnText}>Clear Ticket</Text>
+                </Pressable>
+              </View>
               {posCart.map((line) => (
                 <View key={line.key} style={styles.ticketRow}>
                   <Text style={{ flex: 1, fontSize: 12, color: colors.ink }}>
@@ -421,7 +435,7 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
                 Est. Subtotal {money(posSubTotal)} + GST {money(posTax)} = <Text style={{ fontWeight: '700' }}>{money(posGrandTotal)}</Text>
               </Text>
               <View style={{ marginTop: 10 }}>
-                <Button title="Confirm Restaurant Order" onPress={submitPosOrder} busy={mutating} disabled={!effectiveTableId} />
+                <Button title="Confirm Restaurant Order" onPress={submitPosOrder} busy={mutating} disabled={!posTableId} />
               </View>
             </Card>
           )}
@@ -474,6 +488,7 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
                       <Pressable
                         onPress={() => {
                           setBillModalOrder(order);
+                          setBillGuestName(order.guestName || '');
                           setBillBookingId(checkedInBookings[0]?._id || '');
                         }}
                         style={adminStyles.actionBtn}
@@ -781,6 +796,21 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
           <View style={styles.modalSheet}>
             <ScrollView>
               <Title eyebrow="Configure Item">{pickerItem?.name}</Title>
+              <SelectChips
+                label={`Dining Table (${SECTIONS.find((s) => s.key === posSection)?.label}) *`}
+                options={sectionTables}
+                value={posCart.length > 0 ? posTableId : pickerTableId}
+                onChange={(v) => {
+                  if (posCart.length === 0) setPickerTableId(v);
+                }}
+                getValue={(t) => t._id}
+                getLabel={(t) => `Table ${t.tableNumber} (${t.capacity}p)`}
+              />
+              {posCart.length > 0 && (
+                <Text style={adminStyles.cardSub}>
+                  Locked to Table {sectionTables.find((t) => String(t._id) === String(posTableId))?.tableNumber || ''} for current ticket.
+                </Text>
+              )}
               {(pickerItem?.servingOptions || []).map((opt) => {
                 const active = String(pickerServingId) === String(opt._id);
                 return (
@@ -820,7 +850,11 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
                 onChangeText={(v) => setPickerQty(Math.max(1, Number(v.replace(/\D/g, '')) || 1))}
                 keyboardType="number-pad"
               />
-              <Button title="Add to Order Ticket" onPress={addDishToPos} />
+              <Button
+                title="Add to Order Ticket"
+                disabled={!sectionTables.length || !(posCart.length > 0 ? posTableId : pickerTableId)}
+                onPress={addDishToPos}
+              />
               <Button title="Cancel" secondary onPress={() => setPickerItem(null)} />
             </ScrollView>
           </View>
@@ -843,6 +877,12 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
               </Text>
               {!['PAID', 'CHARGED_TO_ROOM'].includes(billModalOrder?.paymentStatus) && (
                 <View style={{ marginTop: 10 }}>
+                  <Field
+                    label={`Guest / Patron Name ${billPayMethod !== 'ROOM_CHARGE' ? '*' : '(Optional)'}`}
+                    value={billGuestName}
+                    onChangeText={setBillGuestName}
+                    placeholder="Enter guest name for bill & receipt"
+                  />
                   <SelectChips
                     label="Settlement Method"
                     options={['CASH', 'UPI', 'CREDIT_CARD', 'DEBIT_CARD', 'ROOM_CHARGE']}
@@ -862,12 +902,15 @@ export default function AdminRestaurantPanel({ data, runAction, mutating, canEdi
                   <Button
                     title={`Settle ${money(billModalOrder?.totalAmount)}`}
                     busy={mutating}
+                    disabled={billPayMethod !== 'ROOM_CHARGE' && !billGuestName.trim()}
                     onPress={() => {
                       const billId = billModalOrder?.billId?._id || billModalOrder?.billId;
                       if (!billId) return;
+                      if (billPayMethod !== 'ROOM_CHARGE' && !billGuestName.trim()) return;
                       runAction(async () => {
                         await staffApi.payRestaurantBill(billId, {
                           method: billPayMethod,
+                          ...(billGuestName.trim() ? { guestName: billGuestName.trim() } : {}),
                           ...(billPayMethod === 'ROOM_CHARGE' ? { bookingId: billBookingId } : {}),
                         });
                         setBillModalOrder(null);

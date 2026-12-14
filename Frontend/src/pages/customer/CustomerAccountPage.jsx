@@ -181,16 +181,16 @@ export default function CustomerAccountPage() {
   };
 
   return (
-    <div className="bg-[#FBF9F5] min-h-screen py-12">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Sidebar */}
-        <aside className="lg:col-span-3 bg-white border border-[#E6DEC8] rounded-xl p-5 space-y-5 shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
+    <div className="bg-[#FBF9F5] min-h-screen py-6 sm:py-8">
+      <div className="w-full px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)] gap-6 items-start">
+        {/* Left-Aligned Sticky Sidebar */}
+        <aside className="bg-white border border-[#E6DEC8] rounded-xl p-5 space-y-4 shadow-[0_1px_2px_rgba(24,21,18,0.03)] lg:sticky lg:top-24">
           <div className="pb-4 border-b border-[#E6DEC8]">
             <div className="text-[11px] uppercase tracking-[0.16em] text-[#8A6A33] font-semibold">
               Guest Circle
             </div>
-            <div className="font-serif text-2xl text-[#1C1917] mt-0.5">{auth.customerUser.name}</div>
-            <div className="text-xs text-[#57534E]">{auth.customerUser.email}</div>
+            <div className="font-serif text-2xl text-[#1C1917] mt-0.5 truncate">{auth.customerUser.name}</div>
+            <div className="text-xs text-[#57534E] truncate">{auth.customerUser.email}</div>
           </div>
 
           <nav className="space-y-1">
@@ -205,13 +205,13 @@ export default function CustomerAccountPage() {
                   className={({ isActive }) =>
                     `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                       isActive
-                        ? 'bg-[#542B32] text-white'
-                        : 'text-[#1C1917]/80 hover:bg-[#FBF9F5]'
+                        ? 'bg-[#542B32] text-white shadow-sm'
+                        : 'text-[#1C1917]/80 hover:bg-[#FBF9F5] hover:text-[#542B32]'
                     }`
                   }
                 >
-                  <Icon className="w-4 h-4" />
-                  <span className="flex-1">{tab.label}</span>
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="flex-1 truncate">{tab.label}</span>
                   {tab.id === 'notifications' && unreadNotificationCount > 0 && (
                     <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-white font-bold">
                       {unreadNotificationCount}
@@ -234,8 +234,8 @@ export default function CustomerAccountPage() {
           </button>
         </aside>
 
-        {/* Main Account View */}
-        <div className="lg:col-span-9 space-y-6">
+        {/* Main Account View — Full Remaining Space */}
+        <div className="min-w-0 space-y-6">
           {activeTab === 'overview' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

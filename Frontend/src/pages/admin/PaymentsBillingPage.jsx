@@ -13,6 +13,8 @@ export default function PaymentsBillingPage() {
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [manualModal, setManualModal] = useState(false);
+  const [savingPayment, setSavingPayment] = useState(false);
+  const [paymentModalError, setPaymentModalError] = useState('');
   const [invoicePayment, setInvoicePayment] = useState(null);
   const [invoiceBookingTarget, setInvoiceBookingTarget] = useState(null);
   const [refundTarget, setRefundTarget] = useState(null);
@@ -203,10 +205,47 @@ export default function PaymentsBillingPage() {
         })()
       : null;
 
+  const openCollectModal = (booking = null) => {
+    const targetBooking = booking || pendingDueBookings[0] || tenantBookings[0] || null;
+    const due = targetBooking
+      ? Number(
+          Number(
+            targetBooking.balanceDue ??
+              Math.max(0, (targetBooking.pricing?.totalAmount || 0) - (targetBooking.paidAmount || 0))
+          ).toFixed(2)
+        )
+      : 0;
+    setPaymentModalError('');
+    setForm({
+      bookingId: targetBooking?.id || '',
+      amount: due > 0 ? due : '',
+      method: 'Cash',
+      notes: 'Room Service & Final Folio Settlement',
+    });
+    setManualModal(true);
+  };
+
   const handleRecord = async (e) => {
     e.preventDefault();
-    const res = await recordManualPayment(tenant.id, form);
-    if (res.ok) setManualModal(false);
+    if (savingPayment) return;
+    if (!form.bookingId) {
+      setPaymentModalError('Select a reservation to record payment.');
+      return;
+    }
+    const amt = Number(form.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setPaymentModalError('Enter a valid amount greater than zero.');
+      return;
+    }
+    setPaymentModalError('');
+    setSavingPayment(true);
+    const res = await recordManualPayment(tenant.id, { ...form, amount: amt });
+    setSavingPayment(false);
+    if (res.ok) {
+      setManualModal(false);
+    } else {
+      setPaymentModalError(res.error || 'Failed to record payment.');
+    }
   };
 
   return (
@@ -225,7 +264,7 @@ export default function PaymentsBillingPage() {
         </div>
         <button
           type="button"
-          onClick={() => setManualModal(true)}
+          onClick={() => openCollectModal()}
           className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#542B32] hover:bg-[#3F1F25] text-white text-sm font-semibold rounded-lg cursor-pointer shadow-sm"
         >
           <Plus className="w-4 h-4" /> Record Payment
@@ -259,7 +298,7 @@ export default function PaymentsBillingPage() {
         </div>
       </div>
 
-      {pendingDueBookings.length > 0 && (
+      {(statusFilter === 'ALL' || statusFilter === 'Pending') && pendingDueBookings.length > 0 && (
         <div className="bg-white border border-amber-200 rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
           <div className="bg-amber-50/70 px-5 py-3.5 border-b border-amber-200 flex items-center justify-between gap-4">
             <div>
@@ -325,15 +364,7 @@ export default function PaymentsBillingPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setForm({
-                              bookingId: b.id,
-                              amount: Math.round(due),
-                              method: 'Cash',
-                              notes: 'Room Service & Final Folio Settlement',
-                            });
-                            setManualModal(true);
-                          }}
+                          onClick={() => openCollectModal(b)}
                           className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-[#542B32] text-white rounded hover:bg-[#3F1F25] cursor-pointer"
                         >
                           Collect
@@ -349,20 +380,25 @@ export default function PaymentsBillingPage() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {['ALL', 'Paid', 'Partially Paid', 'Pending', 'Refunded'].map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => setStatusFilter(s)}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
-              statusFilter === s
-                ? 'bg-[#542B32] text-white border-[#542B32]'
-                : 'bg-white text-[#57534E] border-[#E6E0D4] hover:text-[#1C1917]'
-            }`}
-          >
-            {s}
-          </button>
-        ))}
+        {['ALL', 'Paid', 'Partially Paid', 'Pending', 'Refunded'].map((s) => {
+          const pendingPayCount = consolidatedPayments.filter((p) => p.status === 'Pending').length;
+          const badgeCount =
+            s === 'Pending' ? Math.max(pendingDueBookings.length, pendingPayCount) : null;
+          return (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setStatusFilter(s)}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg border cursor-pointer transition-colors ${
+                statusFilter === s
+                  ? 'bg-[#542B32] text-white border-[#542B32]'
+                  : 'bg-white text-[#57534E] border-[#E6E0D4] hover:text-[#1C1917]'
+              }`}
+            >
+              {s}{badgeCount > 0 ? ` (${badgeCount})` : ''}
+            </button>
+          );
+        })}
       </div>
 
       <div className="bg-white border border-[#E6E0D4] rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(24,21,18,0.03)]">
@@ -432,34 +468,68 @@ export default function PaymentsBillingPage() {
         </div>
       </div>
 
-      <Modal open={manualModal} onClose={() => setManualModal(false)} title="Record Manual Payment">
+      <Modal open={manualModal} onClose={() => !savingPayment && setManualModal(false)} title="Collect / Record Folio Payment">
         <form onSubmit={handleRecord} className="space-y-4">
+          {paymentModalError && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800">
+              {paymentModalError}
+            </div>
+          )}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">Reservation</label>
             <select
               value={form.bookingId}
-              onChange={(e) => setForm({ ...form, bookingId: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+              onChange={(e) => {
+                const nextId = e.target.value;
+                const matched = tenantBookings.find((item) => item.id === nextId);
+                const nextDue = matched
+                  ? Number(
+                      Number(
+                        matched.balanceDue ??
+                          Math.max(0, (matched.pricing?.totalAmount || 0) - (matched.paidAmount || 0))
+                      ).toFixed(2)
+                    )
+                  : form.amount;
+                setForm({
+                  ...form,
+                  bookingId: nextId,
+                  amount: nextDue > 0 ? nextDue : form.amount,
+                });
+              }}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
             >
-              {tenantBookings.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.id} — {b.guestName} (Bal: {formatINR(Math.max(0, b.pricing.totalAmount - b.paidAmount))})
-                </option>
-              ))}
+              {tenantBookings.map((b) => {
+                const bal = Number(
+                  Number(b.balanceDue ?? Math.max(0, b.pricing.totalAmount - b.paidAmount)).toFixed(2)
+                );
+                return (
+                  <option key={b.id} value={b.id}>
+                    {b.ticketNumber || b.bookingNumber} — {b.guestName} (Room {b.roomNumbers?.join(', ')} · Due: {formatINR(bal)})
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Amount (INR) *</label>
-              <input type="number" required min={1} value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+              <input
+                type="number"
+                required
+                step="0.01"
+                min="0.01"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Method</label>
-              <select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">
+              <select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                <option>Cash</option>
                 <option>UPI</option>
                 <option>Credit Card</option>
                 <option>Debit Card</option>
-                <option>Cash</option>
                 <option>Net Banking</option>
               </select>
             </div>
@@ -469,8 +539,10 @@ export default function PaymentsBillingPage() {
             <input type="text" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
           </div>
           <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={() => setManualModal(false)} className="px-4 py-2 text-sm border rounded-lg">Cancel</button>
-            <button type="submit" className="px-5 py-2 text-sm bg-slate-900 text-white rounded-lg cursor-pointer">Save Payment</button>
+            <button type="button" disabled={savingPayment} onClick={() => setManualModal(false)} className="px-4 py-2 text-sm border rounded-lg cursor-pointer">Cancel</button>
+            <button type="submit" disabled={savingPayment} className="px-5 py-2 text-sm bg-[#542B32] hover:bg-[#3F1F25] text-white rounded-lg cursor-pointer disabled:opacity-60">
+              {savingPayment ? 'Receiving...' : 'Receive Payment'}
+            </button>
           </div>
         </form>
       </Modal>

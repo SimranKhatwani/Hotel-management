@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import { Booking, Folio, FolioCharge, Payment } from '../models/index.js';
+import { Booking, DiningOrder, Folio, FolioCharge, Payment } from '../models/index.js';
+import { DINING_ORDER_STATUS, DINING_ORDER_TYPES, DINING_PAYMENT_STATUS } from '../models/diningOrder.model.js';
 import { ApiError } from '../utils/apiError.js';
 import {
   ACCOUNT_TYPES,
@@ -156,6 +157,25 @@ export async function ensureAndRecalculateFolio(bookingId, session = null) {
       await invoice.save(sessionOpts(session));
     }
   }
+
+  // Keep folio-posted Room Service order payment statuses synced with overall folio settlement
+  await DiningOrder.updateMany(
+    {
+      bookingId: booking._id,
+      orderType: DINING_ORDER_TYPES.ROOM_SERVICE,
+      folioPosted: true,
+      status: { $ne: DINING_ORDER_STATUS.CANCELLED },
+    },
+    {
+      $set: {
+        paymentStatus:
+          balanceDue <= 0 && netPaid > 0
+            ? DINING_PAYMENT_STATUS.PAID
+            : DINING_PAYMENT_STATUS.CHARGED_TO_ROOM,
+      },
+    },
+    sessionOpts(session)
+  );
 
   return { folio, charges };
 }

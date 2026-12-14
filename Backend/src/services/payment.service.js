@@ -65,7 +65,7 @@ export async function recordOrProcessPayment({
       throw new ApiError(400, 'Cannot process payment for a cancelled booking.');
     }
 
-    const amount = Number(payload.amount);
+    let amount = Number(payload.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
       throw new ApiError(400, 'Payment amount must be greater than zero.');
     }
@@ -79,11 +79,15 @@ export async function recordOrProcessPayment({
     if (currentFolio.balanceDue <= 0) {
       throw new ApiError(400, 'This booking folio is already paid in full.');
     }
-    if (round2(amount) > round2(currentFolio.balanceDue)) {
+    const overage = round2(amount) - round2(currentFolio.balanceDue);
+    if (overage > 1) {
       throw new ApiError(
         400,
         `Payment amount (${amount}) exceeds remaining balance due (${currentFolio.balanceDue}).`
       );
+    }
+    if (overage > 0) {
+      amount = round2(currentFolio.balanceDue);
     }
 
     if (isCustomer && method === PAYMENT_METHODS.PAY_AT_HOTEL) {
@@ -106,6 +110,7 @@ export async function recordOrProcessPayment({
             transactionId,
             paymentType: (payload.paymentType || PAYMENT_TYPES.FINAL).toUpperCase(),
             gatewayProvider: 'HOTEL_DESK',
+            notes: payload.notes ? String(payload.notes).trim() : 'Pay at Hotel (Pending desk settlement)',
             createdBy: callerUser._id,
           },
         ],
@@ -150,6 +155,7 @@ export async function recordOrProcessPayment({
           paymentType: (payload.paymentType || PAYMENT_TYPES.FULL).toUpperCase(),
           gatewayProvider: adapterOutcome.gatewayProvider,
           failureReason: adapterOutcome.failureReason,
+          notes: payload.notes ? String(payload.notes).trim() : '',
           paidAt: adapterOutcome.paidAt,
           createdBy: callerUser._id,
         },
